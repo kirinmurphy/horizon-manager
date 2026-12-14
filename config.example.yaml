@@ -1,0 +1,74 @@
+# Horizon — deterministic config (TEMPLATE)
+# Copy this into your data dir as `horizon.config.yaml` and edit for your
+# deployment. The repo is agnostic to any end user: your real config + data
+# live in your data dir (set HORIZON_DATA_DIR or pass --data-dir), never here.
+#
+# This file is the source of truth for BEHAVIOR (rules, registry, cadence).
+# It is consumed by the core (CRUD/rules), the CLI, and the API. The LLM never
+# hardcodes these values in prose or code.
+
+# ── Cadence (used by the seam/cron surfaces, not the core) ─────────────────
+cadence:
+  morning_briefing: "0 9 * * *"
+  evening_checkin: "0 22 * * *"
+  deterministic_reminders: "30 8 * * *"
+  weekly_review_days: [sun, tue, thu]
+  monthly_review_day: mon
+
+# ── Transfer / escalation rules ─────────────────────────────────────────────
+transfer:
+  escalation_window_days: 2      # dated item ≤2d away → today deadline
+  weekly_to_daily: auto
+  monthly_to_weekly_to_daily: auto
+  completed_window_days: 2       # completed shown Today/Yesterday; older hidden
+  cascade_completed_to_today: true   # done from ANY list lands in today
+
+# ── Display rules ───────────────────────────────────────────────────────────
+display:
+  show_completed_by_default:
+    today: true
+    this-week: false
+    this-month: false
+    example-project: false
+  section_order: [deadlines, todo, completed]
+
+# ── Todo list definitions (the registry) ────────────────────────────────────
+# Each list maps to a rendered markdown file. `kind` controls rendering:
+#   canonical — sectioned (Deadlines → Todo → Completed), shows completed
+#   rolling   — sectioned, no completed (escalates up as deadlines approach)
+#   adhoc     — top-level bullets (checkbox style), no sections
+#   registry  — top-level bullets (e.g. contacts/birthdays), derived only
+# Ad-hoc lists can opt into tracking completed with `track_completed: true`
+# (renders a `## Completed` section).
+lists:
+  - id: today
+    label: Today
+    file: today.md
+    kind: canonical
+    show_completed: true
+    track_completed: true
+  - id: this-week
+    label: This Week
+    file: this-week.md
+    kind: rolling
+    transfer: escalate_to_daily
+  - id: this-month
+    label: This Month
+    file: this-month.md
+    kind: rolling
+    transfer: escalate_to_weekly_to_daily
+  - id: example-project
+    label: Example Project
+    file: example-project.md
+    kind: adhoc
+  - id: contacts
+    label: Reach Out
+    file: contacts.md
+    kind: registry
+    auto_include_high_to: today     # 🔴 contact auto-escalates into today
+  - id: birthdays
+    label: Birthdays
+    file: birthdays.md
+    kind: registry
+    date_kind: mmdd                 # yearly, no year
+    escalation: {today_window: 2, weekly: true}

@@ -14,6 +14,12 @@ worktree:
 
 Horizon helps one person decide what to do today while keeping longer plans and people in sight. Capture an idea on the phone and return to the same task at a desk. Agree on the experience before implementation.
 
+## Goals
+
+- Plan by day, week, month or project on either device without copying tasks.
+- See why something needs attention and decide whether to act.
+- Remember birthdays and personal follow-ups while keeping personal records private.
+
 ## Current state
 
 The Python core owns writes to SQLite and renders Markdown for readers. The command line and HTTP API expose task operations. The API in `horizon/api.py` assumes private access and has no built-in authentication.
@@ -88,8 +94,8 @@ python -m unittest discover -s horizon/tests -t .
 | --- | --- |
 | Create on phone, edit on desktop and complete on phone | After refresh, both devices show the edit and one completion. |
 | Choose a project task for Today | Completing it clears it from both open lists. |
-| Dismiss a suggestion twice on the same day across devices | It stays dismissed after refresh. Its due date remains visible. |
-| Check a December birthday reminder for an early January birthday | The configured window includes the next occurrence across the year boundary. |
+| Dismiss a suggestion on one device and refresh the other that day | It stays dismissed after refresh. Its due date remains visible. |
+| Check in late December for an early January birthday within the reminder window | The configured window includes the next occurrence across the year boundary. |
 | Flag a contact for follow-up | The daily reminder names the contact once and sends no message. |
 | Disconnect while saving and retry after reconnecting | The draft survives and the task appears once. |
 | Attempt access from an unauthorized device | Reads and writes fail without revealing any personal record. |

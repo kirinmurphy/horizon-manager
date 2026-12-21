@@ -2,5 +2,11 @@
   "schemaVersion": 1,
   "worktreeRoot": "~/.worktrees",
   "worktreeRepoName": "horizon-manager",
-  "namespaces": {}
+  "namespaces": {
+    "app": "Phone and desktop experiences, navigation and product-wide workflows.",
+    "tasks": "Task capture, scheduling, completion and daily, weekly, monthly and project lists.",
+    "reminders": "Birthdays, contact follow-ups and reminder delivery.",
+    "intelligence": "Planning suggestions, prioritization and explanations.",
+    "storage": "Private data persistence, synchronization, migration and backups."
+  }
 }

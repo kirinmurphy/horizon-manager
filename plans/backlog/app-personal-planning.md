@@ -1,11 +1,12 @@
 ---
 id: 6259697e
-next_action: When ready to prepare the online planner for development, run /plan-promote for Horizon v1 on phone and desktop.
+next_action: Run /plan-execute to record the existing planner’s behavior with fictional data, then build the online phone and desktop app.
 blocked_by: []
 depends_on: []
-related: []
+related: [xk8h19n5]
 reviewed_commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
 worktree:
+case_study: write
 ---
 
 # Horizon v1 on phone and desktop
@@ -49,7 +50,14 @@ The Python core owns writes to SQLite and renders Markdown for readers. The comm
 | `horizon/db.py` keeps current task fields and list metadata. `horizon/store.py` writes a separate operation log. | The app needs a durable, ordered history of each task’s changes. |
 | The store captures the date at initialization. The API reuses the store. | A running server must recognize a new day without a restart. |
 
-The API supports basic task edits. The core can move tasks, but the HTTP routes lack move and reorder actions. The repository has no PWA. Preserve tested behavior where it fits the card rules.
+The command line in `horizon/cli.py` supports moving tasks. The HTTP routes allow basic edits but lack move and reorder actions. This checkout has no Go module, frontend or phone walkthrough. Use the scenario below as the walkthrough.
+
+| Existing contract | What the rebuild must account for |
+| --- | --- |
+| `horizon/repo.py` commits individual changes before the store finishes its rules, Markdown rendering and audit. | Go must save the effects of one action together, including automatic changes to other tasks. |
+| `horizon/crud.py` moves completed items to Today and deletes removed rows. | V1 shows completion on the intended card and archives ordinary removals. Preserve the original ID in both cases. |
+| `horizon/migrate.py` imports Markdown with fresh IDs. The CLI exports items grouped by configured list, omitting `list_meta`. | Neither path supplies a complete migration snapshot. Read a consistent copy of the original SQLite database with the matching list configuration. |
+| `README.md` and `horizon/render.py` describe external readers of rendered lists. | The tracked code does not establish which are still in use. Inventory them before any switch. |
 
 ## Proposed design
 
@@ -66,6 +74,13 @@ The task rules below define v1. The notebook look, exact gestures and screen lay
 | Move or link | Choose a destination or prerequisite from a menu | Drag to a card to move, onto a task to link |
 | Schedule | Pick any future date | Choose a date or move between cards |
 
+Use this walkthrough on both devices with fictional records.
+
+1. On the phone, add “Measure the office” to Today using only the text. Circle it.
+2. On desktop, refresh, number the task and create “Order a desk” on Today as its follow-up.
+3. On the phone, refresh and confirm only the measurement counts as actionable. Complete it to release the order.
+4. On desktop, refresh and undo the completion. The order returns to Waiting. Check the history for one completion and one undo.
+
 Keep basic actions available without precise gestures. Cross off completed work and move it to the bottom of the card, below Waiting. Preserve it in history when the period ends. Reopening returns the task to active status, subject to its prerequisites.
 
 ### One task, one active card
@@ -81,6 +96,8 @@ flowchart LR
 ```
 
 Show a muted “Prioritized to This Week” note on the monthly card when the task moves. Treat it as a past action and link to the current task. Exclude it from open totals. A task can carry an optional project label throughout.
+
+Store daily cards by planning date. Today and Tomorrow are labels relative to that date. When Tuesday arrives, Monday’s Tomorrow becomes Today without a move, event or carryover. Identify weeks by their Monday and months by their first date. Keep the intended period, project and deadline independent.
 
 Someday holds unscheduled work indefinitely. It has no rollover or review pressure. The owner can pick a specific date directly, including dates beyond Tomorrow.
 
@@ -113,6 +130,8 @@ Offer **Keep today**, **Defer to This Week**, **Choose another card** and **Remo
 Keep or Defer resets the carryover count. If the owner ignores the prompt, keep the task available with a quiet review indicator. Carry it forward without prompting again while that review is pending.
 
 Use one configurable planning time zone for both devices, initially the Mac’s zone. Days start at local midnight and weeks on Monday. Traveling with the phone does not change the planning zone. Count elapsed calendar boundaries in the owner’s planning time zone, including periods the app was closed. Count only eligible periods on the relevant card. Process each transition once even when both devices open together. After ten days away, present one consolidated review of outstanding decisions with each task listed once. Skip completed and archived work and pause counting while blocked.
+
+Go reconciles elapsed time on startup, on wake or the next request, and while the service runs. Process missed deadlines, delay expirations and period boundaries in time order using the same rules as a continuously running service. Save progress with the changes so a restart can resume safely. Recheck the planning date on screen refresh and resume.
 
 ### Conditional work
 
@@ -179,6 +198,21 @@ In v1, saving requires Tailscale and a reachable Mac from the phone. Offline cap
 
 If the other device has changed a task since it was opened, reject the stale edit and preserve the draft. Show the latest version and let the owner reconcile before reapplying. Never silently overwrite newer work.
 
+### Saving from two devices
+
+Give each intended action a unique identifier. Keep it through a manual retry. Send the revision the owner saw for each edited task or ordered card. Go checks the following conditions inside the write transaction.
+
+| Situation | Outcome |
+| --- | --- |
+| Same action already committed, even if the response was lost | Recognize it before checking revisions. Acknowledge the prior save and refresh current state without repeating the action. |
+| New action against outdated information | Return a conflict without applying any part of the action. Reapplying after review is a new action against the latest revision. |
+| New valid action | Commit the affected records, revisions, history and a minimal acknowledgement together. Report success only after commit. |
+| Failed transaction | Roll back all effects. A retry can still succeed. |
+
+Account for changes from automatic moves and dependency releases when checking revisions. Keep retry detection independent of clearable history. Avoid retaining personal payloads in acknowledgements. A stale retry must neither recreate erased data nor reveal its previous contents.
+
+**Related work.** “Add and complete tasks offline on iPhone” is a backlog follow-up that depends on this release. V1 provides safe manual retries while the page is open. Durable phone storage, automatic replay and decisions about offline dates belong to that follow-up.
+
 ### Architecture and scope
 
 Build Horizon anew in this repository. Go owns planning rules, scheduled work and writes to SQLite. Both devices use the same React and TypeScript PWA. A single service keeps behavior consistent across devices and simplifies hosting on the Mac. The tradeoff is maintaining an API contract across two languages.
@@ -191,43 +225,72 @@ Build Horizon anew in this repository. Go owns planning rules, scheduled work an
 
 Use the Python code and tests as a behavioral reference during the rebuild. The agreed v1 rules take precedence where behavior differs. For example, replace the old deadline move with the two thresholds and explicit scheduling exception. The finished app runs without Python.
 
-Preserve the original database during migration. Test on a copy, reconcile records and verify recovery before switching the owner’s data. Check who uses the command line and Markdown exports before deciding their future.
-
 A proposed deployment is a Go executable containing the built PWA assets. Keep personal files separate. Packaging, frontend tooling and the API format remain implementation choices. Keep host settings and data paths configurable for a later VPS move. A future native iPhone client can reuse the API. Defer native packaging, VPS deployment, automatic messages and shared workspaces.
 
 Keep all personal data, including task history, the SQLite database, configuration, rendered lists, logs, exports and backups in private storage outside the repository. Use only fictional content in examples, tests, screenshots and plan records.
 
+### Migration and recovery
+
+Build and verify v1 with disposable data in its own private directory. The implementation includes migration tooling and a rehearsal. It does not authorize switching the owner’s live data or retiring the Python interfaces.
+
+1. Inventory the CLI, HTTP routes, rendered Markdown and scheduled readers. Record known consumers and any unknowns. Before switching, settle how to transition each active consumer with the owner. Keep the old deployment intact until then. Never let both writers use the same store.
+2. Take a consistent [SQLite snapshot](https://www.sqlite.org/backup.html) and preserve the matching configuration. The Python store uses a [write-ahead log](https://www.sqlite.org/wal.html) that can hold committed changes outside the main file. Use the same snapshot safeguards for daily, on-demand and pre-migration backups.
+3. Import into a separate destination. Reconcile by ID and record type before activating it. Stop on unaccounted records or ambiguous mappings and show a private report. A retry against a populated destination must never silently duplicate or replace work.
+4. Rehearse recovery to a separate location. Validate the restored copy before replacing anything. For a future switch, pause legacy writes before the final snapshot and check the migrated data before accepting new writes. If checks fail, keep the original authoritative. Preserve any newer writes separately before reverting a live switch.
+
+| Source | Reconciliation check |
+| --- | --- |
+| `items` and list definitions in `horizon/config.py` and `config.example.yaml` | Account for IDs, text, status, order, marks, groups, timestamps and deadlines including times. Map relative lists using the chosen migration date in the planning zone. Do not derive intended dates from deadlines. |
+| Ad hoc lists and completed items | Preserve known project labels, completion dates and recorded source lists. Ask for placement when an active project has no intended period. Never invent missing project history or prior rollovers. |
+| Registries | Preserve month and day separately from task deadlines, contact flags and configured reminder windows. Report incomplete dates without guessing them. |
+| List headers and extra sections in `list_meta` | Account for them in the private migration report and retain the original material for recovery. |
+| Derived files and `horizon.log` | Exclude them from task import and behavioral history. Keep legacy files private and disclose their separate retention. |
+
 ## Implementation plan
 
-- [ ] Use the phone walkthrough to check behavior and leave visual polish for later.
-- [ ] Inventory existing consumers and capture the Python baseline with fictional fixtures. Identify intentional changes to the rules.
-- [ ] Establish the Go service and the API used by both clients. Add dated cards and private transactional history to SQLite. Implement archive, restore, permanent deletion, history inspection, export and selective clearing. Implement daily, manual and pre-migration backups with 30-day expiry. Verify private paths.
-- [ ] Implement card moves, future dates, Someday, capture, editing, numbering, circling, completion, deadline promotion and rollover in shared operations.
-- [ ] Add dependency creation, drag and menu linking, delays, external conditions, check-ins, late unlocks and safe removal or reopening.
-- [ ] Test migration and rollback on a fictional copy. Preserve IDs, dates, completion records and reminders.
-- [ ] Build the installable React and TypeScript PWA with a manifest, icons, standalone launch and accessible touch and keyboard controls.
-- [ ] Add birthday reminders, contact follow-ups and optional period reviews using local rules.
-- [ ] Handle stale edits and preserve drafts. Verify private access, disconnection and cross-device behavior with fictional records before personal use.
-- [ ] Document setup, daily behavior, privacy controls and recovery.
+- [ ] Record the consumer inventory and run the Python baseline. Mark which examples v1 keeps or replaces. Prepare fictional SQLite fixtures and a controllable clock.
+- [ ] Set up the Go module, private data paths, schema versions, consistent snapshots and recovery tests. Verify failure leaves the original store usable.
+- [ ] Build the first end-to-end flow with Go, SQLite and a React and TypeScript client. Capture, list, edit, complete and undo on Today. Verify ordered history, duplicate requests, stale edits and transaction rollback over HTTP.
+- [ ] Implement the other cards, project labels, moves and former-card notes. Add manual order, numbering, circles and deadline rules including overrides.
+- [ ] Implement planning-zone rollover, review choices, optional period reviews and catch-up after missed boundaries. Verify that simultaneous requests cannot repeat a transition.
+- [ ] Add task links, delays, external conditions, check-ins and late releases. Cover blocking, cancellation, removal and reopening. Finish the phone walkthrough with menu, keyboard and drag controls.
+- [ ] Add annual birthdays and separate contact follow-ups. Test the year boundary, leap days and contact confirmation.
+- [ ] Complete archive, restoration, permanent erasure, history inspection, clearing and export. Implement backup scheduling, expiry and confirmed restore. Verify privacy and recovery with populated records.
+- [ ] Rehearse the migration and rollback above. Compare the source and destination, including failed and repeated runs.
+- [ ] Finish the installable client with manifest, icons, standalone launch, draft recovery and connection warnings. Test the built app in two browser sessions, then on desktop and a physical iPhone with restricted private access.
+- [ ] Document setup, daily use, recovery and any remaining consumer checks. Record evidence for the validation scenarios without personal data.
 
 ## Validation
 
-Use disposable private directories, fictional records and a controllable clock. Exercise both a real desktop browser and an iPhone. Before replacing the existing behavior, run the Python baseline.
+Use disposable private directories and fictional records. Before replacing the existing behavior, set up the Python 3.11 environment and dependencies in `README.md`, then run the baseline in that environment.
 
 ```sh
 python -m unittest discover -s horizon/tests -t .
 ```
 
-Once the Go module exists, run its tests from the module root. Port relevant baseline scenarios and add cases for intentional changes. Type-check and build the React client, then exercise the API from the built app.
+| Existing evidence in `horizon/tests/` | Use during the rebuild |
+| --- | --- |
+| `test_crud.py`, `test_rules.py` | Preserve identity through edits and moves. Check v1 completion, removal and deadline rules explicitly where Python differs. |
+| `test_reminders.py` | Preserve registry behavior and add the leap-year cases below. |
+| `test_migrate.py`, `test_cli.py`, `fixtures.py` | Exercise original list shapes, metadata and snapshot recovery. Add SQLite records with timed deadlines, flagged contacts and annual dates. |
+| `test_api.py` | Carry forward validation and persistence checks through real HTTP requests against Go. |
+
+Once the Go module exists, run its tests from the module root. Compare clock-driven rules with continuous operation and with restarts. Exercise writes against real disposable SQLite databases.
 
 ```sh
 go test ./...
 ```
 
+Add and document repeatable frontend type-check, test, build and browser commands when choosing the tooling. Run them against the built app with two independent sessions and semantic controls. Verify installation, one-handed use, keyboard alternatives and effective [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) access on the intended devices with fictional data. Record the devices and results separately from browser automation.
+
+### Cards, dates and review
+
 | Scenario | Expected result |
 | --- | --- |
 | Start the rebuilt app without Python and use both clients against one service | Both show the same saved tasks after refresh. A single rollover produces one history event per eligible task. |
 | Move an undated task from Month to Week to Tomorrow | One active task, the same ID and no deadline. Earlier cards show only move notes. |
+| Let Tomorrow become Today at midnight | Same task and date, no move note, no rollover count and no extra history event. |
+| Complete a weekly task with a project label | It stays on that week’s card below Waiting. Undo restores it with the same ID and label. |
 | Number two of five items, rearrange and circle two | Only ranked items renumber. Circled work rises in relative order and stays circled across rollover. |
 | Complete on iPhone and undo on desktop | The struck-through item sits below Waiting. Undo restores it once. |
 | Choose a future Friday and leave another item on Someday | Friday’s card holds one task. The undated item stays on Someday through month end without prompting. |
@@ -240,10 +303,16 @@ go test ./...
 | Move a task due tomorrow from Today to This Week, then refresh | The task stays on Week with one linked warning on Today. |
 | Open both devices in different time zones across Sunday night | Both roll over together at Monday midnight in the planning zone. |
 | Move dated work to Someday or past its deadline | Cancel leaves both dates intact. Override preserves the deadline and warning. Only explicit deadline editing changes it. |
+
+### Dependencies and availability
+
+| Scenario | Expected result |
+| --- | --- |
 | Cross a daylight saving change with a calendar delay and a 24-hour delay | The calendar rule uses the target local date. The hourly rule unlocks after exactly 24 hours. |
 | Reopen and complete a prerequisite during a delay | The earlier timer cannot unlock the dependent. The new delay runs in full. |
 | Release Tuesday’s task on Thursday and ignore the scheduling prompt | Newly available keeps one link until scheduling. Choosing Friday leaves one active task there. |
 | Cross midnight with a running server, then simulate several days asleep | Both devices agree on the date, with no duplicate rollover or review. Completed tasks stay behind. |
+| Run the same ten days continuously and after a pause with a delay expiring midweek | Both runs agree on the release date, eligible carryovers and pending review. Reopening both clients causes no extra events. |
 | Create a dependent inline and link another by drag or phone menu | Both wait for the same prerequisite and unlock once on completion. A circular link fails without changing either task. |
 | Block a task across three days and approach its deadline | It stays in Waiting on the original card. Today shows the warning. The actionable count excludes it and no rollover accrues. |
 | Complete one of two requirements and wait 24 hours | The other requirement still blocks the task. Release only after both and the full delay, even across a server restart. |
@@ -251,31 +320,57 @@ go test ./...
 | Unlock current, future and undated work | Current work becomes actionable, future dates stay put and undated work offers scheduling. |
 | Reopen a prerequisite with finished and unfinished dependents | Only unfinished dependents block again. |
 | Cancel removal, then try release, remove and replace separately | Cancel preserves all links. Each confirmed choice affects only the selected work and retains unrelated conditions. |
+
+### History, migration and recovery
+
+| Scenario | Expected result |
+| --- | --- |
 | Inspect Monday’s task after two silent moves, Thursday review and deferral | The history separates automatic moves from the owner’s single deferral and preserves the sequence after restart. |
-| Interrupt a save, retry the same request and restore a backup | No partial changes. One committed change and matching history survive recovery. |
+| Interrupt a change that releases two dependents before commit | No task or event changes. A retry completes the prerequisite and releases both once. |
+| Lose a successful reply, restart the service and manually retry | The retry acknowledges the original action despite its earlier revision. One change and its history survive. Back up after commit and verify the same result on restore. |
+| Clear history after a lost reply, then retry the original action | Neither the change nor cleared events reappear as new work. |
+| Retry creation after permanent erasure | No task, text, history or former-card note returns. |
 | Migrate a fictional database and test rollback | Original tasks, IDs and reminders remain recoverable. History starts with known facts. |
+| Rehearse migration with a recent committed write still in the SQLite write-ahead log, then repeat the import | The destination includes that write and preserves IDs, order, marks, timed dates and registry values once. |
+| Include an unknown list or interrupt migration | Report the discrepancy or failure. Leave the original usable and the incomplete destination inactive. |
 | Archive a task, restore it, then cancel and confirm permanent deletion | Archive stops reminders and preserves history. Restore recovers the task. Cancellation changes nothing. Confirmation clears live references and history. |
 | Export fictional data, clear one history, then clear all | Export contains the original records. Clearing one leaves others intact. Clearing all preserves current tasks, counters and active delays. |
 | Trigger daily, manual and pre-migration backups, then advance the clock | All three contain tasks and history. Each expires after 30 days. |
 | Inspect backups after deletion and attempt an older restore | Show expiry before erasure. Restoring requires confirmation and cancellation leaves live records intact. |
-| Save conflicting edits on phone and desktop | The second client retains its draft and sees the first save. |
+
+### Reminders
+
+| Scenario | Expected result |
+| --- | --- |
 | Check a February 29 birthday from February 26 through March 1 in 2027 and 2028 | Remind on February 26 and 28 in 2027 and February 27 and 29 in 2028. March 1, 2028 computes the next occurrence without error. The stored birthday remains February 29. |
 | Mark a January 2 birthday contacted | December 31 and January 2 prompts appear as scheduled. The next annual reminder survives. |
-| Create on phone, edit on desktop and complete on phone | After refresh, both devices show the edit and one completion. |
-| Use both clients with no AI credentials or model service | Capture, scheduling, waiting, review, reminders and history work without chat or model requests. |
 | Check in late December for an early January birthday within the reminder window | The configured window includes the next occurrence across the year boundary. |
 | Flag a contact for follow-up | The daily reminder names the contact once and sends no message. |
+
+### Devices and access
+
+| Scenario | Expected result |
+| --- | --- |
+| Save conflicting edits on phone and desktop | The second client retains its draft and sees the first save. |
+| Reorder a card on desktop, then submit an older order from the phone | No partial reorder. The phone shows the latest order and offers reconciliation. |
+| Create on phone, edit on desktop and complete on phone | After refresh, both devices show the edit and one completion. |
+| Use both clients with no AI credentials or model service | Capture, scheduling, waiting, review, reminders and history work without chat or model requests. |
 | Disconnect while saving and retry after reconnecting | The draft survives while the page stays open. No automatic replay occurs. Manual retry yields one saved task. |
 | Install on desktop and launch from the app icon | Horizon opens standalone and shows the same tasks as the iPhone. |
 | Install from Safari and reopen from the Home Screen | Horizon opens standalone over Tailscale without another login. |
 | Try both the app and API from outside Tailscale and from a device denied by policy | Neither device can read or change records. |
+| Try an unexpected host and check the Mac’s listening address | The service rejects the host and listens only on loopback. No public sharing is enabled. |
 | Submit a write from an unrelated website on an allowed device | The request fails and the original task remains unchanged. |
 | Inspect browser caches after accessing tasks | No personal API response persists. |
 | Inspect generated files and outbound requests during a fictional session | No session data enters the checkout or reaches an external suggestion service. |
 
 ## Documentation impact
 
-Update `README.md` with Go and React build instructions, SQLite migration, private Mac hosting, Tailscale policy checks, installation on both devices, card controls, rollover, reminders, dependency delays, external check-ins and connection failures. Document the planning zone, conflict handling, online requirement, history retention, erasure and backup recovery. Keep `config.example.yaml` aligned with supported settings and fictional examples while YAML remains in use.
+| Document | Update |
+| --- | --- |
+| `README.md` setup and recovery | Distinguish the current Python setup from v1. Cover the single writer, status of legacy readers, Go and React builds and checks, reversible SQLite migration, private Mac hosting, Tailscale policy checks and installation on both devices. |
+| `README.md` daily use and privacy | Explain card controls, the planning zone, rollover, reminders, dependency delays, external check-ins, connection failures, manual retry, conflicts, history retention, erasure and backup recovery. |
+| `config.example.yaml` | Keep supported settings and fictional examples in sync while YAML remains in use. Identify any settings that apply only to the original Python installation. |
 
 ## Follow-up discussion after using v1
 

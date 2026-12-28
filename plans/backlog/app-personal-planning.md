@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: Decide how rollover, waiting tasks, deadline conflicts and data removal should behave, then record the remaining v1 choices with /plan-write.
+next_action: Review the proposed rules for conflicting edits, dates and backup expiry, then record the owner’s choices with /plan-write.
 blocked_by: []
 depends_on: []
 related: []
@@ -45,7 +45,7 @@ The Python core owns writes to SQLite and renders Markdown for readers. The comm
 | --- | --- |
 | `horizon/rules.py` moves approaching deadlines into Today, skipping registries such as birthdays. | A dated project task can leave its project list. |
 | `horizon/crud.py` records the current list on completion and keeps the task ID. | A previous move can obscure the original project. |
-| `horizon/reminders.py` computes birthday and contact reminders from private records. | Reuse these rules for the daily view. |
+| `horizon/reminders.py` computes birthday and contact reminders from private records. | Preserve reminder behavior while fixing February 29 handling. On February 27, 2027 the Python function skips that birthday. On March 1, 2028 it raises a date error when looking ahead. |
 | `horizon/db.py` keeps current task fields and list metadata. `horizon/store.py` writes a separate operation log. | The app needs a durable, ordered history of each task’s changes. |
 | The store captures the date at initialization. The API reuses the store. | A running server must recognize a new day without a restart. |
 
@@ -95,7 +95,9 @@ Number only the tasks the owner chooses. Renumber that subset after reordering. 
 | Due today | Highlight the deadline. |
 | Overdue | Keep a visible overdue warning until resolved. |
 
-Apply the most urgent applicable rule without pushing an earlier plan back. Explain automatic moves and record them in history. Allow configurable thresholds. A future day explicitly chosen by the owner suppresses automatic moves through that day. For example, keep Thursday’s plan for a Friday deadline. If Thursday passes unfinished, resume the rules. Always show due and overdue warnings. For blocked work, see the proposed exception under Conditional work. A move never unlocks it.
+Apply the most urgent applicable rule without pushing an earlier plan back. Explain automatic moves and record them in history. Allow configurable thresholds. A future day explicitly chosen by the owner suppresses automatic moves through that day. For example, keep Thursday’s plan for a Friday deadline. If Thursday passes unfinished, resume the rules. Always show due and overdue warnings.
+
+Warn before scheduling beyond the deadline or moving dated work to Someday. Show the conflicting dates and offer **Move anyway**, **Change deadline** or **Cancel**. Honor the override without changing the deadline unless the owner edits it. Keep the warning visible on Today. Blocked work follows the Waiting rules below.
 
 ### Carryover and review
 
@@ -108,21 +110,24 @@ Apply the most urgent applicable rule without pushing an earlier plan back. Expl
 
 Offer **Keep today**, **Defer to This Week**, **Choose another card** and **Remove**. Preserve relative order, marks and deadlines through rollover. Never roll completed tasks forward or remove work without an explicit choice. For weekly and monthly cards, carry unfinished work forward silently twice and prompt on the third carryover. Let the owner review each week or month voluntarily without waiting for the third rollover.
 
-Use the owner’s local planning date. Process each eligible transition once, including when both devices open together. On waking after several missed days, show at most one outstanding review per task. Decide how to count missed days before coding.
+Keep or Defer resets the carryover count. If the owner ignores the prompt, keep the task available with a quiet review indicator. Carry it forward without prompting again while that review is pending.
+
+Count elapsed calendar boundaries in the owner’s planning time zone, including periods the app was closed. Count only eligible periods on the relevant card. Process each transition once even when both devices open together. After ten days away, present one consolidated review of outstanding decisions with each task listed once. Skip completed and archived work and pause counting while blocked.
 
 ### Conditional work
 
 “Measure the office” must finish before “Order a desk” and “Order shelves.” Creating a dependent from the measurement task and dropping an existing order onto it create the same relationship. Preview “Order a desk waits for Measure the office” to make the direction clear.
 
-Support several prerequisites per task and several dependents per prerequisite. Prevent self-links and cycles. By default, a blocked task stays on its intended card in a collapsible Waiting section above completed work. Exclude it from actionable counts and pause its rollover counter. Keep approaching deadline warnings visible.
+Support several prerequisites per task and several dependents per prerequisite. Prevent self-links and cycles. A blocked task stays on its intended card in a collapsible Waiting section above completed work. Exclude it from actionable counts and pause its rollover counter. When a deadline approaches, keep the task in place and surface a linked warning on Today. Show the blocker and offer follow-up, resolution or deadline editing. The warning adds no second task and cannot bypass prerequisites.
 
 | Condition or action | Behavior |
 | --- | --- |
 | Task prerequisite | Require completion of every prerequisite. Each link can have a delay, defaulting to zero. |
-| Delayed follow-up | For “Follow up three days after sending,” start the delay when sending is marked complete. A 24-hour drying period starts when painting finishes. |
+| Delayed follow-up | Tomorrow means the next local date. Count three days or two weeks as three or fourteen calendar days. A 24-hour delay requires 24 elapsed hours, even across a clock change. |
 | External condition | Record “Waiting for the estimate” or “Waiting for delivery.” The owner resolves it manually. An optional Friday check-in reminds the owner without resolving the condition. |
 | All conditions satisfied | Respect future dates. Make current work actionable immediately. Offer scheduling for undated work without forcing it onto Today. |
-| Prerequisite reopened | Block unfinished dependents again. Leave completed dependents complete. |
+| Intended date already passed | Offer Today, Tomorrow, This Week or a later date. Until scheduled, show a single link under Newly available on Today, with the original date. Preserve the original card and avoid duplicate tasks or retroactive carryovers. |
+| Prerequisite reopened | Block unfinished dependents again. Restart the link’s full delay from the next completion. Leave completed dependents complete. |
 | Prerequisite removed | Show affected tasks and ask whether to release them from this link, remove them too or assign a replacement. Preserve other conditions and allow cancellation. |
 
 For example, “Compare quotes” can wait for a supplier’s estimate and a completed site visit. A Friday reminder to contact the supplier leaves both conditions intact. Only receipt of the estimate and completion of the visit allow comparison.
@@ -145,7 +150,16 @@ Keep the current task and a small history table in the same private SQLite datab
 
 Record creation, edits, moves, reordering, marking, linking, unlocking, rollover, explicit review choices, completion, undo and removal. Record external resolution, check-ins and delay expiry. Store only the fields needed to explain the action. Avoid duplicating task text or contact details in history. Record no inferred past actions for imported tasks.
 
-Save the change and its history together or neither. Retrying a request must never create an extra change or event. Include history in private backups and restore it alongside tasks. Decide retention and erasure before loading real data.
+Save the change and its history together or neither. Retrying a request must never create an extra change or event. Keep history indefinitely by default. Store current operational facts such as the rollover count and outstanding delays independently so clearing history leaves the planner working.
+
+| Owner action | Result |
+| --- | --- |
+| Remove | Archive the task, stop its reminders and rollover, preserve its history and support immediate Undo or later restoration. |
+| Delete permanently | Require explicit confirmation in task details. Erase the task, its history and former-card references from active storage. Resolve dependent links before deleting. |
+| Inspect or export | Show a task’s full retained history and allow private data export outside the repository. |
+| Clear history | Allow clearing one task’s events or all behavioral history. Show the scope before confirmation. Keep current tasks and their rules intact. |
+
+Include history in private backups and restore it alongside tasks. Explain that older backups and separate exports can still contain removed data. Show the backup date and warn before restoring an older copy that could bring erased records back.
 
 ### Private access from phone and desktop
 
@@ -183,26 +197,23 @@ Keep all personal data, including task history, the SQLite database, configurati
 
 ## Open questions
 
-These decisions concern the working planner. Final visual polish and all assistant choices can wait.
+These proposals still need the owner’s decision.
 
 | Decision | Starting proposal | Alternative |
 | --- | --- | --- |
-| Third carryover | Keep or Defer resets the count. If ignored, leave one review available without prompting again. | Repeat the prompt at each eligible rollover until answered. |
-| Missed periods | Count elapsed local periods and show a single pending review. | Count only periods when the planner opens. |
-| Delay timing | Treat days as local calendar days and hours as elapsed time. Restart a delay on renewed completion. | Use elapsed time for all delays and preserve time already waited. |
-| Removal | Archive with Undo and require confirmation for permanent erasure. | Offer only reversible archival in v1. |
-| Blocked deadlines | Keep the task in Waiting on its intended card and surface a deadline warning on Today. | Move it into Waiting on the nearer card at each threshold. |
-| Exceptions | Ask before scheduling past a deadline or placing a dated task on Someday. | Reject conflicting placements. |
-| Unblocking after the intended date | Offer a new date with Today as the default. | Automatically bring it to Today. |
-| History | Keep minimal events until explicit erasure, with a way to purge a task’s history. | Set an automatic retention window. |
+| Deferral inside the automatic move window | Honor a manual move to Week, Month or Someday until the deadline changes or the owner reschedules. Keep the warning on Today. | Resume automatic moves at the next threshold. |
+| Calendar boundaries | Use one configurable planning time zone, initially the Mac’s zone, and Monday as the week start. Calendar delays unlock at the start of the target date. | Follow the traveling phone’s zone or unlock at the original local time. |
+| February 29 birthdays | Observe on February 28 in other years and preserve the stored birthday. | Observe on March 1. |
+| Concurrent changes | Reject a stale edit, preserve the draft and show the current version before reapplying. | Let the latest save overwrite older edits. |
+| Backup lifetime | Keep daily private backups for 30 days and disclose expiry during erasure. | Choose a different retention period before personal use. |
 
 ## Implementation plan
 
-- [ ] Resolve v1 edge cases with the owner. Use the phone walkthrough to check behavior and leave visual polish for later.
+- [ ] Confirm the remaining policy choices with the owner. Use the phone walkthrough to check behavior and leave visual polish for later.
 - [ ] Inventory existing consumers and capture the Python baseline with fictional fixtures. Identify intentional changes to the rules.
-- [ ] Establish the Go service and the API used by both clients. Add dated cards and private transactional history to SQLite. Verify storage paths, backups, restore and erasure.
+- [ ] Establish the Go service and the API used by both clients. Add dated cards and private transactional history to SQLite. Implement archive, restore, permanent deletion, history inspection, export and selective clearing. Verify private paths and backup expiry.
 - [ ] Implement card moves, future dates, Someday, capture, editing, numbering, circling, completion, deadline promotion and rollover in shared operations.
-- [ ] Add dependency creation, drag and menu linking, delays, external conditions, check-ins and safe removal or reopening.
+- [ ] Add dependency creation, drag and menu linking, delays, external conditions, check-ins, late unlocks and safe removal or reopening.
 - [ ] Test migration and rollback on a fictional copy. Preserve IDs, dates, completion records and reminders.
 - [ ] Build the installable React and TypeScript PWA with a manifest, icons, standalone launch and accessible touch and keyboard controls.
 - [ ] Add birthday reminders, contact follow-ups and optional period reviews using local rules.
@@ -211,7 +222,7 @@ These decisions concern the working planner. Final visual polish and all assista
 
 ## Validation
 
-Use disposable private directories, fictional records and a controllable clock. Exercise both a real desktop browser and an iPhone. Confirm proposed defaults with the owner before treating them as acceptance criteria. Before replacing the existing behavior, run the Python baseline.
+Use disposable private directories, fictional records and a controllable clock. Exercise both a real desktop browser and an iPhone. Scenarios tied to open questions depend on the final choices. Before replacing the existing behavior, run the Python baseline.
 
 ```sh
 python -m unittest discover -s horizon/tests -t .
@@ -234,10 +245,17 @@ go test ./...
 | Advance a monthly task through seven days, two days, due date and overdue | It moves to Week, then Today, with reasons. Due and overdue warnings appear without duplication. |
 | Explicitly schedule Thursday for a Friday deadline | No early move on Wednesday. An unfinished task is due on Friday with its priority marks intact. |
 | Leave Monday’s task unfinished through Thursday | Tuesday and Wednesday are silent. Thursday gives one review, even with both devices open. |
-| Try each review action on separate tasks | Keep retains Today, Defer moves once. Choose another card leaves one active task on the selected card. Remove follows the agreed removal policy. Ignoring the prompt loses nothing. |
+| Try each review action on separate tasks | Keep retains Today, Defer moves once. Choose another card leaves one active task on the selected card. Remove archives. Keep and Defer each start a fresh count. |
+| Ignore Thursday’s prompt through Sunday, then return after ten days | That task remains available with one quiet review indicator and no repeated prompt. Other eligible tasks show one consolidated review based on elapsed periods, with one entry each. |
+| Move tomorrow’s deadline from Today to This Week, then refresh | Under the proposed override the task stays on Week with one linked warning on Today. |
+| Open both devices in different time zones across Sunday night | Under the proposed calendar rule both roll over together at Monday midnight in the planning zone. |
+| Move dated work to Someday or past its deadline | Cancel leaves both dates intact. Override preserves the deadline and warning. Only explicit deadline editing changes it. |
+| Cross a daylight saving change with a calendar delay and a 24-hour delay | The calendar rule uses the target local date. The hourly rule unlocks after exactly 24 hours. |
+| Reopen and complete a prerequisite during a delay | The earlier timer cannot unlock the dependent. The new delay runs in full. |
+| Release Tuesday’s task on Thursday and ignore the scheduling prompt | Newly available keeps one link until scheduling. Choosing Friday leaves one active task there. |
 | Cross midnight with a running server, then simulate several days asleep | Both devices agree on the date, with no duplicate rollover or review. Completed tasks stay behind. |
 | Create a dependent inline and link another by drag or phone menu | Both wait for the same prerequisite and unlock once on completion. A circular link fails without changing either task. |
-| Block a task across three days and approach its deadline | Under the proposed default it stays in Waiting on the original card. Today shows the warning. The actionable count excludes it and no rollover accrues. |
+| Block a task across three days and approach its deadline | It stays in Waiting on the original card. Today shows the warning. The actionable count excludes it and no rollover accrues. |
 | Complete one of two requirements and wait 24 hours | The other requirement still blocks the task. Release only after both and the full delay, even across a server restart. |
 | Reach Friday’s external check-in and later mark the estimate received | The reminder leaves the task blocked. Manual resolution clears only that condition. |
 | Unlock current, future and undated work | Current work becomes actionable, future dates stay put and undated work offers scheduling. |
@@ -246,7 +264,11 @@ go test ./...
 | Inspect Monday’s task after two silent moves, Thursday review and deferral | The history separates automatic moves from the owner’s single deferral and preserves the sequence after restart. |
 | Interrupt a save, retry the same request and restore a backup | No partial changes. One committed change and matching history survive recovery. |
 | Migrate a fictional database and test rollback | Original tasks, IDs and reminders remain recoverable. History starts with known facts. |
-| Apply the agreed erasure policy | Retained and erased events match the policy, including documented backup behavior. |
+| Archive a task, restore it, then cancel and confirm permanent deletion | Archive stops reminders and preserves history. Restore recovers the task. Cancellation changes nothing. Confirmation clears live references and history. |
+| Export fictional data, clear one history, then clear all | Export contains the original records. Clearing one leaves others intact. Clearing all preserves current tasks, counters and active delays. |
+| Inspect backups after deletion and attempt an older restore | Expired copies disappear under the chosen policy. A restore warns of older data before proceeding. |
+| Save conflicting edits on phone and desktop | Under the proposed rule the second client retains its draft and sees the first save. |
+| Check a February 29 birthday from February 26 through March 1 in 2027 and 2028 | Each year produces one advance reminder two days before the observance and one day-of prompt. March 1, 2028 computes the next occurrence without error. The stored birthday remains February 29. |
 | Mark a January 2 birthday contacted | December 31 and January 2 prompts appear as scheduled. The next annual reminder survives. |
 | Create on phone, edit on desktop and complete on phone | After refresh, both devices show the edit and one completion. |
 | Use both clients with no AI credentials or model service | Capture, scheduling, waiting, review, reminders and history work without chat or model requests. |

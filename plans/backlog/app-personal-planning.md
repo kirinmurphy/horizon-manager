@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: Review the proposed rules for conflicting edits, dates and backup expiry, then record the owner’s choices with /plan-write.
+next_action: When ready to prepare the online planner for development, run /plan-promote for Horizon v1 on phone and desktop.
 blocked_by: []
 depends_on: []
 related: []
@@ -97,7 +97,7 @@ Number only the tasks the owner chooses. Renumber that subset after reordering. 
 
 Apply the most urgent applicable rule without pushing an earlier plan back. Explain automatic moves and record them in history. Allow configurable thresholds. A future day explicitly chosen by the owner suppresses automatic moves through that day. For example, keep Thursday’s plan for a Friday deadline. If Thursday passes unfinished, resume the rules. Always show due and overdue warnings.
 
-Warn before scheduling beyond the deadline or moving dated work to Someday. Show the conflicting dates and offer **Move anyway**, **Change deadline** or **Cancel**. Honor the override without changing the deadline unless the owner edits it. Keep the warning visible on Today. Blocked work follows the Waiting rules below.
+Warn before scheduling beyond the deadline or moving dated work to Someday. Show the conflicting dates and offer **Move anyway**, **Change deadline** or **Cancel**. Honor the override without changing the deadline unless the owner edits it. Keep the warning visible on Today. If the owner manually defers a task to Week, Month or Someday inside the automatic move window, keep it there until the owner reschedules or changes the deadline. Continue showing the warning on Today. Blocked work follows the Waiting rules below.
 
 ### Carryover and review
 
@@ -112,7 +112,7 @@ Offer **Keep today**, **Defer to This Week**, **Choose another card** and **Remo
 
 Keep or Defer resets the carryover count. If the owner ignores the prompt, keep the task available with a quiet review indicator. Carry it forward without prompting again while that review is pending.
 
-Count elapsed calendar boundaries in the owner’s planning time zone, including periods the app was closed. Count only eligible periods on the relevant card. Process each transition once even when both devices open together. After ten days away, present one consolidated review of outstanding decisions with each task listed once. Skip completed and archived work and pause counting while blocked.
+Use one configurable planning time zone for both devices, initially the Mac’s zone. Days start at local midnight and weeks on Monday. Traveling with the phone does not change the planning zone. Count elapsed calendar boundaries in the owner’s planning time zone, including periods the app was closed. Count only eligible periods on the relevant card. Process each transition once even when both devices open together. After ten days away, present one consolidated review of outstanding decisions with each task listed once. Skip completed and archived work and pause counting while blocked.
 
 ### Conditional work
 
@@ -123,7 +123,7 @@ Support several prerequisites per task and several dependents per prerequisite. 
 | Condition or action | Behavior |
 | --- | --- |
 | Task prerequisite | Require completion of every prerequisite. Each link can have a delay, defaulting to zero. |
-| Delayed follow-up | Tomorrow means the next local date. Count three days or two weeks as three or fourteen calendar days. A 24-hour delay requires 24 elapsed hours, even across a clock change. |
+| Delayed follow-up | Tomorrow means the next local date. Count three days or two weeks as three or fourteen calendar days. Release calendar delays at midnight at the start of the target date. A 24-hour delay requires 24 elapsed hours, even across a clock change. |
 | External condition | Record “Waiting for the estimate” or “Waiting for delivery.” The owner resolves it manually. An optional Friday check-in reminds the owner without resolving the condition. |
 | All conditions satisfied | Respect future dates. Make current work actionable immediately. Offer scheduling for undated work without forcing it onto Today. |
 | Intended date already passed | Offer Today, Tomorrow, This Week or a later date. Until scheduled, show a single link under Newly available on Today, with the original date. Preserve the original card and avoid duplicate tasks or retroactive carryovers. |
@@ -134,7 +134,7 @@ For example, “Compare quotes” can wait for a supplier’s estimate and a com
 
 ### Birthdays and follow-ups
 
-Keep birthdays in an annual list. For a January 2 birthday, show an advance reminder on December 31 and a contact prompt on January 2. Marking someone contacted clears that occurrence and preserves next year’s birthday. Show flagged follow-ups separately. Start with in-app reminders and leave lock-screen details off.
+Keep birthdays in an annual list. Observe February 29 birthdays on February 28 in non-leap years, preserving the original birthday. For a January 2 birthday, show an advance reminder on December 31 and a contact prompt on January 2. Marking someone contacted clears that occurrence and preserves next year’s birthday. Show flagged follow-ups separately. Start with in-app reminders and leave lock-screen details off.
 
 ### Private behavioral history
 
@@ -159,7 +159,7 @@ Save the change and its history together or neither. Retrying a request must nev
 | Inspect or export | Show a task’s full retained history and allow private data export outside the repository. |
 | Clear history | Allow clearing one task’s events or all behavioral history. Show the scope before confirmation. Keep current tasks and their rules intact. |
 
-Include history in private backups and restore it alongside tasks. Explain that older backups and separate exports can still contain removed data. Show the backup date and warn before restoring an older copy that could bring erased records back.
+Back up tasks and history together in private storage daily, on demand and before each database migration. Retain managed backups for 30 days. Restore only after confirmation. Disclose backup expiry before permanent erasure. Explain that older backups and separate exports can still contain removed data. Show the backup date and warn before restoring an older copy that could bring erased records back.
 
 ### Private access from phone and desktop
 
@@ -175,7 +175,9 @@ flowchart LR
 
 Serve the app and API from one origin. Keep the server bound to loopback. Reject unexpected hosts and cross-origin writes. Keep public sharing and Tailscale Funnel off. Anyone with access to the service can read and change all records, including local processes that can reach the API. Use a trusted single-user host. Revisit authentication before widening access.
 
-The phone needs Tailscale and a reachable Mac. If the Mac sleeps, show a connection warning on the next failed request. Hold unsaved text in memory while the page stays open. Keep personal API responses out of persistent browser caches.
+In v1, saving requires Tailscale and a reachable Mac from the phone. Offline capture, completion and automatic replay are a separate follow-up. If the Mac sleeps, show a connection warning on the next failed request. Hold unsaved text in memory while the page stays open. Keep personal API responses out of persistent browser caches. Mark unconfirmed changes as unsaved and offer manual retry.
+
+If the other device has changed a task since it was opened, reject the stale edit and preserve the draft. Show the latest version and let the owner reconcile before reapplying. Never silently overwrite newer work.
 
 ### Architecture and scope
 
@@ -195,34 +197,22 @@ A proposed deployment is a Go executable containing the built PWA assets. Keep p
 
 Keep all personal data, including task history, the SQLite database, configuration, rendered lists, logs, exports and backups in private storage outside the repository. Use only fictional content in examples, tests, screenshots and plan records.
 
-## Open questions
-
-These proposals still need the owner’s decision.
-
-| Decision | Starting proposal | Alternative |
-| --- | --- | --- |
-| Deferral inside the automatic move window | Honor a manual move to Week, Month or Someday until the deadline changes or the owner reschedules. Keep the warning on Today. | Resume automatic moves at the next threshold. |
-| Calendar boundaries | Use one configurable planning time zone, initially the Mac’s zone, and Monday as the week start. Calendar delays unlock at the start of the target date. | Follow the traveling phone’s zone or unlock at the original local time. |
-| February 29 birthdays | Observe on February 28 in other years and preserve the stored birthday. | Observe on March 1. |
-| Concurrent changes | Reject a stale edit, preserve the draft and show the current version before reapplying. | Let the latest save overwrite older edits. |
-| Backup lifetime | Keep daily private backups for 30 days and disclose expiry during erasure. | Choose a different retention period before personal use. |
-
 ## Implementation plan
 
-- [ ] Confirm the remaining policy choices with the owner. Use the phone walkthrough to check behavior and leave visual polish for later.
+- [ ] Use the phone walkthrough to check behavior and leave visual polish for later.
 - [ ] Inventory existing consumers and capture the Python baseline with fictional fixtures. Identify intentional changes to the rules.
-- [ ] Establish the Go service and the API used by both clients. Add dated cards and private transactional history to SQLite. Implement archive, restore, permanent deletion, history inspection, export and selective clearing. Verify private paths and backup expiry.
+- [ ] Establish the Go service and the API used by both clients. Add dated cards and private transactional history to SQLite. Implement archive, restore, permanent deletion, history inspection, export and selective clearing. Implement daily, manual and pre-migration backups with 30-day expiry. Verify private paths.
 - [ ] Implement card moves, future dates, Someday, capture, editing, numbering, circling, completion, deadline promotion and rollover in shared operations.
 - [ ] Add dependency creation, drag and menu linking, delays, external conditions, check-ins, late unlocks and safe removal or reopening.
 - [ ] Test migration and rollback on a fictional copy. Preserve IDs, dates, completion records and reminders.
 - [ ] Build the installable React and TypeScript PWA with a manifest, icons, standalone launch and accessible touch and keyboard controls.
 - [ ] Add birthday reminders, contact follow-ups and optional period reviews using local rules.
-- [ ] Verify private access, disconnection and cross-device behavior with fictional records before personal use.
+- [ ] Handle stale edits and preserve drafts. Verify private access, disconnection and cross-device behavior with fictional records before personal use.
 - [ ] Document setup, daily behavior, privacy controls and recovery.
 
 ## Validation
 
-Use disposable private directories, fictional records and a controllable clock. Exercise both a real desktop browser and an iPhone. Scenarios tied to open questions depend on the final choices. Before replacing the existing behavior, run the Python baseline.
+Use disposable private directories, fictional records and a controllable clock. Exercise both a real desktop browser and an iPhone. Before replacing the existing behavior, run the Python baseline.
 
 ```sh
 python -m unittest discover -s horizon/tests -t .
@@ -247,8 +237,8 @@ go test ./...
 | Leave Monday’s task unfinished through Thursday | Tuesday and Wednesday are silent. Thursday gives one review, even with both devices open. |
 | Try each review action on separate tasks | Keep retains Today, Defer moves once. Choose another card leaves one active task on the selected card. Remove archives. Keep and Defer each start a fresh count. |
 | Ignore Thursday’s prompt through Sunday, then return after ten days | That task remains available with one quiet review indicator and no repeated prompt. Other eligible tasks show one consolidated review based on elapsed periods, with one entry each. |
-| Move tomorrow’s deadline from Today to This Week, then refresh | Under the proposed override the task stays on Week with one linked warning on Today. |
-| Open both devices in different time zones across Sunday night | Under the proposed calendar rule both roll over together at Monday midnight in the planning zone. |
+| Move a task due tomorrow from Today to This Week, then refresh | The task stays on Week with one linked warning on Today. |
+| Open both devices in different time zones across Sunday night | Both roll over together at Monday midnight in the planning zone. |
 | Move dated work to Someday or past its deadline | Cancel leaves both dates intact. Override preserves the deadline and warning. Only explicit deadline editing changes it. |
 | Cross a daylight saving change with a calendar delay and a 24-hour delay | The calendar rule uses the target local date. The hourly rule unlocks after exactly 24 hours. |
 | Reopen and complete a prerequisite during a delay | The earlier timer cannot unlock the dependent. The new delay runs in full. |
@@ -266,15 +256,16 @@ go test ./...
 | Migrate a fictional database and test rollback | Original tasks, IDs and reminders remain recoverable. History starts with known facts. |
 | Archive a task, restore it, then cancel and confirm permanent deletion | Archive stops reminders and preserves history. Restore recovers the task. Cancellation changes nothing. Confirmation clears live references and history. |
 | Export fictional data, clear one history, then clear all | Export contains the original records. Clearing one leaves others intact. Clearing all preserves current tasks, counters and active delays. |
-| Inspect backups after deletion and attempt an older restore | Expired copies disappear under the chosen policy. A restore warns of older data before proceeding. |
-| Save conflicting edits on phone and desktop | Under the proposed rule the second client retains its draft and sees the first save. |
-| Check a February 29 birthday from February 26 through March 1 in 2027 and 2028 | Each year produces one advance reminder two days before the observance and one day-of prompt. March 1, 2028 computes the next occurrence without error. The stored birthday remains February 29. |
+| Trigger daily, manual and pre-migration backups, then advance the clock | All three contain tasks and history. Each expires after 30 days. |
+| Inspect backups after deletion and attempt an older restore | Show expiry before erasure. Restoring requires confirmation and cancellation leaves live records intact. |
+| Save conflicting edits on phone and desktop | The second client retains its draft and sees the first save. |
+| Check a February 29 birthday from February 26 through March 1 in 2027 and 2028 | Remind on February 26 and 28 in 2027 and February 27 and 29 in 2028. March 1, 2028 computes the next occurrence without error. The stored birthday remains February 29. |
 | Mark a January 2 birthday contacted | December 31 and January 2 prompts appear as scheduled. The next annual reminder survives. |
 | Create on phone, edit on desktop and complete on phone | After refresh, both devices show the edit and one completion. |
 | Use both clients with no AI credentials or model service | Capture, scheduling, waiting, review, reminders and history work without chat or model requests. |
 | Check in late December for an early January birthday within the reminder window | The configured window includes the next occurrence across the year boundary. |
 | Flag a contact for follow-up | The daily reminder names the contact once and sends no message. |
-| Disconnect while saving and retry after reconnecting | While the page stays open the draft survives and the task appears once. |
+| Disconnect while saving and retry after reconnecting | The draft survives while the page stays open. No automatic replay occurs. Manual retry yields one saved task. |
 | Install on desktop and launch from the app icon | Horizon opens standalone and shows the same tasks as the iPhone. |
 | Install from Safari and reopen from the Home Screen | Horizon opens standalone over Tailscale without another login. |
 | Try both the app and API from outside Tailscale and from a device denied by policy | Neither device can read or change records. |
@@ -284,7 +275,7 @@ go test ./...
 
 ## Documentation impact
 
-Update `README.md` with Go and React build instructions, SQLite migration, private Mac hosting, Tailscale policy checks, installation on both devices, card controls, rollover, reminders, dependency delays, external check-ins and connection failures. Document history retention, erasure and backup recovery. Keep `config.example.yaml` aligned with supported settings and fictional examples while YAML remains in use.
+Update `README.md` with Go and React build instructions, SQLite migration, private Mac hosting, Tailscale policy checks, installation on both devices, card controls, rollover, reminders, dependency delays, external check-ins and connection failures. Document the planning zone, conflict handling, online requirement, history retention, erasure and backup recovery. Keep `config.example.yaml` aligned with supported settings and fictional examples while YAML remains in use.
 
 ## Follow-up discussion after using v1
 

@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: Settle how missed days, delayed dependencies and removal affect the planner, then record those v1 rules with /plan-write.
+next_action: Decide how rollover, waiting tasks, deadline conflicts and data removal should behave, then record the remaining v1 choices with /plan-write.
 blocked_by: []
 depends_on: []
 related: []
@@ -33,6 +33,7 @@ Horizon replaces a running paper list with private digital notecards. Plan at a 
 | Dependencies | Create a follow-up from a task or drag an existing task onto its prerequisite. |
 | People | Keep a birthday list with advance reminders and prompts to contact people on the day. Support separate follow-ups. |
 | Privacy | Keep a private history of task decisions from first use. All v1 workflows work without a model, provider account, Telegram or WhatsApp. |
+| Architecture | Rebuild from scratch with a Go backend, a React and TypeScript interface, and private SQLite storage. |
 | Access | Install one progressive web app (PWA) on desktop and iPhone. Host on the Mac over Tailscale with no separate Horizon login. |
 | Portability | Use private SQLite storage outside the repository. Preserve the option of a future virtual private server (VPS) deployment and native iPhone client. |
 
@@ -105,7 +106,7 @@ Apply the most urgent applicable rule without pushing an earlier plan back. Expl
 | Wednesday | Carry it forward a second time, silently. |
 | Thursday | Show it once on Today with “Is this still a priority?” |
 
-Offer **Keep today**, **Defer to This Week**, **Choose another card** and **Remove**. Preserve relative order, marks and deadlines through rollover. Never roll completed tasks forward or remove work without an explicit choice. Apply the same two silent carryovers and third review at weekly and monthly boundaries. Let the owner review each week or month voluntarily without waiting for the third rollover.
+Offer **Keep today**, **Defer to This Week**, **Choose another card** and **Remove**. Preserve relative order, marks and deadlines through rollover. Never roll completed tasks forward or remove work without an explicit choice. For weekly and monthly cards, carry unfinished work forward silently twice and prompt on the third carryover. Let the owner review each week or month voluntarily without waiting for the third rollover.
 
 Use the owner’s local planning date. Process each eligible transition once, including when both devices open together. On waking after several missed days, show at most one outstanding review per task. Decide how to count missed days before coding.
 
@@ -154,7 +155,7 @@ Start with one copy of the data on the owner's Mac. Open Horizon over [Tailscale
 flowchart LR
   P[iPhone PWA] -->|Requests private HTTPS| T[Tailscale Serve]
   D[Desktop PWA] -->|Requests private HTTPS| T
-  T -->|Proxies app and API on localhost| H[Horizon on Mac]
+  T -->|Proxies app and API on localhost| H[Go service on Mac]
   H -->|Reads and writes| S[Private SQLite database]
 ```
 
@@ -164,17 +165,19 @@ The phone needs Tailscale and a reachable Mac. If the Mac sleeps, show a connect
 
 ### Architecture and scope
 
-Keep one service responsible for shared task rules and database writes. The PWA calls its API, which a future native client can reuse. Keep host settings and data paths configurable for a later move to a virtual private server (VPS). Defer native packaging, VPS deployment, automatic messages and shared workspaces.
+Build Horizon anew in this repository. Go owns planning rules, scheduled work and writes to SQLite. Both devices use the same React and TypeScript PWA. A single service keeps behavior consistent across devices and simplifies hosting on the Mac. The tradeoff is maintaining an API contract across two languages.
 
-Python remains provisional. No rewrite has been approved. Compare the following paths before implementation.
+| Component | Responsibility |
+| --- | --- |
+| React and TypeScript | Display cards, collect input and show pending, saved and failed actions. Refresh from the service after changes. |
+| Go | Validate requests, apply planning rules, reconcile missed time boundaries and save each change with its history. |
+| SQLite | Persist tasks, links, dates, reminders and history in private storage. |
 
-| Dimension | Python with FastAPI | TypeScript with Fastify | Go |
-| --- | --- | --- | --- |
-| Existing rules | Adapt Python core | Port and verify | Port and verify |
-| Web interface | Maintain an API contract across languages | Share types and validation | Maintain an API contract across languages |
-| Mac and VPS deployment | Manage Python environment | Manage Node.js runtime | Build a server binary per platform |
+Use the Python code and tests as a behavioral reference during the rebuild. The agreed v1 rules take precedence where behavior differs. For example, replace the old deadline move with the two thresholds and explicit scheduling exception. The finished app runs without Python.
 
-The proposed web stack is React, TypeScript, Vite and Tailwind CSS. The TypeScript server option could use Drizzle for SQLite and Zod for validation. Compare migration effort against the value of shared types. Preserve existing data, stable IDs and relevant tests whichever path wins. Decide whether to retain the command line and Markdown exports after checking their consumers.
+Preserve the original database during migration. Test on a copy, reconcile records and verify recovery before switching the owner’s data. Check who uses the command line and Markdown exports before deciding their future.
+
+A proposed deployment is a Go executable containing the built PWA assets. Keep personal files separate. Packaging, frontend tooling and the API format remain implementation choices. Keep host settings and data paths configurable for a later VPS move. A future native iPhone client can reuse the API. Defer native packaging, VPS deployment, automatic messages and shared workspaces.
 
 Keep all personal data, including task history, the SQLite database, configuration, rendered lists, logs, exports and backups in private storage outside the repository. Use only fictional content in examples, tests, screenshots and plan records.
 
@@ -184,7 +187,7 @@ These decisions concern the working planner. Final visual polish and all assista
 
 | Decision | Starting proposal | Alternative |
 | --- | --- | --- |
-| Third review | Keep or Defer resets the count. An ignored prompt leaves the task available. | Repeat the prompt on each eligible rollover until answered. |
+| Third carryover | Keep or Defer resets the count. If ignored, leave one review available without prompting again. | Repeat the prompt at each eligible rollover until answered. |
 | Missed periods | Count elapsed local periods and show a single pending review. | Count only periods when the planner opens. |
 | Delay timing | Treat days as local calendar days and hours as elapsed time. Restart a delay on renewed completion. | Use elapsed time for all delays and preserve time already waited. |
 | Removal | Archive with Undo and require confirmation for permanent erasure. | Offer only reversible archival in v1. |
@@ -192,31 +195,37 @@ These decisions concern the working planner. Final visual polish and all assista
 | Exceptions | Ask before scheduling past a deadline or placing a dated task on Someday. | Reject conflicting placements. |
 | Unblocking after the intended date | Offer a new date with Today as the default. | Automatically bring it to Today. |
 | History | Keep minimal events until explicit erasure, with a way to purge a task’s history. | Set an automatic retention window. |
-| Backend | Compare Go packaging with TypeScript shared types against the same planner scenarios. | Keep the Python core if migration costs outweigh those benefits. |
 
 ## Implementation plan
 
 - [ ] Resolve v1 edge cases with the owner. Use the phone walkthrough to check behavior and leave visual polish for later.
-- [ ] Choose the stack, inventory existing consumers and capture regression tests for behavior worth keeping.
-- [ ] Test migration and rollback on a fictional copy. Preserve IDs, dates, completion records and reminders.
-- [ ] Add dated cards and private transactional history to SQLite. Verify storage paths, backups, restore and erasure.
+- [ ] Inventory existing consumers and capture the Python baseline with fictional fixtures. Identify intentional changes to the rules.
+- [ ] Establish the Go service and the API used by both clients. Add dated cards and private transactional history to SQLite. Verify storage paths, backups, restore and erasure.
 - [ ] Implement card moves, future dates, Someday, capture, editing, numbering, circling, completion, deadline promotion and rollover in shared operations.
 - [ ] Add dependency creation, drag and menu linking, delays, external conditions, check-ins and safe removal or reopening.
-- [ ] Build the installable PWA with a manifest, icons, standalone launch and accessible touch and keyboard controls.
+- [ ] Test migration and rollback on a fictional copy. Preserve IDs, dates, completion records and reminders.
+- [ ] Build the installable React and TypeScript PWA with a manifest, icons, standalone launch and accessible touch and keyboard controls.
 - [ ] Add birthday reminders, contact follow-ups and optional period reviews using local rules.
 - [ ] Verify private access, disconnection and cross-device behavior with fictional records before personal use.
 - [ ] Document setup, daily behavior, privacy controls and recovery.
 
 ## Validation
 
-Use disposable private directories, fictional records and a controllable clock. Exercise both a real desktop browser and an iPhone. Confirm proposed defaults with the owner before treating them as acceptance criteria. Run the current Python suite as a baseline and preserve relevant scenarios if changing languages.
+Use disposable private directories, fictional records and a controllable clock. Exercise both a real desktop browser and an iPhone. Confirm proposed defaults with the owner before treating them as acceptance criteria. Before replacing the existing behavior, run the Python baseline.
 
 ```sh
 python -m unittest discover -s horizon/tests -t .
 ```
 
+Once the Go module exists, run its tests from the module root. Port relevant baseline scenarios and add cases for intentional changes. Type-check and build the React client, then exercise the API from the built app.
+
+```sh
+go test ./...
+```
+
 | Scenario | Expected result |
 | --- | --- |
+| Start the rebuilt app without Python and use both clients against one service | Both show the same saved tasks after refresh. A single rollover produces one history event per eligible task. |
 | Move an undated task from Month to Week to Tomorrow | One active task, the same ID and no deadline. Earlier cards show only move notes. |
 | Number two of five items, rearrange and circle two | Only ranked items renumber. Circled work rises in relative order and stays circled across rollover. |
 | Complete on iPhone and undo on desktop | The struck-through item sits below Waiting. Undo restores it once. |
@@ -253,7 +262,7 @@ python -m unittest discover -s horizon/tests -t .
 
 ## Documentation impact
 
-Update `README.md` with private Mac hosting, Tailscale policy checks, installation on both devices, card controls, rollover, reminders, dependency delays, external check-ins and connection failures. Document migration, history retention, erasure and backup recovery. Keep `config.example.yaml` aligned with supported settings and fictional examples while YAML remains in use.
+Update `README.md` with Go and React build instructions, SQLite migration, private Mac hosting, Tailscale policy checks, installation on both devices, card controls, rollover, reminders, dependency delays, external check-ins and connection failures. Document history retention, erasure and backup recovery. Keep `config.example.yaml` aligned with supported settings and fictional examples while YAML remains in use.
 
 ## Follow-up discussion after using v1
 

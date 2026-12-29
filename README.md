@@ -243,6 +243,15 @@ cd web && npx playwright install chromium
 `scripts/check.sh` also runs the Python tests; set `PYTHON` to an interpreter that has `requirements.txt`.
 Several tests open local ports. All use disposable directories and made-up tasks.
 
+GitHub runs `scripts/check.sh` on every pull request and on `main`. It also runs the browser tests in WebKit, the
+engine Safari is built on. To do that here, run `npx playwright install webkit` once in `web/`, then:
+
+```bash
+cd web && HORIZON_E2E_BROWSER=webkit npm run e2e
+```
+
+That is still not Safari on an iPhone, which needs checking by hand.
+
 For live reloading, run `./bin/horizon` on a disposable directory, then `npm run dev` in `web/`.
 
 | Folder | Owns |

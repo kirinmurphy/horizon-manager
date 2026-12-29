@@ -80,7 +80,7 @@ The task rules below define v1. The notebook look, exact gestures and screen lay
 | Move or link | Drag the handle to a tab to move, or use the menu; link from the menu | Drag to a tab to move, onto a task to link, or use the menu |
 | Schedule | Pick any future date | Choose a date or move between cards |
 
-Keep each task to a flat row with few labels. Short details, such as the deadline or project, share the task's line until it has to wrap. A copy of a dragged row follows the pointer, and the tab under it lights up. Dropping it there moves the task once and offers Undo. Escape cancels a drag.
+Keep each task to a flat row with few labels. Short details, such as the deadline or project, share the task's line until it has to wrap. A copy of a dragged row follows the pointer, and the tab under it lights up. Dropping it there moves the task once and offers Undo, which puts back its card, place, deadline and pending review. Escape cancels a drag.
 
 This Week also lists the tasks of the week's days after today, each with its day. They still live on those days' cards and can be completed, opened or moved from either place. Their order follows their days, below any highlighted tasks.
 
@@ -113,7 +113,7 @@ Someday holds unscheduled work indefinitely. It has no rollover or review pressu
 
 ### Priority and deadlines
 
-The owner can highlight any task, which fills its row with color. A task that is overdue, due today or due within 12 hours is highlighted by itself. Highlighted tasks always come first, and each group keeps the owner's order. Dragging a task in among the highlighted ones highlights it, and dragging it out removes the highlight. A task highlighted by its deadline cannot be dragged out. Carry highlights and order forward until the owner changes them. Tasks are not numbered; numbers from an import are kept in storage and not shown.
+The owner can highlight any task, which fills its row with color. A task that is overdue, due today or due within 12 hours is highlighted by itself. Highlighted tasks always come first, and each group keeps the owner's order. Dragging a task in among the highlighted ones highlights it, and dragging it out removes the highlight. A task highlighted by its deadline cannot be dragged out. Carry highlights and order forward until the owner changes them. Tasks are not numbered. A number stored by an earlier version of Horizon is kept and not shown.
 
 Show a deadline as the time left, such as “Due in 6h”, “Due tomorrow” or “Due Friday”. The exact deadline appears in the task's details and when pointing at the text.
 
@@ -198,7 +198,7 @@ Save the change and its history together or neither. Retrying a request must nev
 | Inspect or export | Show a task’s full retained history and allow private data export outside the repository. |
 | Clear history | Allow clearing one task’s events or all behavioral history. Show the scope before confirmation. Keep current tasks and their rules intact. |
 
-Back up tasks and history together in private storage daily, on demand and before each database migration. Retain managed backups for 30 days. Restore only after confirmation. Disclose backup expiry before permanent erasure. Explain that older backups and separate exports can still contain removed data. Show the backup date and warn before restoring an older copy that could bring erased records back.
+Back up tasks and history together in private storage daily, on demand and before each database migration. Retain managed backups for 30 days. Restore only after confirmation, and refuse while another program has the database open, because leftover log files would damage the restored copy. Disclose backup expiry before permanent erasure. Explain that older backups and separate exports can still contain removed data. Show the backup date and warn before restoring an older copy that could bring erased records back.
 
 ### Private access from phone and desktop
 
@@ -345,6 +345,7 @@ Port 8790 on the owner's Mac serves their real, private tasks. Every check by an
 | Highlight a task, drag another in among the highlighted ones, then drag the first below the rest | The second gains the highlight and the first loses it. Both keep their place after a refresh. |
 | Let a task with a timed deadline come within 12 hours | It is highlighted and goes first without an action. Dragging it below ordinary work is not offered. |
 | Drag a task from Today onto each other tab, with a mouse and by touch | A copy follows, the tab lights up, the task moves once and Undo returns it. |
+| Drop a task due soon on Someday, choose Remove deadline, then Undo | It returns to its old place on Today with its deadline and any review question. Neither card shows a move note. |
 | Press Escape during a drag | Nothing moves and no history event is recorded. |
 | Open This Week with tasks on tomorrow and a later day | Both are listed with their day and counted. Today's tasks are not. Completing one there completes it on its own card. |
 | Step back to past cards and reopen tasks completed on last Tuesday’s, last week’s and last month’s cards | They return to Today, This Week and This Month, each once, with the same ID and a carryover count of zero. |
@@ -399,6 +400,7 @@ Port 8790 on the owner's Mac serves their real, private tasks. Every check by an
 | Archive a task, restore it, then cancel and confirm permanent deletion | Archive stops reminders and preserves history. Restore recovers the task. Cancellation changes nothing. Confirmation clears live references and history. |
 | Export fictional data, clear one history, then clear all | Export contains the original records. Clearing one leaves others intact. Clearing all preserves current tasks, counters and active delays. |
 | Trigger daily, manual and pre-migration backups, then advance the clock | All three contain tasks and history. Each expires after 30 days. |
+| Restore while another program has the database open, or recover into a folder with leftover database log files | It is refused with the reason, and nothing changes. |
 | Inspect backups after deletion and attempt an older restore | Show expiry before erasure. Restoring requires confirmation and cancellation leaves live records intact. |
 
 ### Reminders
@@ -409,7 +411,7 @@ Port 8790 on the owner's Mac serves their real, private tasks. Every check by an
 | Mark a January 2 birthday contacted | Before it is marked, prompts appear on December 31 and January 2 only, not on January 1. Marking it clears this occurrence. The next annual reminder survives. |
 | Set the lead time to five days for a January 2 birthday | The advance reminder appears on December 28 and the contact prompt on January 2. |
 | Flag a contact for follow-up | The daily reminder names the contact once and sends no message. |
-| Mark a contact and a birthday as contacted, refresh, then undo both | They stay with the completed work, then return as reminders. The next birthday is unaffected. |
+| Mark a contact and a birthday as contacted, refresh, then undo both | They stay with the completed work, then return as reminders. The next birthday is unaffected. Undoing a contact that had no reminder creates none. |
 
 ### Devices and access
 
@@ -473,6 +475,7 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 | User decision, 2026-12-29: a task can be dragged onto a tab, and looks as if it moves | Moving only from the menu | The owner asked for it. The lit tab, the message and Undo were added so a drop on a hidden card is clear |
 | People marked contacted stay with Today's completed work, with Undo. This adds the `contacted_before` column to the database, so an older build cannot open an upgraded one | Remove the row | The owner reported that a ticked item vanished. The column keeps the earlier contact date that Undo restores |
 | Someday holds dated work silently until a deadline rule calls for it. Moving dated work there asks only once a rule would | Warn on Today every day | The owner objected to Someday work showing on Today, 2026-12-29 |
+| A task stores what its last move replaced, and Undo restores it by the move's action | Undo as a second move from the screen | A second move lost the place, the review and a removed deadline. Keeping it in the database lets Undo work after a restart |
 | User decision, 2026-12-29: Horizon replaces the Python planner, and `horizon/` can go | Run both | The owner now keeps real tasks in Horizon. When to remove the folder is not decided |
 | User decision, 2026-12-29: Horizon starts when the owner logs in, on this Mac | Start it by hand | The owner asked for it. The login item runs an installed copy of the program, so a new build has to be installed before it takes effect |
 | User decision, 2026-12-29: the dashboard and the morning and evening briefings are no longer used, and nothing more is expected to be needed from the Python planner | Replace them, or import first | The owner said so |
@@ -532,6 +535,10 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - [x] The Tailscale check expected an empty Funnel status — fixed (6a591ee)
 - [x] Ticking a second task while the first was saving did nothing — fixed (16e1c74)
 - [x] A completion without a recorded date was shown as completed today — fixed (16e1c74)
+- [x] A restore while another program had the database open reported success and could leave a damaged planner — fixed (7028e80)
+- [x] Undoing a drop on a tab lost a deadline removed on the way — fixed (7028e80)
+- [x] Undoing a drop on a tab lost the task's place and review, and left a move note — fixed (7028e80)
+- [x] Undoing a contact created a reminder that was not there before — fixed (7028e80)
 
 ### Verification
 
@@ -542,7 +549,10 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Validation pass 5 at 6a591ee (fresh-context subagent): 0 blocking, 2 actionable, 4 notes. All were addressed, notes included.
 - `scripts/check.sh` at 1bde908, with the interface audit, added tests and CI workflow merged in: Python 85 tests, Go vet and tests, 4 unit tests and 64 browser tests passed.
 - `scripts/check.sh` at 06776de: Python 85 tests, Go vet and tests, 8 unit tests and 81 browser tests passed. The new upgrade test was also seen to fail when the upgrade dropped links.
-- GitHub CI at a070408, with the redesign: `scripts/check.sh` and the browser tests in WebKit both passed. No fresh validation pass has covered the changes since 6a591ee, including the fixes from pass 5 and the redesign.
+- GitHub CI at a070408, with the redesign: `scripts/check.sh` and the browser tests in WebKit both passed.
+- GitHub CI at 06776de: `scripts/check.sh` and the browser tests in WebKit both passed.
+- Validation pass 6 at 06776de (fresh-context subagent): 1 blocking, 3 actionable, 4 notes. All were fixed, notes included. Each new test was seen to fail with the old behavior put back.
+- `scripts/check.sh` at 7028e80: Python 85 tests, Go vet and tests, 8 unit tests and 82 browser tests passed.
 
 ## Follow-up discussion after using v1
 

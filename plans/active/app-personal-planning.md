@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: Run /plan-execute to validate the finished phone and desktop planner in a fresh review pass, then hand its pull request over for review.
+next_action: Run /plan-execute to test upgrading an existing Horizon database, document starting Horizon at login, then check the redesigned planner in a fresh review pass that concentrates on keeping the owner's tasks safe.
 blocked_by: []
 depends_on: []
 related: [xk8h19n5]
@@ -28,7 +28,7 @@ Horizon replaces a running paper list with private digital notecards. Plan at a 
 | --- | --- |
 | Cards | Today, Tomorrow, any future date, weekly and monthly cards, and a permanent Someday list. Each open task lives on one card. |
 | Moving work | Move the same task between cards. A former card can show where it went, without another checkbox. |
-| Priority | Reorder freely, number near-term priorities and circle must-do items. Keep the intended day separate from a deadline that can raise urgency. |
+| Priority | Reorder freely and highlight high-priority items. Highlighted items come first, and a close deadline highlights a task by itself. Keep the intended day separate from the deadline. |
 | Projects | Entirely optional. Neither capture nor planning requires a project. |
 | Unfinished work | Carry forward automatically twice. At the third carryover, ask whether the task is still a priority and offer deferral or removal. |
 | Dependencies | Create a follow-up from a task or drag an existing task onto its prerequisite. |
@@ -39,6 +39,8 @@ Horizon replaces a running paper list with private digital notecards. Plan at a 
 | Portability | Use private SQLite storage outside the repository. Preserve the option of a future virtual private server (VPS) deployment and native iPhone client. |
 
 ## Current state
+
+This section describes the repository before v1 was built. What v1 does now is under Proposed design.
 
 The Python core owns writes to SQLite and renders Markdown for readers. The command line and HTTP API expose task operations. The API in `horizon/api.py` defaults to localhost and has no built-in authentication.
 
@@ -60,7 +62,7 @@ The command line in `horizon/cli.py` supports moving tasks. The HTTP routes allo
 | `README.md` and `horizon/render.py` describe external readers of rendered lists. | The tracked code does not establish which are still in use. Inventory them before any switch. |
 | `.gitignore` ignores every `data/`, `backups/`, `exports/` and `snapshots/` folder at any depth, plus `*.db`. | New source folders with those names, such as `internal/backups/`, and committed SQLite fixtures would silently stay out of Git. It does not ignore `node_modules/` or frontend build output. |
 
-The repository has no continuous integration (CI) workflow. The Python baseline passes in full with Python 3.11 and the dependency in `requirements.txt`. One API test opens a local port, so run the baseline where that is allowed.
+The repository had no continuous integration (CI) workflow; `.github/workflows/check.yml` now runs every check on each pull request. The Python baseline passes in full with Python 3.11 and the dependency in `requirements.txt`. One API test opens a local port, so run the baseline where that is allowed.
 
 ## Proposed design
 
@@ -70,22 +72,26 @@ The task rules below define v1. The notebook look, exact gestures and screen lay
 
 | Action | iPhone | Desktop |
 | --- | --- | --- |
-| Review | Open Today, switch cards with tabs | Compare Today, Tomorrow, This Week and This Month side by side |
+| Review | One card at a time, with tabs at the bottom | One card at a time, with tabs at the top |
 | Look back | Step to an earlier day, week or month from its card | Same, with the keyboard or pointer |
-| Capture | Type into a bottom input | Add directly to a card with the keyboard |
+| Capture | Type at the bottom of the card | Same, with the keyboard |
 | Complete | Tap a large checkbox, with Undo | Click or use the keyboard |
-| Prioritize | Drag to reorder, tap a menu to number or circle | Drag or use keyboard controls |
-| Move or link | Choose a destination or prerequisite from a menu | Drag to a card to move, onto a task to link |
+| Prioritize | Drag the handle to reorder, highlight from a menu | Drag the row, or use the menu or keyboard |
+| Move or link | Drag the handle to a tab to move, or use the menu; link from the menu | Drag to a tab to move, onto a task to link, or use the menu |
 | Schedule | Pick any future date | Choose a date or move between cards |
+
+Keep each task to a flat row with few labels. Short details, such as the deadline or project, share the task's line until it has to wrap. A copy of a dragged row follows the pointer, and the tab under it lights up. Dropping it there moves the task once and offers Undo. Escape cancels a drag.
+
+This Week also lists the tasks of the week's days after today, each with its day. They still live on those days' cards and can be completed, opened or moved from either place. Their order follows their days, below any highlighted tasks.
 
 Use this walkthrough on both devices with fictional records.
 
-1. On the phone, add “Measure the office” to Today using only the text. Circle it.
-2. On desktop, refresh, number the task and create “Order a desk” on Today as its follow-up.
+1. On the phone, add “Measure the office” to Today using only the text. Highlight it.
+2. On desktop, refresh and create “Order a desk” on Today as its follow-up.
 3. On the phone, refresh and confirm only the measurement counts as actionable. Complete it to release the order.
-4. On desktop, refresh and undo the completion. The order returns to Waiting. Check the history for one completion and one undo.
+4. On desktop, refresh and undo the completion. The order waits behind the measurement again. Check the history for one completion and one undo.
 
-Keep basic actions available without precise gestures. Cross off completed work and move it to the bottom of the card, below Waiting. Preserve it in history when the period ends. Let the owner step back to past daily, weekly and monthly cards to see completed work and reopen it. Reopening returns the task to active status, subject to its prerequisites. If its period has ended, it goes to the current card of the same kind: Today, This Week or This Month. Its carryover count starts at zero.
+Keep basic actions available without precise gestures. Cross off completed work and move it to the bottom of the card, without a heading. Preserve it in history when the period ends. Let the owner step back to past daily, weekly and monthly cards to see completed work and reopen it. Reopening returns the task to active status, subject to its prerequisites. If its period has ended, it goes to the current card of the same kind: Today, This Week or This Month. Its carryover count starts at zero.
 
 ### One task, one active card
 
@@ -103,22 +109,24 @@ Show a muted “Prioritized to This Week” note on the monthly card when the ta
 
 Store daily cards by planning date. Today and Tomorrow are labels relative to that date. When Tuesday arrives, Monday’s Tomorrow becomes Today without a move, event or carryover. Identify weeks by their Monday and months by their first date. Keep the intended period, project and deadline independent.
 
-Someday holds unscheduled work indefinitely. It has no rollover or review pressure. The owner can pick a specific date directly, including dates beyond Tomorrow.
+Someday holds unscheduled work indefinitely. It has no rollover or review pressure. It can hold a task with a deadline too, and stays silent about it until the deadline rules below call for it. The owner can pick a specific date directly, including dates beyond Tomorrow.
 
 ### Priority and deadlines
 
-Number only the tasks the owner chooses. Renumber that subset after reordering. Circling is independent of numbering. Raise circled tasks to the top of actionable work, preserving their relative order. Carry circles and priority order forward until the owner changes them.
+The owner can highlight any task, which fills its row with color. A task that is overdue, due today or due within 12 hours is highlighted by itself. Highlighted tasks always come first, and each group keeps the owner's order. Dragging a task in among the highlighted ones highlights it, and dragging it out removes the highlight. A task highlighted by its deadline cannot be dragged out. Carry highlights and order forward until the owner changes them. Tasks are not numbered; numbers from an import are kept in storage and not shown.
+
+Show a deadline as the time left, such as “Due in 6h”, “Due tomorrow” or “Due Friday”. The exact deadline appears in the task's details and when pointing at the text.
 
 | Time remaining | Default rule for a dated task |
 | --- | --- |
 | Seven days | Bring longer-term work to This Week. |
 | Two days | Bring it to Today. |
-| Due today | Highlight the deadline. |
+| Due today, or within 12 hours | Highlight the task. |
 | Overdue | Keep a visible overdue warning until resolved. |
 
 Apply the most urgent applicable rule without pushing an earlier plan back. Explain automatic moves and record them in history. Allow configurable thresholds. A future day explicitly chosen by the owner suppresses automatic moves through that day. For example, keep Thursday’s plan for a Friday deadline. If Thursday passes unfinished, resume the rules. Always show due and overdue warnings.
 
-Warn before scheduling beyond the deadline or moving dated work to Someday. Show the conflicting dates and offer **Move anyway**, **Change deadline** or **Cancel**. Honor the override without changing the deadline unless the owner edits it. Keep the warning visible on Today. If the owner manually defers a task to Week, Month or Someday inside the automatic move window, keep it there until the owner reschedules or changes the deadline. Continue showing the warning on Today. Blocked work follows the Waiting rules below.
+The rules bring dated work forward from Someday as from any other card. Moving dated work to Someday asks first only when a rule would already call for it, seven days ahead by default. Scheduling beyond the deadline always asks. Show the conflicting dates and offer **Move anyway**, **Change deadline** (or **Remove deadline** for Someday) or **Cancel**. Honor the override without changing the deadline unless the owner edits it. Keep the warning visible on Today. If the owner manually defers a task to Week, Month or Someday inside the automatic move window, keep it there until the owner reschedules or changes the deadline. Continue showing the warning on Today. Blocked work follows the rules under Conditional work.
 
 ### Carryover and review
 
@@ -149,7 +157,7 @@ Go reconciles elapsed time on startup, on wake or the next request, and while th
 
 “Measure the office” must finish before “Order a desk” and “Order shelves.” Creating a dependent from the measurement task and dropping an existing order onto it create the same relationship. Preview “Order a desk waits for Measure the office” to make the direction clear.
 
-Support several prerequisites per task and several dependents per prerequisite. Prevent self-links and cycles. A blocked task stays on its intended card in a collapsible Waiting section above completed work. Exclude it from actionable counts and pause its rollover counter. When a deadline approaches, keep the task in place and surface a linked warning on Today. Show the blocker and offer follow-up, resolution or deadline editing. The warning adds no second task and cannot bypass prerequisites.
+Support several prerequisites per task and several dependents per prerequisite. Prevent self-links and cycles. A blocked task stays on its intended card. The task it waits for shows how many wait behind it, as in “Home office (2 wtg)”. Pressing that lists the whole queue, including tasks that wait indirectly or live on other cards. When a card does not show what a task waits for, one line at the end of its open work leads to it. Exclude blocked work from actionable counts and pause its rollover counter. When its deadline approaches, keep the task in place and surface a linked warning on Today. Show the blocker and offer follow-up, resolution or deadline editing. The warning adds no second task and cannot bypass prerequisites.
 
 | Condition or action | Behavior |
 | --- | --- |
@@ -165,7 +173,7 @@ For example, “Compare quotes” can wait for a supplier’s estimate and a com
 
 ### Birthdays and follow-ups
 
-Keep birthdays in an annual list. Observe February 29 birthdays on February 28 in non-leap years, preserving the original birthday. Show each birthday on exactly two days: an advance reminder two days before and a contact prompt on the day. The lead time is configurable. For a January 2 birthday, that means December 31 and January 2, with nothing on January 1. Marking someone contacted clears that occurrence and preserves next year’s birthday. Show flagged follow-ups separately. Start with in-app reminders and leave lock-screen details off.
+Keep birthdays in an annual list. Observe February 29 birthdays on February 28 in non-leap years, preserving the original birthday. Show each birthday on exactly two days: an advance reminder two days before and a contact prompt on the day. The lead time is configurable. For a January 2 birthday, that means December 31 and January 2, with nothing on January 1. Birthdays and flagged contacts have a checkbox, like tasks. Ticking it clears that occurrence and preserves next year’s birthday. The person stays with Today's completed work, where the tick can be undone that day. Show flagged follow-ups separately. Start with in-app reminders and leave lock-screen details off.
 
 ### Private behavioral history
 
@@ -176,7 +184,7 @@ Keep the current task and a small history table in the same private SQLite datab
 | Stable task ID, event ID and order | Follow one task through moves and distinguish retries from new actions. |
 | Time and planning date | Associate an event with the correct local day. |
 | Action and source | Distinguish a deliberate owner action from a rule that ran automatically. |
-| Relevant old and new values | Preserve card dates, priority, circle, deadline, dependency or status changes. |
+| Relevant old and new values | Preserve card dates, priority, highlight, deadline, dependency or status changes. |
 | Review outcome | Distinguish Keep, Defer and Remove from simply seeing a prompt. |
 
 Record creation, edits, moves, reordering, marking, linking, unlocking, rollover, explicit review choices, completion, undo and removal. Record external resolution, check-ins and delay expiry. Store only the fields needed to explain the action. Avoid duplicating task text or contact details in history. Record no inferred past actions for imported tasks.
@@ -255,7 +263,7 @@ Keep all personal data, including task history, the SQLite database, configurati
 
 ### Migration and recovery
 
-Build and verify v1 with disposable data in its own private directory. The implementation includes migration tooling and a rehearsal. It does not authorize switching the owner’s live data or retiring the Python interfaces.
+Build and verify v1 with disposable data in its own private directory. The implementation includes migration tooling and a rehearsal. It does not authorize an agent to switch the owner’s live data or retire the Python interfaces. Since 2026-12-29 the owner keeps real tasks in Horizon, and has decided that it replaces the Python planner. Removing `horizon/` is not part of this plan.
 
 1. Inventory the CLI, HTTP routes, rendered Markdown and scheduled readers. Record known consumers and any unknowns. Before switching, settle how to transition each active consumer with the owner. Keep the old deployment intact until then. Never let both writers use the same store.
 2. Take a consistent [SQLite snapshot](https://www.sqlite.org/backup.html) and preserve the matching configuration. The Python store uses a [write-ahead log](https://www.sqlite.org/wal.html) that can hold committed changes outside the main file. Use the same snapshot safeguards for daily, on-demand and pre-migration backups.
@@ -285,6 +293,9 @@ Build and verify v1 with disposable data in its own private directory. The imple
 - [x] Rehearse the migration and rollback above. Compare the source and destination, including failed and repeated runs.
 - [x] Finish the installable client with manifest, icons, standalone launch, draft recovery and connection warnings. Test the built app in two browser sessions, one at iPhone size. Then prepare the owner's device steps listed under Validation.
 - [x] Document setup, daily use, recovery and any remaining consumer checks. Record evidence for the validation scenarios without personal data.
+- [x] Flatten the lists, replace circles and numbers with a highlight, show one card at a time on both devices, list the week's later days on This Week, and move tasks by dragging them to a tab.
+- [ ] Test upgrading a filled-in database made before the `contacted_before` column existed. The existing upgrade test covers a failed upgrade, not this one.
+- [ ] Document starting Horizon at login in `README.md`, including where its Tailscale name goes. The current steps start it by hand and say it does not keep running after a restart.
 
 ## Validation
 
@@ -309,7 +320,7 @@ go test ./...
 
 Add and document repeatable frontend type-check, test, build and browser commands when choosing the tooling. Run them against the built app with two independent sessions and semantic controls. Verify keyboard alternatives, the phone layout and the web app manifest there. Record results from the owner’s devices separately from browser automation.
 
-With no CI, run the Python, Go, frontend and browser checks together once locally before review.
+CI runs the Python, Go, frontend and browser checks through `scripts/check.sh`, and repeats the browser tests in WebKit, the engine Safari uses. WebKit is not iPhone Safari, so the device checks still stand.
 
 An agent can complete everything except these checks, which need the owner. List each one under `## Not tested` with exact steps and the expected result.
 
@@ -320,6 +331,8 @@ An agent can complete everything except these checks, which need the owner. List
 | Try the app from a denied device and from outside Tailscale | Needs a second device and network |
 | Confirm the planner is comfortable for daily use | Needs human judgment |
 
+Port 8790 on the owner's Mac serves their real, private tasks. Every check by an agent uses another port, a new data directory and made-up data.
+
 ### Cards, dates and review
 
 | Scenario | Expected result |
@@ -327,10 +340,15 @@ An agent can complete everything except these checks, which need the owner. List
 | Start the rebuilt app without Python and use both clients against one service | Both show the same saved tasks after refresh. A single rollover produces one history event per eligible task. |
 | Move an undated task from Month to Week to Tomorrow | One active task, the same ID and no deadline. Earlier cards show only move notes. |
 | Let Tomorrow become Today at midnight | Same task and date, no move note, no rollover count and no extra history event. |
-| Complete a weekly task with a project label | It stays on that week’s card below Waiting. Undo restores it with the same ID and label. |
-| Number two of five items, rearrange and circle two | Only ranked items renumber. Circled work rises in relative order and stays circled across rollover. |
+| Complete a weekly task with a project label | It stays on that week’s card with the completed work. Undo restores it with the same ID and label. |
+| Highlight two of five items and rearrange them | Highlighted work comes first in its own order and stays highlighted across rollover. |
+| Highlight a task, drag another in among the highlighted ones, then drag the first below the rest | The second gains the highlight and the first loses it. Both keep their place after a refresh. |
+| Let a task with a timed deadline come within 12 hours | It is highlighted and goes first without an action. Dragging it below ordinary work is not offered. |
+| Drag a task from Today onto each other tab, with a mouse and by touch | A copy follows, the tab lights up, the task moves once and Undo returns it. |
+| Press Escape during a drag | Nothing moves and no history event is recorded. |
+| Open This Week with tasks on tomorrow and a later day | Both are listed with their day and counted. Today's tasks are not. Completing one there completes it on its own card. |
 | Step back to past cards and reopen tasks completed on last Tuesday’s, last week’s and last month’s cards | They return to Today, This Week and This Month, each once, with the same ID and a carryover count of zero. |
-| Complete on iPhone and undo on desktop | The struck-through item sits below Waiting. Undo restores it once. |
+| Complete on iPhone and undo on desktop | The struck-through item sits at the bottom of the card. Undo restores it once. |
 | Choose a future Friday and leave another item on Someday | Friday’s card holds one task. The undated item stays on Someday through month end without prompting. |
 | Cross three weekly and three monthly boundaries with unfinished work | Each card rolls silently twice, then prompts once. Optional reviews remain accessible. |
 | Advance a monthly task through seven days, two days, due date and overdue | It moves to Week, then Today, with reasons. Due and overdue warnings appear without duplication. |
@@ -339,11 +357,12 @@ An agent can complete everything except these checks, which need the owner. List
 | Try each review action on separate tasks | Keep retains Today, Defer moves once. Choose another card leaves one active task on the selected card. Remove archives. Keep and Defer each start a fresh count. |
 | Carry a task over twice on Today, move it to This Week, then cross three weekly boundaries | The first two weekly carryovers are silent. The prompt appears at the third, with no earlier prompt from the daily count. |
 | Carry a monthly task over twice, then let a deadline rule move it to This Week | The next weekly carryover is silent. |
-| Review a weekly and a monthly task at their third carryover | The weekly task offers Keep this week and Defer to This Month. The monthly task offers Keep this month and Defer to Someday. A dated task shows the Someday warning first. |
+| Review a weekly and a monthly task at their third carryover | The weekly task offers Keep this week and Defer to This Month. The monthly task offers Keep this month and Defer to Someday. A monthly task whose deadline is within seven days asks before going to Someday. |
 | Ignore Thursday’s prompt through Sunday, then return after ten days | That task remains available with one quiet review indicator and no repeated prompt. Other eligible tasks show one consolidated review based on elapsed periods, with one entry each. |
 | Move a task due tomorrow from Today to This Week, then refresh | The task stays on Week with one linked warning on Today. |
 | Open both devices in different time zones across Sunday night | Both roll over together at Monday midnight in the planning zone. |
-| Move dated work to Someday or past its deadline | Cancel leaves both dates intact. Override preserves the deadline and warning. Only explicit deadline editing changes it. |
+| Move a task past its deadline, or to Someday when it is due in five days | It asks first. Cancel leaves both dates intact. Override keeps the deadline, the task stays there and Today warns. Only explicit deadline editing changes the deadline. |
+| Put a task due in 20 days on Someday | No question, and nothing on Today. It moves to This Week seven days ahead and to Today two days ahead. |
 
 ### Dependencies and availability
 
@@ -355,8 +374,9 @@ An agent can complete everything except these checks, which need the owner. List
 | Cross midnight with a running server, then simulate several days asleep | Both devices agree on the date, with no duplicate rollover or review. Completed tasks stay behind. |
 | Run the same ten days continuously and after a pause with a delay expiring midweek | Both runs agree on the release date, eligible carryovers and pending review. Reopening both clients causes no extra events. |
 | Create a dependent inline and link another by drag or phone menu | Both wait for the same prerequisite and unlock once on completion. A circular link fails without changing either task. |
-| Block a task across three days and approach its deadline | It stays in Waiting on the original card. Today shows the warning. The actionable count excludes it and no rollover accrues. |
+| Block a task across three days and approach its deadline | It stays on the original card behind its prerequisite. Today shows the warning. The actionable count excludes it and no rollover accrues. |
 | Complete one of two requirements and wait 24 hours | The other requirement still blocks the task. Release only after both and the full delay, even across a server restart. |
+| Open the queue of a task that others wait for, directly and indirectly, on several cards | Every waiting task is listed once, nearest first. |
 | Reach Friday’s external check-in and later mark the estimate received | The reminder leaves the task blocked. Manual resolution clears only that condition. |
 | Unlock current, future and undated work | Current work becomes actionable, future dates stay put and undated work offers scheduling. |
 | Reopen a prerequisite with finished and unfinished dependents | Only unfinished dependents block again. |
@@ -369,6 +389,7 @@ An agent can complete everything except these checks, which need the owner. List
 | Inspect Monday’s task after two silent moves, Thursday review and deferral | The history separates automatic moves from the owner’s single deferral and preserves the sequence after restart. |
 | Interrupt a change that releases two dependents before commit | No task or event changes. A retry completes the prerequisite and releases both once. |
 | Lose a successful reply, restart the service and manually retry | The retry acknowledges the original action despite its earlier revision. One change and its history survive. Back up after commit and verify the same result on restore. |
+| Open a filled-in database made before the `contacted_before` column existed | It is backed up, then upgraded with every task, person and history event intact. |
 | Clear history after a lost reply, then retry the original action | Neither the change nor cleared events reappear as new work. |
 | Retry creation after permanent erasure | No task, text, history or former-card note returns. |
 | Migrate a fictional database and test rollback | Original tasks, IDs and reminders remain recoverable. History starts with known facts. |
@@ -388,6 +409,7 @@ An agent can complete everything except these checks, which need the owner. List
 | Mark a January 2 birthday contacted | Before it is marked, prompts appear on December 31 and January 2 only, not on January 1. Marking it clears this occurrence. The next annual reminder survives. |
 | Set the lead time to five days for a January 2 birthday | The advance reminder appears on December 28 and the contact prompt on January 2. |
 | Flag a contact for follow-up | The daily reminder names the contact once and sends no message. |
+| Mark a contact and a birthday as contacted, refresh, then undo both | They stay with the completed work, then return as reminders. The next birthday is unaffected. |
 
 ### Devices and access
 
@@ -426,7 +448,7 @@ Searched the owner's project folders, LaunchAgents and user crontab for the plan
 | Morning and evening briefing agents | Rendered lists to read, the command line to write | Described in their instructions; no crontab or LaunchAgent entry found, so their schedule is unknown |
 | Other callers of the command line or HTTP API | Commands or port 8765 | None found |
 
-V1 renders no Markdown. Each of these must be settled with the owner before a switch; none blocks v1.
+V1 renders no Markdown. Each of these must be settled with the owner before the Python planner is removed; none blocks v1. The owner has not yet said whether the dashboard and briefings are still used, or whether anything in the Python planner still needs importing.
 
 | Python example | V1 |
 | --- | --- |
@@ -443,8 +465,17 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 | Planning rules run on an in-memory copy of the state and the store saves the difference in one transaction | Rules as SQL updates | Rules stay independent of SQLite and test with a controlled clock. The data is small enough to load per action |
 | A card's revision is a fingerprint of its visible order | A counter per card | Automatic moves and releases change it without extra bookkeeping |
 | Restoring a removed task from Settings does not bring back dropped waits, and says so. Immediate Undo still brings them back | Reattach them once both tasks are back | The record does not say whether a wait was dropped with both tasks or released on purpose, so reattaching could block work the owner had freed |
-| User decision, 2026-12-29: simplify the interface. A filled highlight replaces circling and also marks near deadlines, numbers and the Completed heading go, reminders use checkmarks, deadlines read relative to now, and waiting tasks open from the task they wait for instead of a Waiting section | The earlier circles, numbers and Waiting section | The owner found the screens too busy. In progress on the same branch |
-| User decision, 2026-12-29: This Week also lists the week's later days, except today | Only tasks placed on the week itself | The owner wants one view of the rest of the week. In progress on the same branch |
+| User decision, 2026-12-29: simplify the interface. A filled highlight replaces circling and also marks near deadlines, numbers and the Completed heading go, reminders use checkmarks, deadlines read relative to now, and waiting tasks open from the task they wait for instead of a Waiting section | The earlier circles, numbers and Waiting section | The owner found the screens too busy |
+| User decision, 2026-12-29: This Week also lists the week's later days, except today | Only tasks placed on the week itself | The owner wants one view of the rest of the week |
+| User decision, 2026-12-29: one card at a time on desktop too, with tabs | Four cards side by side | The owner wants to focus on one list at a time |
+| User decision, 2026-12-29: highlighted tasks always come first | Highlight without moving | The owner asked for it. This includes tasks highlighted by a close deadline |
+| Dragging a task across the edge of the highlighted group changes its highlight | Refuse the drop | Otherwise the row jumps back to where it was |
+| User decision, 2026-12-29: a task can be dragged onto a tab, and looks as if it moves | Moving only from the menu | The owner asked for it. The lit tab, the message and Undo were added so a drop on a hidden card is clear |
+| People marked contacted stay with Today's completed work, with Undo. This adds the `contacted_before` column to the database, so an older build cannot open an upgraded one | Remove the row | The owner reported that a ticked item vanished. The column keeps the earlier contact date that Undo restores |
+| Someday holds dated work silently until a deadline rule calls for it. Moving dated work there asks only once a rule would | Warn on Today every day | The owner objected to Someday work showing on Today, 2026-12-29 |
+| User decision, 2026-12-29: Horizon replaces the Python planner, and `horizon/` can go | Run both | The owner now keeps real tasks in Horizon. When to remove the folder is not decided |
+| User decision, 2026-12-29: Horizon starts when the owner logs in, on this Mac | Start it by hand | The owner asked for it. The login item runs an installed copy of the program, so a new build has to be installed before it takes effect |
+| User decision, 2026-12-29: bring this plan up to date first. Larger breaking changes go in a separate plan | Build them into v1 | It keeps a working version to return to. The owner has not yet described those changes |
 | No service worker | Cache the app shell | Nothing personal can persist, and offline use is a separate plan |
 | Deadline rules run before rollover at midnight | Rollover first | A task moved by a deadline starts its new card without inheriting a count |
 | Carried work goes above work already planned for the new day | Append it | It keeps the owner's priority order |
@@ -458,10 +489,11 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 
 ## Not tested
 
-- [ ] Private access is set up safely. Follow "Reach it from your phone" in `README.md`, steps 1 to 6: check the Mac's name, enable HTTPS, limit access, start Horizon with its Tailscale name, then run `tailscale serve --bg 8790`. Expected: `tailscale serve status` shows the address going to `http://127.0.0.1:8790`, `tailscale funnel status` never says `Funnel on` (it may repeat the address, marked `tailnet only`), and the address opens Horizon. If Horizon answers "does not answer to this address", the name in `HORIZON_V1_HOSTS` does not match. Needs a person: it changes the owner's Tailscale account and publishes a machine name, which the owner reserved.
-- [ ] Horizon installs and works one-handed on the real devices. Open the address in Safari, choose Share, then Add to Home Screen, and open it from there; install it from the desktop browser too. On the phone add "Measure the office" to Today and circle it. On the desktop number it and add the follow-up "Order a desk". On the phone complete the measurement. On the desktop undo it. Expected: both open without browser controls or a login, only the measurement counts as work to do until it is completed, and its history shows one completion and one undo. Needs a person: it needs the physical iPhone.
+- [ ] Private access is set up safely. Follow "Reach it from your phone" in `README.md`, steps 1 to 3: check the Mac's name, enable HTTPS and limit access. For step 4, do not start Horizon by hand: the copy started at login already holds the data, so a second one stops with "another Horizon process is already using". Give the login item the Tailscale name instead, with `plutil -insert EnvironmentVariables -json '{"HORIZON_V1_HOSTS":"<your Tailscale name>"}' ~/Library/LaunchAgents/local.horizon.plist`, then `launchctl bootout gui/$(id -u)/local.horizon`, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist`. Then run `tailscale serve --bg 8790`. Expected: `tailscale serve status` shows the address going to `http://127.0.0.1:8790`, `tailscale funnel status` never says `Funnel on` (it may repeat the address, marked `tailnet only`), and the address opens Horizon. If Horizon answers "does not answer to this address", the name does not match. Needs a person: it changes the owner's Tailscale account and publishes a machine name, which the owner reserved.
+- [ ] Horizon installs and works one-handed on the real devices. Open the address in Safari, choose Share, then Add to Home Screen, and open it from there; install it from the desktop browser too. On the phone add "Measure the office" to Today and highlight it. On the desktop add the follow-up "Order a desk". On the phone complete the measurement. On the desktop undo it. Then, on the phone, drag "Measure the office" by its handle onto the Week tab and choose Undo. Expected: both open without browser controls or a login; only the measurement counts as work to do until it is completed; the dragged copy follows the finger, the tab lights up, and Undo brings the task back to Today; the history shows one completion and one undo. Remove both tasks afterwards. Needs a person: it needs the physical iPhone.
 - [ ] Other devices are refused. With Serve running, open the address and `/api/health` from a device the policy does not allow, and from the phone with Tailscale off. Expected: neither loads from either device. Needs a person: it needs a second physical device and another network.
-- [ ] The planner is comfortable to use through a real day, with made-up or copied tasks. Expected: adding, checking off and reordering feel quick, text is easy to read in light and dark, and nothing needed daily is hard to find. Needs a person: it is a human judgment of feel.
+- [ ] Horizon comes back after the Mac restarts. Restart the Mac, log in and open http://localhost:8790. Expected: it opens with the same tasks, without starting anything by hand. Needs a person: restarting the Mac closes the owner's work, and only they can log in.
+- [ ] The planner is comfortable to use through a real day. The owner keeps real tasks in it, so judge from actual use. Expected: adding, checking off, dragging and reordering feel quick, text is easy to read in light and dark, and nothing needed daily is hard to find. Needs a person: it is a human judgment of feel.
 
 ## Review
 
@@ -508,6 +540,7 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 - Validation pass 4 at 04f75b5 (fresh-context subagent): 0 blocking, 4 actionable, 4 notes. All were fixed, notes included.
 - Validation pass 5 at 6a591ee (fresh-context subagent): 0 blocking, 2 actionable, 4 notes. All were addressed, notes included.
 - `scripts/check.sh` at 1bde908, with the interface audit, added tests and CI workflow merged in: Python 85 tests, Go vet and tests, 4 unit tests and 64 browser tests passed.
+- GitHub CI at a070408, with the redesign: `scripts/check.sh` and the browser tests in WebKit both passed. No fresh validation pass has covered the changes since 6a591ee, including the fixes from pass 5 and the redesign.
 
 ## Follow-up discussion after using v1
 
@@ -518,7 +551,7 @@ Return here only once the owner can plan on desktop and use the iPhone throughou
 | Conversation | Would natural-language capture, conditional planning, recall or bulk rescheduling save time? Should chat open over a card, beside it or on its own screen? |
 | Initiative | Respond only when asked, volunteer suggestions or reorganize within agreed limits? Consider optional morning, daytime, evening and weekly reviews. |
 | Proactive prompts | Would warnings about overloaded days, neglected tasks, blocked deadlines, tasks that unlock others, grouped errands or forgotten contacts help? How often should Horizon challenge a plan? |
-| Adaptive suggestions | Can completion counts, postponements, circled tasks, weekday patterns, deadline habits and suggestion feedback support useful advice? What evidence is enough? Duration estimates would need additional data. |
+| Adaptive suggestions | Can completion counts, postponements, highlighted tasks, weekday patterns, deadline habits and suggestion feedback support useful advice? What evidence is enough? Duration estimates would need additional data. |
 | Authority | Which reads, summaries and explicit single-task requests could run immediately? Which priority changes, bulk moves, removals and permanent deletions need previews, confirmation or restrictions? |
 | Personal memory | Should Horizon remember preferences such as free Sundays separately from task history? How would the owner inspect, correct or erase them? |
 | Model and privacy | Compare local, hosted and hybrid processing for hardware, cost and data exposure. Decide what may leave the Mac, if anything. |

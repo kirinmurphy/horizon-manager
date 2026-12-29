@@ -106,7 +106,7 @@ function Move({ task, byDate }: { task: Task; byDate: boolean }) {
 
 function FollowUp({ task }: { task: Task }) {
   const { act, board } = usePlanner();
-  const { open } = useNavigation();
+  const { opener } = useNavigation();
   const [text, setText] = useState("");
   const [delay, setDelay] = useState<Delay>(NO_DELAY);
   // A task on a card that has ended is followed up on the current one.
@@ -114,11 +114,12 @@ function FollowUp({ task }: { task: Task }) {
   const target = task.card.period && card.period && task.card.period > card.period ? task.card : card;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const openNext = opener();
     const outcome = await act(
       { type: "create", text, card: target, prereqId: task.id, delay },
       `Add “${text}” after “${task.text}”`,
     );
-    if (outcome.state !== "dropped") open(null);
+    if (outcome.state !== "dropped") openNext(null);
   };
   return (
     <form onSubmit={(event) => void submit(event)}>
@@ -174,19 +175,20 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
 
 function WaitForOther({ task }: { task: Task }) {
   const { board } = usePlanner();
-  const { open } = useNavigation();
+  const { opener } = useNavigation();
   const { on } = useTaskActions();
   const [text, setText] = useState("");
   const [remind, setRemind] = useState(false);
   const [checkin, setCheckin] = useState(nextFriday(board.planningDate));
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const openNext = opener();
     const outcome = await on(
       task,
       { type: "add_condition", text, checkin: remind ? checkin : "" },
       `Make “${task.text}” wait for ${text}`,
     );
-    if (outcome.state !== "dropped") open(null);
+    if (outcome.state !== "dropped") openNext(null);
   };
   return (
     <form onSubmit={(event) => void submit(event)}>

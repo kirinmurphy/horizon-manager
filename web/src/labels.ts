@@ -38,6 +38,10 @@ export function monthDay(month: number, day: number): string {
   return format(`2000-${pad(month)}-${pad(day)}`, { month: "long", day: "numeric" });
 }
 
+export function monthName(month: number): string {
+  return format(`2000-${String(month).padStart(2, "0")}-01`, { month: "long" });
+}
+
 export function cardKey(card: CardRef): string {
   return card.kind === "someday" ? "someday" : `${card.kind}:${card.period}`;
 }

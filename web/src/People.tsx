@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Birthday, type Contact } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { dateLabel, monthDay } from "./labels.ts";
+import { dateLabel, monthDay, monthName } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { Confirm } from "./TaskDetails.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
@@ -89,19 +89,35 @@ function BirthdayRow({ birthday }: { birthday: Birthday }) {
   );
 }
 
+/** Tells whether a form is still on screen once its save has finished. */
+function useOnScreen() {
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
+  return onScreen;
+}
+
 function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () => void }) {
   const { act } = usePlanner();
+  const onScreen = useOnScreen();
+  // The draft stays tied to the version it started from, so that a newer one is
+  // never overwritten unseen.
+  const [base] = useState(birthday);
   const [name, setName] = useState(birthday?.name ?? "");
   const [month, setMonth] = useState(birthday?.month ?? 1);
   const [day, setDay] = useState(birthday?.day ?? 1);
   const save = async () => {
     const outcome = await act(
-      { type: "save_birthday", personId: birthday?.id, rev: birthday?.rev, name, month, day },
+      { type: "save_birthday", personId: base?.id, rev: base?.rev, name, month, day },
       `Save the birthday of ${name}`,
     );
     if (outcome.state === "dropped") return;
-    if (!birthday) setName("");
-    onDone?.();
+    if (!birthday) setName((now) => (now === name ? "" : now));
+    if (onScreen.current) onDone?.();
   };
   return (
     <form
@@ -120,7 +136,7 @@ function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () =
         <select value={month} onChange={(event) => setMonth(Number(event.target.value))}>
           {Array.from({ length: 12 }, (_, i) => (
             <option key={i} value={i + 1}>
-              {monthDay(i + 1, 1).replace(/[\s\d.]+/g, "")}
+              {monthName(i + 1)}
             </option>
           ))}
         </select>
@@ -212,12 +228,14 @@ function ContactRow({ contact }: { contact: Contact }) {
 
 function ContactForm({ contact, onDone }: { contact?: Contact; onDone?: () => void }) {
   const { act } = usePlanner();
+  const onScreen = useOnScreen();
+  const [base] = useState(contact);
   const [name, setName] = useState(contact?.name ?? "");
   const save = async () => {
-    const outcome = await act({ type: "save_contact", personId: contact?.id, rev: contact?.rev, name }, `Save the contact ${name}`);
+    const outcome = await act({ type: "save_contact", personId: base?.id, rev: base?.rev, name }, `Save the contact ${name}`);
     if (outcome.state === "dropped") return;
-    if (!contact) setName("");
-    onDone?.();
+    if (!contact) setName((now) => (now === name ? "" : now));
+    if (onScreen.current) onDone?.();
   };
   return (
     <form

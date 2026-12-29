@@ -87,7 +87,9 @@ export function useTaskDrag(drops: Drops) {
       drop(dropped, latest.current);
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") finish();
+      if (e.key !== "Escape") return;
+      if (current) window.addEventListener("pointerup", swallowClick, { capture: true, once: true });
+      finish();
     };
 
     window.addEventListener("pointermove", move, { passive: false });

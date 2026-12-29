@@ -105,7 +105,7 @@ function draftOf(task: Task): Draft {
 
 function EditForm({ task, gone }: { task: Task; gone: boolean }) {
   const { onlyOwnChanges } = usePlanner();
-  const { open } = useNavigation();
+  const { opener } = useNavigation();
   const { on } = useTaskActions();
   // Once editing starts, the draft stays tied to the version it started from,
   // so that a newer one is never overwritten unseen.
@@ -119,8 +119,9 @@ function EditForm({ task, gone }: { task: Task; gone: boolean }) {
     const before = draftOf(base);
     const next = { ...draft, deadlineTime: draft.deadline ? draft.deadlineTime : "" };
     const changed = Object.entries(next).filter(([name, value]) => value !== before[name as keyof Draft]);
+    const openNext = opener();
     const outcome = await on(base, { type: "edit", ...Object.fromEntries(changed) }, `Edit “${base.text}”`);
-    if (outcome.state !== "dropped") open(null);
+    if (outcome.state !== "dropped") openNext(null);
   };
 
   // What the owner typed stays readable even if the task went away meanwhile.
@@ -194,8 +195,10 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
   const { board } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
-  const [delay, setDelay] = useState<Delay | null>(null);
-  const [checkin, setCheckin] = useState<string | null>(null);
+  // Each draft keeps the version of the task it started from, so that a newer one
+  // is never overwritten unseen.
+  const [delay, setDelay] = useState<{ base: Task; value: Delay } | null>(null);
+  const [checkin, setCheckin] = useState<{ base: Task; value: string } | null>(null);
   const active = task.status === "open" || task.status === "waiting";
   const { linkId, conditionId, text } = blocker;
   return (
@@ -210,7 +213,7 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
             <button type="button" onClick={() => blocker.prereqId && open({ kind: "task", taskId: blocker.prereqId })}>
               Open “{text}”
             </button>
-            <button type="button" onClick={() => setDelay(delay ? null : (blocker.delay ?? { kind: "days", n: 0 }))}>
+            <button type="button" onClick={() => setDelay(delay ? null : { base: task, value: blocker.delay ?? { kind: "days", n: 0 } })}>
               Change wait
             </button>
             <ActionButton
@@ -225,10 +228,10 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
               onSubmit={(event) => {
                 event.preventDefault();
                 setDelay(null);
-                void on(task, { type: "set_delay", linkId, delay }, `Change the wait after “${text}”`);
+                void on(delay.base, { type: "set_delay", linkId, delay: delay.value }, `Change the wait after “${text}”`);
               }}
             >
-              <DelayFields value={delay} onChange={setDelay} />
+              <DelayFields value={delay.value} onChange={(value) => setDelay({ ...delay, value })} />
               <button type="submit">Save wait</button>
             </form>
           )}
@@ -253,15 +256,20 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
               className="inline"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (!checkin) return;
                 setCheckin(null);
-                void on(task, { type: "set_checkin", conditionId, checkin: checkin ?? "" }, `Change when to ask about ${text}`);
+                void on(checkin.base, { type: "set_checkin", conditionId, checkin: checkin.value }, `Change when to ask about ${text}`);
               }}
             >
               <label>
                 Check in on
-                <input type="date" value={checkin ?? blocker.checkin ?? ""} onChange={(event) => setCheckin(event.target.value)} />
+                <input
+                  type="date"
+                  value={checkin?.value ?? blocker.checkin ?? ""}
+                  onChange={(event) => setCheckin({ base: checkin?.base ?? task, value: event.target.value })}
+                />
               </label>
-              <ActionButton type="submit" disabled={checkin === null || checkin === (blocker.checkin ?? "")}>
+              <ActionButton type="submit" disabled={checkin === null || checkin.value === (blocker.checkin ?? "")}>
                 Save date
               </ActionButton>
             </form>
@@ -316,7 +324,7 @@ function History({ detail }: { detail: TaskDetail }) {
 
 function Permanent({ detail: { task, history, backupsUntil } }: { detail: TaskDetail }) {
   const { board, busy, act } = usePlanner();
-  const { open } = useNavigation();
+  const { opener } = useNavigation();
   const { on } = useTaskActions();
   const [asking, setAsking] = useState<"clear" | "erase" | null>(null);
   return (
@@ -349,8 +357,9 @@ function Permanent({ detail: { task, history, backupsUntil } }: { detail: TaskDe
           action="Delete permanently"
           onCancel={() => setAsking(null)}
           onConfirm={async () => {
+            const openNext = opener();
             const outcome = await on(task, { type: "erase", confirm: true }, `Permanently delete “${task.text}”`);
-            if (outcome.state !== "dropped") open(null);
+            if (outcome.state !== "dropped") openNext(null);
           }}
           busy={busy}
         >

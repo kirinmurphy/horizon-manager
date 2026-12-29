@@ -15,6 +15,9 @@ export type MenuStep = "actions" | "move" | "move-date" | "follow-up" | "wait-ta
 
 export interface Navigation {
   open: (overlay: Overlay | null) => void;
+  /** Call before waiting for the service. Opens or closes a dialog afterwards,
+   * unless the owner went on to another one meanwhile. */
+  opener: () => (overlay: Overlay | null) => void;
   /** Brings a card on screen, in the tab of its kind. */
   showCard: (card: CardRef) => void;
   drag: { taskId: string; target: DropTarget | null } | null;

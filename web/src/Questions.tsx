@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type Affected, type CardRef, type Command, type Resolution, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
-import { blockerLabel, cardDates, cardLabel, dateLabel, monthDay } from "./labels.ts";
+import { blockerLabel, cardDates, cardKey, cardLabel, dateLabel, monthDay } from "./labels.ts";
 import { TaskPicker } from "./pickers.tsx";
 import { useLoaded, usePlanner, type Question } from "./usePlanner.ts";
 
@@ -149,7 +149,7 @@ function TaskConflict({ question }: { question: Question }) {
   const taskId = command.taskId ?? "";
   const { value, missing } = useLoaded(() => api.task(taskId), taskId);
   const reorders = command.type === "reorder";
-  const card = useLoaded(() => (value ? api.card(value.task.card) : Promise.resolve(null)), value ? "card" : "none").value;
+  const card = useLoaded(() => (value ? api.card(value.task.card) : Promise.resolve(null)), value ? cardKey(value.task.card) : "none").value;
   const ready = value !== null && !missing && (!reorders || card !== null);
 
   const reapply = () => {
@@ -228,6 +228,7 @@ function Draft({ command, today }: { command: Command; today: string }) {
     ["Birthday", command.month && command.day ? monthDay(command.month, command.day) : undefined],
     ["Project", command.project],
     ["Deadline", command.deadline && `${dateLabel(command.deadline, today)} ${command.deadlineTime ?? ""}`],
+    ["Deadline time", command.deadline === undefined ? command.deadlineTime : undefined],
     ["Card", command.card && cardLabel(command.card, today)],
   ];
   return (

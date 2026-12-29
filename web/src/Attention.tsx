@@ -127,6 +127,8 @@ function useMarkSeen(prompts: Task[]) {
     reported.current = reported.current.filter((id) => shown.includes(id));
     const fresh = shown.filter((id) => !reported.current.includes(id));
     if (offline || fresh.length === 0 || document.visibilityState !== "visible" || !ref.current?.offsetParent) return;
+    // A dialog covers the prompts. Closing it runs this again.
+    if (document.querySelector("dialog[open]")) return;
     reported.current.push(...fresh);
     api.act(crypto.randomUUID(), { type: "review_seen", tasks: fresh }).catch(() => {
       reported.current = reported.current.filter((id) => !fresh.includes(id));
@@ -158,10 +160,7 @@ export function ReviewItem({ task, folded = false, onKept }: { task: Task; folde
         <ActionButton
           subject={task.id}
           type="button"
-          onClick={async () => {
-            const outcome = await on(task, { type: "review", choice: "keep" }, `${KEEP[kind]}: “${task.text}”`);
-            if (outcome.state === "saved") onKept?.();
-          }}
+          onClick={() => void on(task, { type: "review", choice: "keep" }, `${KEEP[kind]}: “${task.text}”`, onKept)}
         >
           {KEEP[kind]}
         </ActionButton>

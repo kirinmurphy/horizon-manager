@@ -42,7 +42,8 @@ function SettingsForm() {
   const save = async () => {
     const outcome = await act({ type: "settings", settings: edits }, "Save settings");
     if (outcome.state !== "saved") return;
-    setEdits({});
+    // Keep what was typed while this was being saved.
+    setEdits((now) => Object.fromEntries(Object.entries(now).filter(([name, value]) => value !== edits[name as keyof Settings])));
     notify({ text: "Settings saved" });
   };
   return (

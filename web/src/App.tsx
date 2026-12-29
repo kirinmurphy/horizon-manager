@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Board, type CardRef } from "./api.ts";
 import { Attention, CardReview, peopleDone } from "./Attention.tsx";
@@ -59,14 +59,26 @@ function Planner({ board }: { board: Board }) {
   const [active, setActive] = useState<number>(TODAY);
   const [viewing, setViewing] = useState<Record<number, Stepped>>({});
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const showing = useRef<Overlay | null>(null);
+  const open = useCallback((next: Overlay | null) => {
+    showing.current = next;
+    setOverlay(next);
+  }, []);
+  const opener = useCallback(() => {
+    const before = showing.current;
+    return (next: Overlay | null) => {
+      if (showing.current === before) open(next);
+    };
+  }, [open]);
   const { dragging, start, carriedRef } = useTaskDrag({
     isHighlighted: (task) => isHighlighted(task, now, board.settings.timeZone),
     onOrder: (task, card, place) => void actions.place(task, card, place),
     onCard: (task, card) => void actions.moveAway(task, card),
     onLink: (task, prereqId) => {
+      const openNext = opener();
       // The prerequisite may be on a card that is not among the current ones.
       api.task(prereqId).then(
-        (prereq) => setOverlay({ kind: "link", task, prereq: prereq.task }),
+        (prereq) => openNext({ kind: "link", task, prereq: prereq.task }),
         () => notify({ text: "Horizon could not be reached, so nothing was linked." }),
       );
     },
@@ -96,7 +108,8 @@ function Planner({ board }: { board: Board }) {
 
   const dropKey = dragging?.target?.kind === "card" ? dragging.target.key : null;
   const navigation: Navigation = {
-    open: setOverlay,
+    open,
+    opener,
     showCard,
     drag: dragging && { taskId: dragging.task.id, target: dragging.target },
     startDrag: start,
@@ -107,10 +120,10 @@ function Planner({ board }: { board: Board }) {
     <NavigationProvider value={navigation}>
       <header className="top">
         <h1>Horizon</h1>
-        <button type="button" onClick={() => setOverlay({ kind: "people" })}>
+        <button type="button" onClick={() => open({ kind: "people" })}>
           People
         </button>
-        <button type="button" onClick={() => setOverlay({ kind: "data" })}>
+        <button type="button" onClick={() => open({ kind: "data" })}>
           Settings
         </button>
       </header>
@@ -165,7 +178,7 @@ function Planner({ board }: { board: Board }) {
           <span>{dragging.task.text}</span>
         </div>
       )}
-      {overlay && <OverlayDialog overlay={overlay} onClose={() => setOverlay(null)} />}
+      {overlay && <OverlayDialog overlay={overlay} onClose={() => open(null)} />}
       {question && <QuestionDialog question={question} />}
     </NavigationProvider>
   );

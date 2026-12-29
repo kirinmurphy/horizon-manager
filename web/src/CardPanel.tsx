@@ -4,6 +4,7 @@ import { cardDates, cardKey, cardLabel, cardOn, isHighlighted, stepCard } from "
 import { useNavigation } from "./navigation.ts";
 import { TaskRow } from "./TaskRow.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
+import { inShownOrder } from "./useTaskActions.ts";
 
 /** One notecard, with controls to step to earlier and later ones of its kind. */
 export function CardPanel({
@@ -122,8 +123,7 @@ function CardLists({ card, alsoDone }: { card: CardView; alsoDone: ReactNode[] }
   const today = board.planningDate;
   const rows = (tasks: Task[]) => tasks.map((task) => <TaskRow key={task.id} task={task} card={card} />);
   // The service puts the highlighted tasks of each card first; a week also has those of its days.
-  const first = (task: Task) => Number(isHighlighted(task, now, board.settings.timeZone));
-  const work = toDo(card).sort((a, b) => first(b) - first(a));
+  const work = inShownOrder(toDo(card), (task) => isHighlighted(task, now, board.settings.timeZone));
   const completed = [...card.completed, ...card.days.filter((task) => task.status === "done")];
   // A waiting task sits with the row it waits for. The rest wait for something
   // this card does not show.

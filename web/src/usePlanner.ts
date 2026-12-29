@@ -11,6 +11,8 @@ export interface Unsaved {
   command: Command;
   /** Why the service refused it when it was retried. */
   refused?: string;
+  /** Runs once it is saved, at the first try or at a retry. */
+  onSaved?: () => void;
 }
 
 /** A refusal the owner can answer. `answer` takes the command to send instead,
@@ -50,7 +52,7 @@ export interface Planner {
   question: Question | null;
   notice: Notice | null;
   /** Saves one owner action. `label` names it if it cannot be saved. */
-  act: (command: Command, label: string) => Promise<Outcome>;
+  act: (command: Command, label: string, onSaved?: () => void) => Promise<Outcome>;
   retry: (item: Unsaved) => Promise<Outcome>;
   discard: (item: Unsaved) => void;
   refresh: () => Promise<void>;
@@ -93,9 +95,9 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
     const turn = ++requested.current;
     try {
       const next = await api.board();
-      setOffline(false);
       // Answers can arrive out of order; an older one must not win.
       if (turn < applied.current) return;
+      setOffline(false);
       applied.current = turn;
       ahead.current = Date.parse(next.now) - Date.now();
       setNow(Date.parse(next.now));
@@ -155,7 +157,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
 
   const deliver = useCallback(
     async (item: Unsaved, retried: boolean): Promise<Outcome> => {
-      const { label } = item;
+      const { label, onSaved } = item;
       let id = item.id;
       let command = latestOwn(item.command);
       for (;;) {
@@ -165,11 +167,12 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
             ownChanges.current.set(`${record}:${from}`, to);
           }
           forget(id);
+          onSaved?.();
           await refresh();
           return { state: "saved", actionId: id, subjectId: ack.subjectId, rev: ack.changed?.[ack.subjectId ?? ""]?.to };
         } catch (error) {
           if (error instanceof Unreachable) {
-            keep({ id, label, command });
+            keep({ id, label, command, onSaved });
             setOffline(true);
             return { state: "unsaved" };
           }
@@ -179,7 +182,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
             // The form a retried change came from is gone, so the list is the
             // only place that still holds what the owner typed.
             if (retried) {
-              keep({ id, label, command, refused: error.message });
+              keep({ id, label, command, onSaved, refused: error.message });
               return { state: "unsaved" };
             }
             setNotice({ text: `${label}: ${error.message}` });
@@ -225,7 +228,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       unsaved,
       question,
       notice,
-      act: (command, label) => send({ id: crypto.randomUUID(), label, command }, false),
+      act: (command, label, onSaved) => send({ id: crypto.randomUUID(), label, command, onSaved }, false),
       retry: (item) => send(item, true),
       discard: (item) => {
         forget(item.id);

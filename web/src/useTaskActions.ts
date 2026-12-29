@@ -1,4 +1,4 @@
-import { api, type CardRef, type CardView, type Command, type Task } from "./api.ts";
+import type { CardRef, CardView, Command, Task } from "./api.ts";
 import { cardLabel } from "./labels.ts";
 import { usePlanner, type Outcome } from "./usePlanner.ts";
 
@@ -8,17 +8,13 @@ export function useTaskActions() {
   const { board, act, notify } = usePlanner();
   const today = board.planningDate;
 
-  const on = (task: Task, command: Command, label: string): Promise<Outcome> =>
-    act({ taskId: task.id, rev: task.rev, ...command }, label);
+  const on = (task: Task, command: Command, label: string, onSaved?: () => void): Promise<Outcome> =>
+    act({ taskId: task.id, rev: task.rev, ...command }, label, onSaved);
 
-  const undoCompletion = async (task: Task) => {
-    const latest = await api.task(task.id).catch(() => null);
-    if (!latest) {
-      notify({ text: "Horizon could not be reached, so nothing was undone." });
-      return;
-    }
-    await on(latest.task, { type: "reopen", undo: true }, `Undo completing “${task.text}”`);
-  };
+  /** Undoes from the version the change gave the task, so that a later change on
+   * another device is asked about first. */
+  const undo = (task: Task, outcome: Outcome & { state: "saved" }, command: Command, label: string) =>
+    on({ ...task, rev: outcome.rev ?? task.rev }, command, label);
 
   const move = (task: Task, card: CardRef) =>
     on(task, { type: "move", card }, `Move “${task.text}” to ${cardLabel(card, today)}`);
@@ -29,7 +25,7 @@ export function useTaskActions() {
     complete: async (task: Task) => {
       const outcome = await on(task, { type: "complete" }, `Complete “${task.text}”`);
       if (outcome.state === "saved") {
-        notify({ text: `Completed “${task.text}”`, taskId: task.id, undo: () => undoCompletion(task) });
+        notify({ text: `Completed “${task.text}”`, taskId: task.id, undo: () => undo(task, outcome, { type: "reopen", undo: true }, `Undo completing “${task.text}”`) });
       }
       return outcome;
     },
@@ -48,7 +44,7 @@ export function useTaskActions() {
       if (outcome.state === "saved") {
         notify({
           text: `Moved “${task.text}” to ${cardLabel(card, today)}`,
-          undo: () => on({ ...task, rev: outcome.rev ?? task.rev }, { type: "undo_move", undoActionId: outcome.actionId }, `Undo moving “${task.text}”`),
+          undo: () => undo(task, outcome, { type: "undo_move", undoActionId: outcome.actionId }, `Undo moving “${task.text}”`),
         });
       }
     },
@@ -82,6 +78,12 @@ export interface Place {
   circled?: boolean;
 }
 
+/** A card's open tasks in the order they are shown. The clock can highlight one
+ * before the service sends the new order. */
+export function inShownOrder(tasks: Task[], isHighlighted: (task: Task) => boolean): Task[] {
+  return [...tasks].sort((a, b) => Number(isHighlighted(b)) - Number(isHighlighted(a)));
+}
+
 /** Where dropping a task beside another puts it, or null when it cannot go
  * there. Highlighted work always stays above the rest, so crossing that line
  * changes the highlight, which a close deadline does not allow. */
@@ -92,9 +94,10 @@ export function dropPlace(
   side: "before" | "after",
   isHighlighted: (task: Task) => boolean,
 ): Place | null {
-  const others = card.open.filter((other) => other.id !== task.id);
+  const shown = inShownOrder(card.open, isHighlighted);
+  const others = shown.filter((other) => other.id !== task.id);
   const at = others.findIndex((other) => other.id === nextTo) + (side === "after" ? 1 : 0);
-  if (at === card.open.findIndex((other) => other.id === task.id)) return null;
+  if (at === shown.findIndex((other) => other.id === task.id)) return null;
   const beforeId = others[at]?.id ?? null;
   const above = others.filter(isHighlighted).length;
   const circled = at === above ? isHighlighted(task) : at < above;
@@ -110,8 +113,9 @@ export function stepTarget(
   by: -1 | 1,
   isHighlighted: (task: Task) => boolean,
 ): Place | undefined {
-  const at = card.open.findIndex((other) => other.id === task.id);
-  const neighbor = card.open[at + by];
+  const shown = inShownOrder(card.open, isHighlighted);
+  const at = shown.findIndex((other) => other.id === task.id);
+  const neighbor = shown[at + by];
   if (at < 0 || !neighbor || isHighlighted(neighbor) !== isHighlighted(task)) return undefined;
-  return { beforeId: by === -1 ? neighbor.id : (card.open[at + 2]?.id ?? null) };
+  return { beforeId: by === -1 ? neighbor.id : (shown[at + 2]?.id ?? null) };
 }

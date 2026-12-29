@@ -7,8 +7,10 @@
   --rule: light-dark(#d9e2ea, #3b3a37);
   --margin: light-dark(#c8443a, #e2776c);
   --edge: light-dark(#d8d1c2, #45413b);
+  --field: light-dark(#8c8575, #857e72);
   --accent: light-dark(#1f5f8b, #86bfe6);
   --target: light-dark(#dcebf6, #2c4152);
+  --tap: 2.75rem;
   --tabs: calc(3.4rem + env(safe-area-inset-bottom));
   font: 1rem/1.4 system-ui, sans-serif;
   color: var(--ink);
@@ -99,7 +101,7 @@ textarea,
 
 button,
 .button {
-  min-height: 2.5rem;
+  min-height: var(--tap);
   padding: 0.3rem 0.8rem;
   border: 1px solid var(--edge);
   border-radius: 0.5rem;
@@ -132,6 +134,7 @@ button.quiet {
 
 button.text {
   padding-inline: 0;
+  border-inline-width: 0;
   text-align: start;
   overflow-wrap: anywhere;
 }
@@ -149,11 +152,26 @@ input:not([type="checkbox"], [type="radio"]),
 select,
 textarea {
   width: 100%;
-  min-height: 2.5rem;
+  min-height: var(--tap);
   padding: 0.35rem 0.6rem;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--field);
   border-radius: 0.5rem;
   background: var(--card);
+}
+
+/* Safari ignores the size and border of its own select, so this draws the arrow. */
+select {
+  appearance: none;
+  padding-inline-end: 2rem;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--faint) 50%) right 1.05rem center / 0.4rem 0.4rem no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--faint) 50%) right 0.65rem center / 0.4rem 0.4rem no-repeat,
+    var(--card);
+}
+
+::placeholder {
+  color: var(--faint);
+  opacity: 1;
 }
 
 label {
@@ -164,7 +182,7 @@ label {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  min-height: 2.5rem;
+  min-height: var(--tap);
 }
 
 .option input,
@@ -207,6 +225,18 @@ form {
   margin: 0.35rem 0;
 }
 
+/* A label that quotes a long task stays on one line. */
+.choices > button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choices + form {
+  margin-top: 0.75rem;
+}
+
 /* ---- frame ---- */
 
 .starting {
@@ -239,8 +269,22 @@ form {
   background: var(--card);
 }
 
+.connection p,
 .connection li {
-  margin-top: 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.connection * + p,
+.connection li {
+  margin-top: 0.6rem;
+}
+
+.connection li span {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
 }
 
 .toast {
@@ -280,6 +324,7 @@ dialog .toast {
 }
 
 .toast button {
+  min-width: var(--tap);
   border-color: transparent;
   color: inherit;
   background: none;
@@ -313,7 +358,8 @@ dialog .toast {
 }
 
 .card nav button {
-  min-width: 2.5rem;
+  min-width: var(--tap);
+  padding-inline: 0;
   font-size: 1.3rem;
 }
 
@@ -321,8 +367,8 @@ dialog .toast {
    invisible field that still opens the date picker. */
 .go-to {
   position: relative;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--tap);
+  height: var(--tap);
   display: grid;
   place-items: center;
 }
@@ -358,6 +404,11 @@ dialog .toast {
 
 .card > .quiet {
   padding-inline: 0;
+  border-inline-width: 0;
+}
+
+.card > .muted {
+  margin-top: 0.75rem;
 }
 
 .past {
@@ -382,11 +433,13 @@ dialog .toast {
 .task .body {
   flex: 1;
   min-width: 0;
-  padding-block: 0.15rem 0.3rem;
+  padding-bottom: 0.3rem;
 }
 
 .task .text {
   width: 100%;
+  /* As tall as the checkbox beside it, so their middles line up. */
+  min-height: 2.75rem;
 }
 
 .check,
@@ -405,6 +458,7 @@ dialog .toast {
   padding: 0.15rem 0.9rem;
   margin-inline-start: -0.5rem;
   border: 2px solid var(--margin);
+  margin-bottom: 0.2rem;
   border-radius: 1.4rem / 1.1rem;
   font-weight: 600;
 }
@@ -469,7 +523,7 @@ dialog .toast {
 }
 
 summary {
-  min-height: 2.5rem;
+  min-height: var(--tap);
   padding-top: 0.75rem;
   font-size: 0.95rem;
   font-weight: 600;
@@ -483,6 +537,7 @@ summary {
 .notes button {
   width: 100%;
   padding-inline: 0;
+  border-inline-width: 0;
   color: var(--faint);
   text-align: start;
 }
@@ -493,6 +548,10 @@ summary {
 
 .attention {
   margin-block: 0.5rem 0.75rem;
+}
+
+.attention strong {
+  display: block;
 }
 
 .attention:not(:has(li)) {
@@ -535,7 +594,8 @@ dialog section li {
 }
 
 .tabs button {
-  flex: 1 1 0;
+  /* Longer names get more room, so a two-digit count still fits. */
+  flex: 1 1 auto;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -583,7 +643,12 @@ dialog > header {
   background: var(--card);
 }
 
+/* The whole text of a long task is in its details. */
 dialog > header h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow-wrap: anywhere;
 }
 
@@ -708,5 +773,12 @@ dd {
 @media (prefers-reduced-motion: no-preference) {
   .task {
     transition: background-color 120ms;
+  }
+}
+
+/* A mouse needs less room than a finger. */
+@media (min-width: 900px) and (pointer: fine) {
+  :root {
+    --tap: 2.5rem;
   }
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, type Affected, type CardRef, type Command, type Resolution, type Task } from "./api.ts";
+import { DateInput } from "./DateInput.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { blockerLabel, cardDates, cardLabel, dateLabel, monthDay } from "./labels.ts";
 import { TaskPicker } from "./pickers.tsx";
@@ -44,7 +45,7 @@ function DeadlineQuestion({ question }: { question: Question }) {
         {!undated && (
           <label>
             New deadline
-            <input type="date" value={changed} onChange={(event) => setChanged(event.target.value)} required />
+            <DateInput value={changed} onChange={setChanged} required />
           </label>
         )}
         <button type="submit">{undated ? "Remove deadline" : "Change deadline"}</button>

@@ -1,4 +1,4 @@
-import { card, details, expect, list, menu, test } from "./horizon.ts";
+import { card, details, expect, list, menu, reminder, test } from "./horizon.ts";
 
 // 1 March 2027 is a Monday.
 test.use({ at: "2027-03-01T09:00:00Z" });
@@ -47,6 +47,7 @@ test("a prompt is used up only once it is seen, and can come back", async ({ hor
   await tab("Today").tap();
   await expect(prompt).toBeVisible();
   await expect.poll(seen).toBe(1);
+  await prompt.getByText(TOUR).tap();
   await prompt.getByRole("button", { name: "Keep today" }).tap();
   await expect(prompt).toHaveCount(0);
 
@@ -61,12 +62,18 @@ test("answering a prompt from the keyboard goes on to the next", async ({ horizo
   await horizon.addToday("Alpha", "Bravo");
   horizon.setClock("2027-03-04T09:00:00Z");
   const page = await desktop();
-  const keep = page.getByRole("button", { name: "Keep today" });
-  await keep.first().focus();
+  const prompt = page.getByRole("region", { name: "Is this still a priority?" });
+  const keep = prompt.getByRole("button", { name: "Keep today" });
+  await expect(prompt).toContainText("Alpha");
+  await expect(keep).toHaveCount(0);
+  await reminder(page, "Alpha").focus();
   await page.keyboard.press("Enter");
   await expect(keep).toHaveCount(1);
-  const prompt = page.getByRole("region", { name: "Is this still a priority?" });
-  await expect(prompt.getByRole("button", { name: "Bravo" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(prompt.getByRole("listitem")).toHaveCount(1);
+  await expect(reminder(page, "Bravo")).toBeFocused();
 });
 
 test("Tomorrow becomes Today by itself", async ({ horizon, phone }) => {
@@ -126,6 +133,7 @@ test("work released after its day asks for a new one", async ({ horizon, desktop
   await page.getByRole("checkbox", { name: "Complete Visit the site" }).click();
   const available = page.getByRole("region", { name: "Newly available" });
   await expect(available).toContainText("Compare quotes");
+  await available.getByText("Compare quotes").click();
   await expect(available).toContainText("Was planned for Mon, Mar 1");
   await expect(available).toContainText("Overdue: Yesterday");
   await available.getByRole("button", { name: "Tomorrow" }).click();
@@ -188,6 +196,7 @@ test("a check-in reminds without ending the wait", async ({ horizon, desktop }) 
   await page.reload();
   const checkin = page.getByRole("region", { name: "Check in" });
   await expect(checkin).toContainText("Any news on the estimate?");
+  await checkin.getByText("Any news on the estimate?").click();
   await checkin.getByRole("button", { name: "Ask again Fri, Mar 12" }).click();
   await expect(checkin).toHaveCount(0);
   await expect(page.getByText("Still waiting from earlier cards (1)")).toBeVisible();
@@ -215,4 +224,62 @@ test("restoring an older backup brings back an erased task", async ({ horizon, d
   await expect(page.getByRole("status").getByText("Backup restored")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await expect(list(page, "Today", "To do")).toHaveText([/Old secret plan/]);
+});
+
+test("Today keeps each reminder to one line until it is opened", async ({ horizon, phone }) => {
+  const today = { kind: "day", period: "2027-03-01" } as const;
+  await horizon.act({ type: "create", text: "Research a laptop", card: today });
+  await horizon.act({ type: "create", text: "File the form", card: { kind: "someday" }, deadline: "2027-03-04", confirm: true });
+  await horizon.act({ type: "save_contact", name: "Kim Example", flagged: true });
+  horizon.setClock("2027-03-04T09:00:00Z");
+  const page = await phone();
+  const now = card(page, "Today");
+  const review = now.getByRole("region", { name: "Is this still a priority?" });
+  const deadlines = now.getByRole("region", { name: "Deadlines" });
+  await expect(reminder(page, "Research a laptop")).toContainText("Keep?");
+  await expect(reminder(page, "File the form")).toContainText("Due today");
+  await expect(review.getByRole("button")).toHaveCount(0);
+  await expect(deadlines.getByRole("button")).toHaveCount(0);
+
+  // A person has only one answer, so it needs no opening.
+  const people = now.getByRole("region", { name: "Get in touch" });
+  await expect(people).toContainText("Get in touch with Kim Example");
+  await people.getByRole("button", { name: "Contacted" }).tap();
+  await expect(people).toHaveCount(0);
+
+  await reminder(page, "File the form").tap();
+  await deadlines.getByRole("button", { name: "Change deadline" }).tap();
+  const task = page.getByRole("dialog", { name: "Task" });
+  await task.getByLabel("Deadline (optional)").fill("");
+  await task.getByRole("button", { name: "Save" }).tap();
+  await expect(deadlines).toHaveCount(0);
+});
+
+test("a review can choose another card, or remove with Undo", async ({ horizon, desktop }) => {
+  await horizon.addToday("Alpha", "Bravo");
+  horizon.setClock("2027-03-04T09:00:00Z");
+  const page = await desktop();
+  const prompt = page.getByRole("region", { name: "Is this still a priority?" });
+  await reminder(page, "Alpha").click();
+  await prompt.getByRole("button", { name: "Choose another card" }).click();
+  await prompt.getByRole("button", { name: "Next Week" }).click();
+  await expect(prompt.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Planned for later" })).toContainText("Next Week (1)");
+
+  await reminder(page, "Bravo").click();
+  await prompt.getByRole("button", { name: "Remove" }).click();
+  await expect(list(page, "Today", "To do")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(list(page, "Today", "To do")).toHaveText([/Bravo/]);
+});
+
+test("a deadline set in the details brings the task to Today", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "create", text: "Renew the lease", card: { kind: "month", period: "2027-03-01" } });
+  const page = await desktop();
+  const dialog = await details(page, "Renew the lease");
+  await dialog.getByLabel("Deadline (optional)").fill("2027-03-03");
+  await dialog.getByLabel("Time (optional)").fill("14:30");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(list(page, "Today", "To do")).toContainText(["Due Wed, Mar 3 14:30Brought to Today because of its deadline"]);
+  await expect(card(page, "This Month").getByRole("list", { name: "Moved from here" })).toContainText("Brought to Today");
 });

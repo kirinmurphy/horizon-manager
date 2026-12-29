@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 type Candidate = HTMLElement | null | undefined;
 
-const CONTROL = "input:not(:disabled), button:not(:disabled)";
+const CONTROL = "summary, input:not(:disabled), button:not(:disabled)";
 
 /** Gives keyboard focus to the first of these that can take it, if the page
  * just lost it. Focus that is somewhere useful stays there. */

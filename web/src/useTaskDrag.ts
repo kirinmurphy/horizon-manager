@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { CardRef, CardView, Task } from "./api.ts";
 import { cardKey, parseCard } from "./labels.ts";
 import { dropPlace, type Place } from "./useTaskActions.ts";
 
 const START_PX = 6;
 const SCROLL_EDGE_PX = 70;
+/** The widest the moving copy of a row gets, so that it leaves its surroundings in view. */
+const CARRIED_PX = 340;
+const MARGIN_PX = 8;
 
 export type DropTarget =
   | { kind: "order"; nextTo: string; side: "before" | "after"; place: Place }
@@ -15,6 +18,8 @@ interface Dragging {
   task: Task;
   card: CardView;
   target: DropTarget | null;
+  /** The width of the moving copy of the row. */
+  width: number;
 }
 
 interface Drops {
@@ -30,6 +35,16 @@ export function useTaskDrag(drops: Drops) {
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const latest = useRef(drops);
   const stop = useRef<(() => void) | null>(null);
+  // The copy follows every movement, so it is placed without rendering again.
+  const at = useRef({ x: 0, y: 0 });
+  const copy = useRef<HTMLElement | null>(null);
+  const follow = () => {
+    if (copy.current) copy.current.style.translate = `${at.current.x}px ${at.current.y}px`;
+  };
+  const carriedRef = useCallback((element: HTMLElement | null) => {
+    copy.current = element;
+    follow();
+  }, []);
   useEffect(() => {
     latest.current = drops;
   });
@@ -39,16 +54,24 @@ export function useTaskDrag(drops: Drops) {
     if (event.button !== 0 || !event.isPrimary) return;
     const { pointerId, clientX, clientY, pointerType } = event;
     let current: Dragging | null = null;
+    const row = (event.target as HTMLElement).closest("[data-task-id]")?.getBoundingClientRect();
+    const width = Math.min(row?.width ?? CARRIED_PX, CARRIED_PX);
+    // Where in the copy the pointer holds it.
+    const hold = { x: Math.min(clientX - (row?.left ?? clientX), width), y: clientY - (row?.top ?? clientY) };
 
     const move = (e: PointerEvent) => {
       if (e.pointerId !== pointerId) return;
       if (!current && Math.hypot(e.clientX - clientX, e.clientY - clientY) < START_PX) return;
       e.preventDefault();
+      // A finger holds a row by its end, so its text would leave a narrow screen.
+      const right = window.innerWidth - width - MARGIN_PX;
+      at.current = { x: Math.max(MARGIN_PX, Math.min(e.clientX - hold.x, right)), y: e.clientY - hold.y };
+      follow();
       if (e.clientY < SCROLL_EDGE_PX) window.scrollBy(0, -12);
       if (e.clientY > window.innerHeight - SCROLL_EDGE_PX) window.scrollBy(0, 12);
       const target = targetAt(e.clientX, e.clientY, task, card, pointerType === "mouse", latest.current.isHighlighted);
       if (current && JSON.stringify(current.target) === JSON.stringify(target)) return;
-      current = { task, card, target };
+      current = { task, card, target, width };
       setDragging(current);
     };
     const finish = () => {
@@ -80,7 +103,7 @@ export function useTaskDrag(drops: Drops) {
     };
   };
 
-  return { dragging, start };
+  return { dragging, start, carriedRef };
 }
 
 function targetAt(x: number, y: number, task: Task, from: CardView, canLink: boolean, isHighlighted: Drops["isHighlighted"]): DropTarget | null {

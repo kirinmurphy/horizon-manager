@@ -20,6 +20,9 @@ export function useTaskActions() {
     await on(latest.task, { type: "reopen", undo: true }, `Undo completing “${task.text}”`);
   };
 
+  const move = (task: Task, card: CardRef) =>
+    on(task, { type: "move", card }, `Move “${task.text}” to ${cardLabel(card, today)}`);
+
   return {
     on,
 
@@ -37,8 +40,15 @@ export function useTaskActions() {
     highlight: (task: Task) =>
       on(task, { type: "mark", circled: !task.circled }, `${task.circled ? "Remove the highlight from" : "Highlight"} “${task.text}”`),
 
-    move: (task: Task, card: CardRef) =>
-      on(task, { type: "move", card }, `Move “${task.text}” to ${cardLabel(card, today)}`),
+    move,
+
+    /** Moves a task to a card that is out of view, so it says where the task went. */
+    moveAway: async (task: Task, card: CardRef) => {
+      const outcome = await move(task, card);
+      if (outcome.state === "saved") {
+        notify({ text: `Moved “${task.text}” to ${cardLabel(card, today)}`, undo: () => move(task, task.card) });
+      }
+    },
 
     place: (task: Task, card: CardView, { beforeId, circled }: Place) =>
       act(

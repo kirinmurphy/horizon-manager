@@ -25,11 +25,45 @@ test("dragging with a mouse reorders, links and moves", async ({ horizon, deskto
   await expect(await queue(page, "Today", "Alpha")).toHaveText([/Bravo/]);
 
   await drag(page, row("Charlie"), tab(page, "Tomorrow"), 0.5);
+  await expect(page.getByRole("status")).toContainText("Moved “Charlie” to Tomorrow");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row("Charlie")).toHaveCount(1);
+  await drag(page, row("Charlie"), tab(page, "Tomorrow"), 0.5);
   await expect(card(page, "Today").getByRole("checkbox")).toHaveCount(1);
   for (const [name, title] of [["Tomorrow", "Tomorrow"], ["Week", "This Week"]] as const) {
     await tab(page, name).click();
     await expect(list(page, title, "To do")).toHaveText([/Charlie/]);
   }
+});
+
+test("a dragged task moves with the pointer, and marks the tab it is over", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha", "Bravo");
+  const page = await desktop();
+  const carried = page.locator(".carried");
+  const from = await list(page, "Today", "To do").filter({ hasText: "Alpha" }).boundingBox();
+  const to = await tab(page, /^Week/).boundingBox();
+  if (!from || !to) throw new Error("nothing to drag");
+  const [x, y] = [from.x + 80, from.y + from.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await expect(carried).toHaveCount(0);
+  await page.mouse.move(x + 10, y + 10);
+  await expect(carried).toHaveText("Alpha");
+  const before = await carried.boundingBox();
+  await page.mouse.move(x + 130, y + 90);
+  const after = await carried.boundingBox();
+  if (!before || !after) throw new Error("not carried");
+  // It stays on the screen, also where a pointer holds it by one end.
+  expect(before.x).toBeGreaterThanOrEqual(0);
+  expect([after.x - before.x, after.y - before.y].map(Math.round)).toEqual([120, 80]);
+
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 3 });
+  await expect(tab(page, /^Week/)).toHaveClass(/drop-here/);
+  await expect(page.locator(".tabs .drop-here")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(carried).toHaveCount(0);
+  await page.mouse.up();
+  expect((await horizon.task(id)).history).toHaveLength(1);
 });
 
 test("dragging past the highlighted tasks changes the highlight", async ({ horizon, desktop }) => {

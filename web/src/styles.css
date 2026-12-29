@@ -627,12 +627,46 @@ label.done .body,
   touch-action: none;
 }
 
-.is-dragging * {
+body:has(> #root > .carried) * {
   cursor: grabbing;
 }
 
+/* The space a task leaves behind while its copy is on the move. */
 .dragging {
-  opacity: 0.45;
+  opacity: 0.3;
+}
+
+.carried {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--card);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
+  rotate: -1.5deg;
+  pointer-events: none;
+}
+
+.carried.highlighted {
+  background: var(--highlight);
+  font-weight: 600;
+}
+
+.carried span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Over a tab it moves aside, so that the name of the tab stays readable: down
+   from the tabs at the top of a desktop, up from those at the bottom of a phone. */
+.carried.over-card {
+  margin-top: -4rem;
 }
 
 .task.drop-link {
@@ -645,6 +679,8 @@ label.done .body,
   content: "";
   position: absolute;
   inset-inline: 0;
+  /* Above the copy being dragged, which would hide where it goes. */
+  z-index: 6;
   height: 3px;
   background: var(--accent);
 }
@@ -805,7 +841,10 @@ dialog .panel li:last-child {
 
 .tabs .drop-here,
 .tabs .drop-here:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
   background: var(--target);
+  font-weight: 700;
 }
 
 /* ---- dialogs ---- */
@@ -1049,6 +1088,10 @@ dd {
     padding: 0 1rem 2rem;
   }
 
+  .carried.over-card {
+    margin-top: 3.5rem;
+  }
+
   .card {
     min-height: 18rem;
     border-top: 0;
@@ -1076,6 +1119,10 @@ dd {
 @media (prefers-reduced-motion: no-preference) {
   .task {
     transition: background-color 120ms;
+  }
+
+  .carried {
+    transition: margin-top 120ms;
   }
 }
 

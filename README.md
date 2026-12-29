@@ -55,7 +55,7 @@ to earlier and later cards, and the calendar button goes to a date.
 | Complete | Tap the checkbox | Click it, or press Space on it |
 | Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, or press Alt+↑ and Alt+↓ on it |
 | Highlight a high-priority task | ⋯ menu | ⋯ menu, or press `c` on the task |
-| Move | ⋯ menu, then the card, or drag the handle to a tab | ⋯ menu, or drag to a tab |
+| Move | ⋯ menu, then the card, or drag the handle to a tab | ⋯ menu, or drag the row to a tab |
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
 | See details and history | Tap the task | Click the task |
 

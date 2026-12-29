@@ -59,10 +59,10 @@ function Planner({ board }: { board: Board }) {
   const [active, setActive] = useState<number>(TODAY);
   const [viewing, setViewing] = useState<Record<number, Stepped>>({});
   const [overlay, setOverlay] = useState<Overlay | null>(null);
-  const { dragging, start } = useTaskDrag({
+  const { dragging, start, carriedRef } = useTaskDrag({
     isHighlighted: (task) => isHighlighted(task, now, board.settings.timeZone),
     onOrder: (task, card, place) => void actions.place(task, card, place),
-    onCard: (task, card) => void actions.move(task, card),
+    onCard: (task, card) => void actions.moveAway(task, card),
     onLink: (task, prereqId) => {
       // The prerequisite may be on a card that is not among the current ones.
       api.task(prereqId).then(
@@ -139,7 +139,7 @@ function Planner({ board }: { board: Board }) {
           );
         })}
       </nav>
-      <main className={dragging ? "board is-dragging" : "board"}>
+      <main className="board">
         {board.cards.map((card, i) => (
           <CardPanel
             key={TABS[i]}
@@ -155,6 +155,16 @@ function Planner({ board }: { board: Board }) {
           </CardPanel>
         ))}
       </main>
+      {dragging && (
+        <div
+          ref={carriedRef}
+          className={["carried", isHighlighted(dragging.task, now, board.settings.timeZone) && "highlighted", dropKey && "over-card"].filter(Boolean).join(" ")}
+          style={{ width: dragging.width }}
+          aria-hidden="true"
+        >
+          <span>{dragging.task.text}</span>
+        </div>
+      )}
       {overlay && <OverlayDialog overlay={overlay} onClose={() => setOverlay(null)} />}
       {question && <QuestionDialog question={question} />}
     </NavigationProvider>

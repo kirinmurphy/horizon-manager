@@ -330,3 +330,31 @@ func TestUnfinishedCopiesAreRemovedAtStart(t *testing.T) {
 	}
 	equal(t, "text", r.task(id).Text, "Original")
 }
+
+func TestFailedRecoveryKeepsTheOriginal(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.add(day("2027-03-01"), "Original")
+	r.s.Close()
+	if err := os.Rename(r.s.dbPath(), r.s.previousPath()); err != nil {
+		t.Fatal(err)
+	}
+	dir := r.s.opt.Dir
+	// A directory that cannot be changed makes the recovery fail, as a full or
+	// failing disk might.
+	failing := &Store{opt: r.s.opt}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	err := failing.recoverAndOpen()
+	if chmodErr := os.Chmod(dir, 0o700); chmodErr != nil {
+		t.Fatal(chmodErr)
+	}
+	if err == nil {
+		t.Fatal("the recovery should have failed")
+	}
+	if _, err := os.Stat(r.s.dbPath()); !os.IsNotExist(err) {
+		t.Fatalf("a new database took the original's place: %v", err)
+	}
+	r.open()
+	equal(t, "text", r.task(id).Text, "Original")
+}

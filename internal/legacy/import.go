@@ -219,8 +219,9 @@ func (m *mapper) mapItem(i item) {
 	}
 	l, known := m.src.config.list(origin)
 	if l.Kind == "registry" {
-		if i.Subheader != "" || i.Icon != "" || i.Warn {
-			m.note(m.finding(i, "Its group, icon or warning mark is kept only with the original record.", ""))
+		// A contact's high mark becomes its reminder; a birthday has nothing like it.
+		if i.Subheader != "" || i.Icon != "" || i.Warn || i.High && l.isBirthdays() {
+			m.note(m.finding(i, "Its group, icon or marks are kept only with the original record.", ""))
 		}
 		if l.isBirthdays() {
 			m.mapBirthday(i)
@@ -325,7 +326,10 @@ func (m *mapper) timestamps(i item, t *planner.Task) bool {
 			at, err = time.Parse(time.RFC3339Nano, f.from)
 		}
 		if err != nil {
-			return m.ask(m.finding(i, fmt.Sprintf("The timestamp %q cannot be read.", f.from), "use the import time"))
+			if !m.ask(m.finding(i, fmt.Sprintf("The timestamp %q cannot be read.", f.from), "use the import time")) {
+				return false
+			}
+			at = m.opt.Now
 		}
 		*f.to = at.UTC()
 	}

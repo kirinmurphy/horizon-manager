@@ -340,6 +340,12 @@ func (p *Planner) undoRemove(c Command) (string, error) {
 				continue
 			}
 			l.DetachedBy = ""
+			// The prerequisite may have been completed or reopened in the meantime.
+			if prereq := p.State.Tasks[l.PrereqID]; !prereq.Done {
+				l.Released, l.ReleaseAt = false, time.Time{}
+			} else if l.ReleaseAt.IsZero() {
+				p.schedule(l, prereq.CompletedAt)
+			}
 		}
 	}
 	return subject, nil

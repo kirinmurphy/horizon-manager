@@ -1,9 +1,12 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useNavigation } from "./navigation.ts";
 
 /** A modal dialog. The browser supplies the focus trap, Escape and return of focus. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const messages = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const { addLayer } = useNavigation();
 
   // A layout effect closes the dialog while it is still in the page. The browser
   // returns focus only then.
@@ -12,6 +15,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     if (dialog && !dialog.open) dialog.showModal();
     return () => dialog?.close();
   }, []);
+
+  useLayoutEffect(() => (messages.current ? addLayer(messages.current) : undefined), [addLayer]);
 
   return (
     <dialog
@@ -30,6 +35,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
           Close
         </button>
       </header>
+      <div ref={messages} />
       {children}
     </dialog>
   );

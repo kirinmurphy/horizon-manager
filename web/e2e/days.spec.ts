@@ -29,6 +29,46 @@ test("the third carryover asks once, then waits quietly", async ({ horizon, desk
   await expect(page.getByText("Reviews you skipped")).toHaveCount(0);
 });
 
+test("a prompt is used up only once it is seen, and can come back", async ({ horizon, phone }) => {
+  const [id = ""] = await horizon.addToday(TOUR);
+  const page = await phone();
+  const tab = (name: string) => page.getByRole("navigation", { name: "Cards", exact: true }).getByRole("button", { name });
+  const goTo = async (day: string) => {
+    horizon.setClock(`2027-03-${day}T09:00:00Z`);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(tab("Today")).toHaveAttribute("data-card-key", `day:2027-03-${day}`);
+  };
+  const seen = async () => (await horizon.task(id)).history.filter((event) => event.action === "review_seen").length;
+  const prompt = page.getByRole("region", { name: "Is this still a priority?" });
+  await tab("Week").tap();
+  await goTo("04");
+  await goTo("05");
+  expect(await seen()).toBe(0);
+  await tab("Today").tap();
+  await expect(prompt).toBeVisible();
+  await expect.poll(seen).toBe(1);
+  await prompt.getByRole("button", { name: "Keep today" }).tap();
+  await expect(prompt).toHaveCount(0);
+
+  await goTo("08");
+  await expect(prompt).toBeVisible();
+  await expect.poll(seen).toBe(2);
+  await goTo("09");
+  await expect(page.getByText("Reviews you skipped (1)")).toBeVisible();
+});
+
+test("answering a prompt from the keyboard goes on to the next", async ({ horizon, desktop }) => {
+  await horizon.addToday("Alpha", "Bravo");
+  horizon.setClock("2027-03-04T09:00:00Z");
+  const page = await desktop();
+  const keep = page.getByRole("button", { name: "Keep today" });
+  await keep.first().focus();
+  await page.keyboard.press("Enter");
+  await expect(keep).toHaveCount(1);
+  const prompt = page.getByRole("region", { name: "Is this still a priority?" });
+  await expect(prompt.getByRole("button", { name: "Bravo" })).toBeFocused();
+});
+
 test("Tomorrow becomes Today by itself", async ({ horizon, phone }) => {
   await horizon.act({ type: "create", text: "Take the bus", card: { kind: "day", period: "2027-03-02" } });
   const page = await phone();
@@ -59,14 +99,22 @@ test("a completed task from a past day reopens on Today", async ({ horizon, phon
 
 test("work released after its day asks for a new one", async ({ horizon, desktop }) => {
   const [visit = ""] = await horizon.addToday("Visit the site");
-  await horizon.act({ type: "create", text: "Compare quotes", card: { kind: "day", period: "2027-03-01" }, prereqId: visit });
+  await horizon.act({
+    type: "create",
+    text: "Compare quotes",
+    card: { kind: "day", period: "2027-03-01" },
+    prereqId: visit,
+    deadline: "2027-03-02",
+  });
   horizon.setClock("2027-03-03T09:00:00Z");
   const page = await desktop();
   await page.getByRole("checkbox", { name: "Complete Visit the site" }).click();
   const available = page.getByRole("region", { name: "Newly available" });
   await expect(available).toContainText("Compare quotes");
   await expect(available).toContainText("Was planned for Mon, Mar 1");
+  await expect(available).toContainText("Overdue: Yesterday");
   await available.getByRole("button", { name: "Tomorrow" }).click();
+  await page.getByRole("button", { name: "Move anyway" }).click();
   await expect(list(page, "Tomorrow", "To do")).toHaveText([/Compare quotes/]);
   await expect(available).toHaveCount(0);
 });

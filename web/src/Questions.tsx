@@ -146,7 +146,7 @@ function TaskConflict({ question }: { question: Question }) {
   const { value, missing } = useLoaded(() => api.task(taskId), taskId);
   const reorders = command.type === "reorder";
   const card = useLoaded(() => (value ? api.card(value.task.card) : Promise.resolve(null)), value ? "card" : "none").value;
-  const ready = value !== null && (!reorders || card !== null);
+  const ready = value !== null && !missing && (!reorders || card !== null);
 
   const reapply = () => {
     if (!value) return;
@@ -157,7 +157,7 @@ function TaskConflict({ question }: { question: Question }) {
     <Dialog title="Changed on another device" onClose={() => question.answer(null)}>
       <p>Nothing of yours was saved. Check the latest version, then decide.</p>
       {missing && <p>{missing}</p>}
-      {value && (
+      {value && !missing && (
         <>
           <h3>Latest version</h3>
           <LatestTask task={value.task} />

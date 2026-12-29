@@ -16,6 +16,8 @@ export interface Unsaved {
 /** A refusal the owner can answer. `answer` takes the command to send instead,
  * or null to drop the change. */
 export interface Question {
+  /** The change it is about, as listed in `saving`. */
+  id: string;
   refusal: Refusal;
   label: string;
   command: Command;
@@ -24,7 +26,9 @@ export interface Question {
 
 export interface Notice {
   text: string;
-  undo?: () => void;
+  undo?: () => Promise<unknown>;
+  /** The task to return keyboard focus to. */
+  taskId?: string;
 }
 
 export type Outcome = { state: "saved"; actionId: string; subjectId?: string } | { state: "unsaved" } | { state: "dropped" };
@@ -35,6 +39,8 @@ export interface Planner {
   version: number;
   offline: boolean;
   busy: boolean;
+  /** Changes on their way to the service, except one that waits for an answer. */
+  saving: Unsaved[];
   unsaved: Unsaved[];
   question: Question | null;
   notice: Notice | null;
@@ -62,12 +68,13 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   const [board, setBoard] = useState<Board | null>(null);
   const [version, setVersion] = useState(0);
   const [offline, setOffline] = useState(false);
-  const [running, setRunning] = useState(0);
+  const [running, setRunning] = useState<Unsaved[]>([]);
   const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
   const [question, setQuestion] = useState<Question | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const requested = useRef(0);
   const applied = useRef(0);
+  const atRisk = unsaved.length + running.length > 0;
   const lastAction = useRef<Promise<unknown>>(Promise.resolve());
   /** Maps a record and revision to the revision this page's own change gave it. */
   const ownChanges = useRef(new Map<string, number>());
@@ -105,11 +112,11 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   }, [refresh]);
 
   useEffect(() => {
-    if (unsaved.length === 0) return;
+    if (!atRisk) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved.length]);
+  }, [atRisk]);
 
   const forget = (id: string) => setUnsaved((items) => items.filter((item) => item.id !== id));
 
@@ -161,7 +168,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
           }
           const refused = command;
           const next = await new Promise<Command | null>((answer) =>
-            setQuestion({ refusal: error, label, command: refused, answer }),
+            setQuestion({ id: item.id, refusal: error, label, command: refused, answer }),
           );
           setQuestion(null);
           forget(id);
@@ -179,8 +186,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   // one before, and only one can have a question open.
   const send = useCallback(
     (item: Unsaved, retried: boolean): Promise<Outcome> => {
-      setRunning((n) => n + 1);
-      const outcome = lastAction.current.then(() => deliver(item, retried)).finally(() => setRunning((n) => n - 1));
+      setRunning((items) => [...items, item]);
+      const outcome = lastAction.current.then(() => deliver(item, retried)).finally(() => setRunning((items) => items.filter((other) => other !== item)));
       lastAction.current = outcome.catch(() => undefined);
       return outcome;
     },
@@ -192,7 +199,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       board,
       version,
       offline,
-      busy: running > 0,
+      busy: running.length > 0,
+      saving: running.filter((item) => item.id !== question?.id),
       unsaved,
       question,
       notice,
@@ -210,7 +218,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
 }
 
 /** Loads something the board does not carry and reloads it when the board
- * changes. Keeps the last good answer while offline. */
+ * changes. Keeps the last good answer while offline, or beside `missing` once
+ * the service no longer has it. */
 export function useLoaded<T>(load: () => Promise<T>, key: string): { value: T | null; missing: string | null } {
   const { version } = usePlanner();
   const [state, setState] = useState<{ key: string; value: T | null; missing: string | null } | null>(null);
@@ -223,7 +232,9 @@ export function useLoaded<T>(load: () => Promise<T>, key: string): { value: T | 
     loader.current().then(
       (value) => current && setState({ key, value, missing: null }),
       (error: unknown) => {
-        if (current && error instanceof Refusal) setState({ key, value: null, missing: error.message });
+        if (!current || !(error instanceof Refusal)) return;
+        const missing = error.message;
+        setState((last) => ({ key, value: last?.key === key ? last.value : null, missing }));
       },
     );
     return () => {

@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent } from "react";
 import type { CardView, Task } from "./api.ts";
+import { useKeptFocus } from "./focus.ts";
 import { blockerLabel, cardLabel, deadlineLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { usePlanner } from "./usePlanner.ts";
@@ -9,7 +10,7 @@ export function TaskRow({ task, card }: { task: Task; card: CardView }) {
   const { board, busy } = usePlanner();
   const { open, drag, startDrag } = useNavigation();
   const actions = useTaskActions();
-  const row = useKeptFocus(task.id);
+  const row = useKeptFocus<HTMLLIElement>(task.id);
   const done = task.status === "done";
   const active = task.status === "open" || task.status === "waiting";
 
@@ -101,26 +102,6 @@ export function TaskRow({ task, card }: { task: Task; card: CardView }) {
       )}
     </li>
   );
-}
-
-/** When a focused row leaves its list, focus follows the task to its new place,
- * or goes to the card's heading if the task is no longer shown. */
-function useKeptFocus(taskId: string) {
-  const ref = useRef<HTMLLIElement>(null);
-  useLayoutEffect(() => {
-    const row = ref.current;
-    return () => {
-      if (!row?.contains(document.activeElement)) return;
-      const heading = row.closest("section")?.querySelector("h2");
-      // The new row exists only once this update is fully in the page.
-      requestAnimationFrame(() => {
-        for (const next of [document.querySelector<HTMLElement>(`[data-row="${CSS.escape(taskId)}"] :is(input, button)`), heading]) {
-          if (document.activeElement === document.body) next?.focus({ preventScroll: true });
-        }
-      });
-    };
-  }, [taskId]);
-  return ref;
 }
 
 function Meta({ task, today, zone }: { task: Task; today: string; zone: string }) {

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { api, type CardRef, type CardView, type Task } from "./api.ts";
 import { cardDates, cardKey, cardLabel, cardOn, stepCard } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
@@ -26,6 +26,8 @@ export function CardPanel({
 }) {
   const { board } = usePlanner();
   const { drag, open } = useNavigation();
+  // Kept here because stepping to another card briefly removes the box.
+  const [typed, setTyped] = useState("");
   const shown = viewing ?? current.card;
   const known = board.cards.find((c) => cardKey(c.card) === cardKey(shown));
   const loaded = useLoaded(() => (known ? Promise.resolve(known) : api.card(shown)), cardKey(shown)).value;
@@ -46,7 +48,7 @@ export function CardPanel({
     >
       <header>
         <div>
-          <h2 tabIndex={-1}>{label}</h2>
+          <h2>{label}</h2>
           <p className="muted">{cardDates(shown)}</p>
         </div>
         {dated && (
@@ -73,7 +75,7 @@ export function CardPanel({
           Review {label.toLowerCase()}
         </button>
       )}
-      {card && !card.past && <Capture card={shown} label={label} />}
+      {card && !card.past && <Capture card={shown} label={label} text={typed} setText={setTyped} />}
     </section>
   );
 }
@@ -159,9 +161,18 @@ function isSooner(to: CardRef, from: CardRef): boolean {
   return REACH[to.kind] < REACH[from.kind];
 }
 
-function Capture({ card, label }: { card: CardRef; label: string }) {
+function Capture({
+  card,
+  label,
+  text,
+  setText,
+}: {
+  card: CardRef;
+  label: string;
+  text: string;
+  setText: Dispatch<SetStateAction<string>>;
+}) {
   const { act } = usePlanner();
-  const [text, setText] = useState("");
   return (
     <form
       className="capture"

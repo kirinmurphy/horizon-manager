@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
-import type { Board, CardRef } from "./api.ts";
+import { useCallback, useState } from "react";
+import { createPortal } from "react-dom";
+import { api, type Board, type CardRef } from "./api.ts";
 import { Attention, CardReview } from "./Attention.tsx";
 import { CardPanel } from "./CardPanel.tsx";
 import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { cardKey, cardLabel } from "./labels.ts";
+import { Messages } from "./Messages.tsx";
 import { NavigationProvider, useNavigation, type Navigation, type Overlay } from "./navigation.ts";
 import { People } from "./People.tsx";
 import { QuestionDialog } from "./Questions.tsx";
@@ -13,8 +15,6 @@ import { LinkForm, TaskMenu } from "./TaskMenu.tsx";
 import { PlannerProvider, usePlanner, usePlannerState } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 import { useTaskDrag } from "./useTaskDrag.ts";
-
-const NOTICE_MS = 10_000;
 
 /** One column each, in the order the service sends the cards. */
 const COLUMNS = ["Today", "Tomorrow", "Week", "Month", "Someday"] as const;
@@ -47,7 +47,7 @@ export function App() {
 }
 
 function Planner({ board }: { board: Board }) {
-  const { question } = usePlanner();
+  const { question, notify } = usePlanner();
   const actions = useTaskActions();
   const [active, setActive] = useState<number>(TODAY);
   const [viewing, setViewing] = useState<Record<number, CardRef | null>>({});
@@ -56,10 +56,20 @@ function Planner({ board }: { board: Board }) {
     onOrder: (task, card, beforeId) => void actions.place(task, card, beforeId),
     onCard: (task, card) => void actions.move(task, card),
     onLink: (task, prereqId) => {
-      const prereq = board.cards.flatMap((c) => [...c.open, ...c.waiting]).find((other) => other.id === prereqId);
-      if (prereq) setOverlay({ kind: "link", task, prereq });
+      // The prerequisite may be on a card that is not among the current ones.
+      api.task(prereqId).then(
+        (prereq) => setOverlay({ kind: "link", task, prereq: prereq.task }),
+        () => notify({ text: "Horizon could not be reached, so nothing was linked." }),
+      );
     },
   });
+
+  const [layers, setLayers] = useState<HTMLElement[]>([]);
+  const addLayer = useCallback((layer: HTMLElement) => {
+    setLayers((all) => [...all, layer]);
+    return () => setLayers((all) => all.filter((other) => other !== layer));
+  }, []);
+  const top = layers.at(-1);
 
   const showCard = (card: CardRef) => {
     const current = board.cards.findIndex((c) => cardKey(c.card) === cardKey(card));
@@ -75,6 +85,7 @@ function Planner({ board }: { board: Board }) {
     showCard,
     drag: dragging && { taskId: dragging.task.id, target: dragging.target },
     startDrag: start,
+    addLayer,
   };
 
   return (
@@ -88,7 +99,7 @@ function Planner({ board }: { board: Board }) {
           Settings
         </button>
       </header>
-      <Connection />
+      {top ? createPortal(<Messages />, top) : <Messages />}
       <main className={dragging ? "board is-dragging" : "board"}>
         {board.cards.map((card, i) => (
           <CardPanel
@@ -125,7 +136,6 @@ function Planner({ board }: { board: Board }) {
           );
         })}
       </nav>
-      <Toast />
       {overlay && <OverlayDialog overlay={overlay} onClose={() => setOverlay(null)} />}
       {question && <QuestionDialog question={question} />}
     </NavigationProvider>
@@ -167,100 +177,14 @@ function Upcoming({ board }: { board: Board }) {
     <section aria-label="Planned for later">
       <h3>Planned for later</h3>
       <ul className="choices">
-        {board.upcoming.map(({ card, count }) => (
+        {board.upcoming.map(({ card, count, waiting }) => (
           <li key={cardKey(card)}>
             <button type="button" onClick={() => showCard(card)}>
-              {cardLabel(card, board.planningDate)} ({count})
+              {cardLabel(card, board.planningDate)} ({[count || "", waiting ? `${waiting} waiting` : ""].filter(Boolean).join(", ")})
             </button>
           </li>
         ))}
       </ul>
     </section>
-  );
-}
-
-function Connection() {
-  const { board, offline, unsaved, busy, refresh, retry, discard } = usePlanner();
-  const today = board.cards[0].card;
-  if (!offline && unsaved.length === 0) return null;
-  return (
-    <aside className="connection" role="alert">
-      {offline && (
-        <p>
-          Horizon can’t be reached, so this may be out of date. Check that the Mac is awake and that Tailscale is connected.{" "}
-          <button type="button" onClick={() => void refresh()}>
-            Reconnect
-          </button>
-        </p>
-      )}
-      {unsaved.length > 0 && (
-        <>
-          <p>Not saved yet. Keep this page open until you retry.</p>
-          <ul aria-label="Unsaved changes">
-            {unsaved.map((item) => (
-              <li key={item.id}>
-                <span>
-                  {item.label}
-                  {item.refused && `: ${item.refused}`}
-                </span>{" "}
-                <button type="button" disabled={busy} onClick={() => void retry(item)}>
-                  Retry
-                </button>{" "}
-                {item.refused && item.command.type === "create" && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void retry({
-                        id: item.id,
-                        label: `Add “${item.command.text}” to Today`,
-                        command: { type: "create", text: item.command.text, card: today },
-                      })
-                    }
-                  >
-                    Add to Today
-                  </button>
-                )}{" "}
-                <button type="button" disabled={busy} onClick={() => discard(item)}>
-                  Discard
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </aside>
-  );
-}
-
-function Toast() {
-  const { notice, notify } = usePlanner();
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => notify(null), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [notice, notify]);
-  return (
-    <div className="toast" role="status">
-      {notice && (
-        <div>
-          <span>{notice.text}</span>
-          {notice.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                notify(null);
-                notice.undo?.();
-              }}
-            >
-              Undo
-            </button>
-          )}
-          <button type="button" aria-label="Dismiss" onClick={() => notify(null)}>
-            ×
-          </button>
-        </div>
-      )}
-    </div>
   );
 }

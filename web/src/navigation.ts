@@ -18,6 +18,9 @@ export interface Navigation {
   /** Brings a card on screen, in whichever column shows its kind. */
   showCard: (card: CardRef) => void;
   drag: { taskId: string; target: DropTarget | null } | null;
+  /** Shows messages in a dialog while it is on top: it covers everything else.
+   * Returns how to stop. */
+  addLayer: (layer: HTMLElement) => () => void;
   startDrag: (event: PointerEvent, task: Task, card: CardView) => void;
 }
 

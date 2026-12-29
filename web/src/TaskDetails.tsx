@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api.ts";
+import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
+import { useKeptFocus } from "./focus.ts";
 import { blockerLabel, cardLabel, dateLabel, historyLabel, instantLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { DelayFields } from "./pickers.tsx";
@@ -16,12 +18,16 @@ export function TaskDetails({ taskId }: { taskId: string }) {
       {!detail && !missing && <p className="muted">Loading…</p>}
       {detail && (
         <>
-          <Placement task={detail.task} />
-          {detail.task.status !== "archived" && <EditForm task={detail.task} />}
-          <Waiting task={detail.task} />
-          <FollowUps task={detail.task} />
-          <History detail={detail} />
-          <Permanent detail={detail} />
+          {!missing && <Placement task={detail.task} />}
+          <EditForm task={detail.task} gone={missing !== null} />
+          {!missing && (
+            <>
+              <Waiting task={detail.task} />
+              <FollowUps task={detail.task} />
+              <History detail={detail} />
+              <Permanent detail={detail} />
+            </>
+          )}
         </>
       )}
     </Dialog>
@@ -29,7 +35,7 @@ export function TaskDetails({ taskId }: { taskId: string }) {
 }
 
 function Placement({ task }: { task: Task }) {
-  const { board, busy } = usePlanner();
+  const { board } = usePlanner();
   const { open, showCard } = useNavigation();
   const { on } = useTaskActions();
   const today = board.planningDate;
@@ -62,14 +68,14 @@ function Placement({ task }: { task: Task }) {
           </button>
         )}
         {task.status === "done" && (
-          <button type="button" disabled={busy} onClick={() => void on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
+          <ActionButton type="button" onClick={() => void on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
             Reopen
-          </button>
+          </ActionButton>
         )}
         {task.status === "archived" && (
-          <button type="button" disabled={busy} onClick={() => void on(task, { type: "restore" }, `Restore “${task.text}”`)}>
+          <ActionButton type="button" onClick={() => void on(task, { type: "restore" }, `Restore “${task.text}”`)}>
             Restore
-          </button>
+          </ActionButton>
         )}
       </div>
     </>
@@ -92,8 +98,7 @@ function draftOf(task: Task): Draft {
   };
 }
 
-function EditForm({ task }: { task: Task }) {
-  const { busy } = usePlanner();
+function EditForm({ task, gone }: { task: Task; gone: boolean }) {
   const { open } = useNavigation();
   const { on } = useTaskActions();
   // Once editing starts, the draft stays tied to the version it started from,
@@ -101,6 +106,7 @@ function EditForm({ task }: { task: Task }) {
   const [edit, setEdit] = useState<{ base: Task; draft: Draft } | null>(null);
   const base = edit?.base ?? task;
   const draft = edit?.draft ?? draftOf(task);
+  const removed = gone || task.status === "archived";
   const change = (part: Partial<Draft>) => setEdit({ base, draft: { ...draft, ...part } });
 
   const save = async () => {
@@ -111,6 +117,8 @@ function EditForm({ task }: { task: Task }) {
     if (outcome.state !== "dropped") open(null);
   };
 
+  // What the owner typed stays readable even if the task went away meanwhile.
+  if (removed && !edit) return null;
   return (
     <form
       onSubmit={(event) => {
@@ -118,7 +126,12 @@ function EditForm({ task }: { task: Task }) {
         void save();
       }}
     >
-      {task.rev !== base.rev && (
+      {removed && (
+        <p role="status">
+          {gone ? "This task was deleted, so your edit can’t be saved." : "This task was removed. Restore it to save your edit."}
+        </p>
+      )}
+      {!removed && task.rev !== base.rev && (
         <p role="status">
           This task changed since you started editing.{" "}
           <button type="button" onClick={() => setEdit(null)}>
@@ -149,9 +162,9 @@ function EditForm({ task }: { task: Task }) {
           />
         </label>
       </div>
-      <button type="submit" disabled={busy || !edit}>
+      <ActionButton type="submit" disabled={!edit || removed}>
         Save
-      </button>
+      </ActionButton>
     </form>
   );
 }
@@ -171,7 +184,7 @@ function Waiting({ task }: { task: Task }) {
 }
 
 function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
-  const { board, busy } = usePlanner();
+  const { board } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
   const [delay, setDelay] = useState<Delay | null>(null);
@@ -193,13 +206,12 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
             <button type="button" onClick={() => setDelay(delay ? null : (blocker.delay ?? { kind: "days", n: 0 }))}>
               Change wait
             </button>
-            <button
+            <ActionButton
               type="button"
-              disabled={busy}
               onClick={() => void on(task, { type: "unlink", linkId }, `Stop waiting for “${text}”`)}
             >
               Stop waiting
-            </button>
+            </ActionButton>
           </div>
           {delay && (
             <form
@@ -217,9 +229,8 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
       )}
       {active && blocker.kind === "external" && (
         <div className="choices">
-          <button
+          <ActionButton
             type="button"
-            disabled={busy}
             onClick={() =>
               void on(
                 task,
@@ -229,7 +240,7 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
             }
           >
             {blocker.satisfied ? "Wait again" : `Got ${text}`}
-          </button>
+          </ActionButton>
           {!blocker.satisfied && (
             <form
               className="inline"
@@ -243,9 +254,9 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
                 Check in on
                 <input type="date" value={checkin ?? blocker.checkin ?? ""} onChange={(event) => setCheckin(event.target.value)} />
               </label>
-              <button type="submit" disabled={busy || checkin === null || checkin === (blocker.checkin ?? "")}>
+              <ActionButton type="submit" disabled={checkin === null || checkin === (blocker.checkin ?? "")}>
                 Save date
-              </button>
+              </ActionButton>
             </form>
           )}
         </div>
@@ -340,7 +351,7 @@ function Permanent({ detail: { task, history, backupsUntil } }: { detail: TaskDe
           {backupsUntil
             ? `Backups that still contain it are kept until ${instantLabel(backupsUntil, board.settings.timeZone)}. `
             : "No current backup contains it. "}
-          Files you exported and the planner you imported from may still contain it.
+          Files you exported, the records kept from an import and the planner you imported from may still contain it.
         </Confirm>
       )}
     </section>
@@ -360,8 +371,9 @@ export function Confirm({
   onCancel: () => void;
   children: React.ReactNode;
 }) {
+  const group = useKeptFocus<HTMLDivElement>();
   return (
-    <div className="confirm" role="group" aria-label={action}>
+    <div ref={group} className="confirm" role="group" aria-label={action}>
       <p>{children}</p>
       <div className="choices">
         <button type="button" className="danger" disabled={busy} onClick={onConfirm}>

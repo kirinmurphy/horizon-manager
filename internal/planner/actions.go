@@ -584,7 +584,12 @@ func (p *Planner) saveSettings(c Command) (string, error) {
 		p.rescheduleDayDelays()
 	}
 	p.setNow(p.now)
-	// Moving the zone east can start a new day at once.
+	// Moving the zone west can go back to a day that had already ended. Its end is
+	// still to come, so it must be processed again. Moving it east can start a new
+	// day at once.
+	if p.today < p.State.LastDate {
+		p.State.LastDate = p.today
+	}
 	p.Reconcile()
 	return "", nil
 }

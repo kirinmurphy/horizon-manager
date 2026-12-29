@@ -285,3 +285,17 @@ func TestFlaggedContactAppearsOnce(t *testing.T) {
 	r.do(planner.Command{Type: "contact_contacted", PersonID: f[0].ID, Rev: &f[0].Rev})
 	equal(t, "follow-ups", len(r.board().Attention.FollowUps), 0)
 }
+
+func TestUndoingARemovalUsesThePrerequisitesNewState(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Measure")
+	second := r.add(day("2027-03-01"), "Order", after(first, planner.Delay{}))
+	link := r.task(second).Blockers[0].LinkID
+	removal := r.nextID()
+	r.on(first, planner.Command{ID: removal, Type: "remove",
+		Resolutions: map[string]planner.Resolution{link: {Do: "remove"}}})
+	r.on(first, planner.Command{Type: "restore"})
+	complete(r, first)
+	r.do(planner.Command{Type: "undo_remove", UndoActionID: removal})
+	equal(t, "status", r.task(second).Status, "open")
+}

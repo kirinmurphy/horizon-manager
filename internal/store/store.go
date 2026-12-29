@@ -59,11 +59,23 @@ func Open(opt Options) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{lock: lock, opt: opt}
-	if err := errors.Join(s.finishInterruptedRestore(), s.removeUnfinishedCopies(), s.openDatabase()); err != nil {
+	if err := s.recoverAndOpen(); err != nil {
 		lock.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+// recoverAndOpen stops at the first failure: opening after a failed recovery
+// would create an empty database in the place of the original.
+func (s *Store) recoverAndOpen() error {
+	if err := s.finishInterruptedRestore(); err != nil {
+		return err
+	}
+	if err := s.removeUnfinishedCopies(); err != nil {
+		return err
+	}
+	return s.openDatabase()
 }
 
 func (s *Store) dbPath() string { return filepath.Join(s.opt.Dir, dbFile) }
@@ -286,6 +298,10 @@ func addNotes(tx *sql.Tx, p *planner.Planner, v *planner.CardView) error {
 		}
 		t := p.State.Tasks[id]
 		if t == nil || t.Archived || t.Card == v.Card {
+			continue
+		}
+		// Someday never ends, so its notes would pile up without this.
+		if v.Card.Kind == planner.Someday && t.Done {
 			continue
 		}
 		n.TaskID, n.Text, n.To, n.Status, n.Now = id, t.Text, planner.ParseCard(to), p.View(t).Status, t.Card

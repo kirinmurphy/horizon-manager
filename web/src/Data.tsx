@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, Refusal, type Backup, type Settings } from "./api.ts";
+import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { cardLabel, dateLabel, instantLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
@@ -20,7 +21,7 @@ export function Data() {
 }
 
 function SettingsForm() {
-  const { board, act, busy, notify } = usePlanner();
+  const { board, act, notify } = usePlanner();
   // Only edited fields are sent, so another device's change to the rest stays.
   const [edits, setEdits] = useState<Partial<Settings>>({});
   const draft = { ...board.settings, ...edits };
@@ -64,9 +65,7 @@ function SettingsForm() {
       {number("weekDays", "Days before a deadline to bring a task to This Week")}
       {number("todayDays", "Days before a deadline to bring a task to Today")}
       {number("birthdayLead", "Days before a birthday to remind me")}
-      <button type="submit" disabled={busy}>
-        Save settings
-      </button>
+      <ActionButton type="submit">Save settings</ActionButton>
     </form>
   );
 }

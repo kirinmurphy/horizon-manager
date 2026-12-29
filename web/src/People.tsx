@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { api, type Birthday, type Contact } from "./api.ts";
+import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
+import { useKeptFocus } from "./focus.ts";
 import { dateLabel, monthDay } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
+import { Confirm } from "./TaskDetails.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 
 export function People() {
@@ -42,6 +45,8 @@ export function People() {
 function BirthdayRow({ birthday }: { birthday: Birthday }) {
   const { board, act, busy } = usePlanner();
   const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const row = useKeptFocus<HTMLLIElement>();
   const { id, rev, name, month, day, next } = birthday;
   if (editing) {
     return (
@@ -51,7 +56,7 @@ function BirthdayRow({ birthday }: { birthday: Birthday }) {
     );
   }
   return (
-    <li>
+    <li ref={row}>
       <span>
         {name}, {monthDay(month, day)}
       </span>
@@ -60,21 +65,33 @@ function BirthdayRow({ birthday }: { birthday: Birthday }) {
         <button type="button" aria-label={`Edit ${name}’s birthday`} onClick={() => setEditing(true)}>
           Edit
         </button>
-        <button
+        <ActionButton
           type="button"
-          disabled={busy}
           aria-label={`Delete ${name}’s birthday`}
-          onClick={() => void act({ type: "delete_birthday", personId: id, rev }, `Delete the birthday of ${name}`)}
+          onClick={() => setAsking(true)}
         >
           Delete
-        </button>
+        </ActionButton>
       </div>
+      {asking && (
+        <Confirm
+          action="Delete birthday"
+          busy={busy}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            void act({ type: "delete_birthday", personId: id, rev }, `Delete the birthday of ${name}`);
+          }}
+        >
+          This cannot be undone.
+        </Confirm>
+      )}
     </li>
   );
 }
 
 function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () => void }) {
-  const { act, busy } = usePlanner();
+  const { act } = usePlanner();
   const [name, setName] = useState(birthday?.name ?? "");
   const [month, setMonth] = useState(birthday?.month ?? 1);
   const [day, setDay] = useState(birthday?.day ?? 1);
@@ -113,9 +130,9 @@ function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () =
         Day
         <input type="number" min={1} max={31} value={day} onChange={(event) => setDay(Number(event.target.value))} required />
       </label>
-      <button type="submit" disabled={busy}>
+      <ActionButton type="submit">
         {birthday ? "Save" : "Add birthday"}
-      </button>
+      </ActionButton>
       {birthday && (
         <button type="button" onClick={onDone}>
           Cancel
@@ -128,6 +145,8 @@ function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () =
 function ContactRow({ contact }: { contact: Contact }) {
   const { board, act, busy } = usePlanner();
   const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const row = useKeptFocus<HTMLLIElement>();
   const { id, rev, name, flagged, lastContacted } = contact;
   if (editing) {
     return (
@@ -137,7 +156,7 @@ function ContactRow({ contact }: { contact: Contact }) {
     );
   }
   return (
-    <li>
+    <li ref={row}>
       <span>{name}</span>
       {lastContacted && <span className="meta">Last contacted: {dateLabel(lastContacted, board.planningDate)}</span>}
       <div className="choices">
@@ -155,32 +174,43 @@ function ContactRow({ contact }: { contact: Contact }) {
           />
           Remind me on Today
         </label>
-        <button
+        <ActionButton
           type="button"
-          disabled={busy}
           aria-label={`Contacted ${name}`}
           onClick={() => void act({ type: "contact_contacted", personId: id, rev }, `Mark as contacted: ${name}`)}
         >
           Contacted
-        </button>
+        </ActionButton>
         <button type="button" aria-label={`Edit ${name}`} onClick={() => setEditing(true)}>
           Edit
         </button>
-        <button
+        <ActionButton
           type="button"
-          disabled={busy}
           aria-label={`Delete ${name}`}
-          onClick={() => void act({ type: "delete_contact", personId: id, rev }, `Delete the contact ${name}`)}
+          onClick={() => setAsking(true)}
         >
           Delete
-        </button>
+        </ActionButton>
       </div>
+      {asking && (
+        <Confirm
+          action="Delete contact"
+          busy={busy}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            void act({ type: "delete_contact", personId: id, rev }, `Delete the contact ${name}`);
+          }}
+        >
+          This cannot be undone.
+        </Confirm>
+      )}
     </li>
   );
 }
 
 function ContactForm({ contact, onDone }: { contact?: Contact; onDone?: () => void }) {
-  const { act, busy } = usePlanner();
+  const { act } = usePlanner();
   const [name, setName] = useState(contact?.name ?? "");
   const save = async () => {
     const outcome = await act({ type: "save_contact", personId: contact?.id, rev: contact?.rev, name }, `Save the contact ${name}`);
@@ -200,9 +230,9 @@ function ContactForm({ contact, onDone }: { contact?: Contact; onDone?: () => vo
         Name
         <input value={name} onChange={(event) => setName(event.target.value)} required />
       </label>
-      <button type="submit" disabled={busy}>
+      <ActionButton type="submit">
         {contact ? "Save" : "Add contact"}
-      </button>
+      </ActionButton>
       {contact && (
         <button type="button" onClick={onDone}>
           Cancel

@@ -26,7 +26,7 @@ export function useTaskActions() {
     complete: async (task: Task) => {
       const outcome = await on(task, { type: "complete" }, `Complete “${task.text}”`);
       if (outcome.state === "saved") {
-        notify({ text: `Completed “${task.text}”`, undo: () => void undoCompletion(task) });
+        notify({ text: `Completed “${task.text}”`, taskId: task.id, undo: () => undoCompletion(task) });
       }
       return outcome;
     },
@@ -55,7 +55,8 @@ export function useTaskActions() {
       if (outcome.state === "saved") {
         notify({
           text: `Removed “${task.text}”`,
-          undo: () => void act({ type: "undo_remove", undoActionId: outcome.actionId }, `Undo removing “${task.text}”`),
+          taskId: task.id,
+          undo: () => act({ type: "undo_remove", undoActionId: outcome.actionId }, `Undo removing “${task.text}”`),
         });
       }
       return outcome;

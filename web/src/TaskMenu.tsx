@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { CardView, Delay, Task } from "./api.ts";
+import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { nextFriday } from "./labels.ts";
 import { useNavigation, type MenuStep } from "./navigation.ts";
@@ -31,7 +32,6 @@ export function TaskMenu({ task, card, start }: { task: Task; card: CardView | n
 }
 
 function Actions({ task, card, onStep }: { task: Task; card: CardView | null; onStep: (step: MenuStep) => void }) {
-  const { busy } = usePlanner();
   const { open } = useNavigation();
   const actions = useTaskActions();
   const up = card && stepTarget(task, card, -1);
@@ -53,12 +53,12 @@ function Actions({ task, card, onStep }: { task: Task; card: CardView | null; on
       </button>
       {card && task.status === "open" && (
         <>
-          <button type="button" disabled={busy || !up} onClick={run(async () => up && actions.place(task, card, up.beforeId))}>
+          <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, card, up.beforeId))}>
             Move up
-          </button>
-          <button type="button" disabled={busy || !down} onClick={run(async () => down && actions.place(task, card, down.beforeId))}>
+          </ActionButton>
+          <ActionButton type="button" disabled={!down} onClick={run(async () => down && actions.place(task, card, down.beforeId))}>
             Move down
-          </button>
+          </ActionButton>
         </>
       )}
       <button type="button" onClick={() => onStep("move")}>
@@ -98,7 +98,7 @@ function Move({ task }: { task: Task }) {
 }
 
 function FollowUp({ task }: { task: Task }) {
-  const { act, board, busy } = usePlanner();
+  const { act, board } = usePlanner();
   const { open } = useNavigation();
   const [text, setText] = useState("");
   const [delay, setDelay] = useState<Delay>(NO_DELAY);
@@ -125,9 +125,7 @@ function FollowUp({ task }: { task: Task }) {
       </p>
       <DelayFields value={delay} onChange={setDelay} />
       <footer>
-        <button type="submit" disabled={busy}>
-          Add follow-up
-        </button>
+        <ActionButton type="submit">Add follow-up</ActionButton>
       </footer>
     </form>
   );
@@ -168,7 +166,7 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
 }
 
 function WaitForOther({ task }: { task: Task }) {
-  const { board, busy } = usePlanner();
+  const { board } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
   const [text, setText] = useState("");
@@ -207,9 +205,7 @@ function WaitForOther({ task }: { task: Task }) {
         </label>
       )}
       <footer>
-        <button type="submit" disabled={busy}>
-          Start waiting
-        </button>
+        <ActionButton type="submit">Start waiting</ActionButton>
       </footer>
     </form>
   );

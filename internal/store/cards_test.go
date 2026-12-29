@@ -364,3 +364,29 @@ func TestChangingOneSettingKeepsTheOthers(t *testing.T) {
 	want.WeekDays, want.BirthdayLead = 10, 5
 	equal(t, "settings", r.board().Settings, want)
 }
+
+func TestMovingTheZoneWestKeepsTheDayInView(t *testing.T) {
+	r := newRig(t, "2027-03-01 23:30")
+	r.visit("2027-03-02 00:30")
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{TimeZone: ptr("America/Los_Angeles")}})
+	id := r.add(day("2027-03-01"), "Added late on March 1 there")
+	b := r.visit("2027-03-02 12:00")
+	equal(t, "today", ids(b.Cards[0].Open), []string{id})
+	equal(t, "carryovers", r.count(id, "carried_over"), 1)
+}
+
+func TestLaterCardsWithOnlyWaitingWorkAreListed(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(someday, "Hear back")
+	r.add(day("2027-03-20"), "Sign the lease", after(first, planner.Delay{}))
+	equal(t, "upcoming", r.board().Upcoming, []planner.Upcoming{{Card: day("2027-03-20"), Waiting: 1}})
+}
+
+func TestSomedayDropsNotesOfFinishedWork(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.add(someday, "Learn to knit")
+	r.on(id, planner.Command{Type: "move", Card: ptr(day("2027-03-01"))})
+	equal(t, "note", len(r.card(someday).Notes), 1)
+	complete(r, id)
+	equal(t, "note after completing", len(r.card(someday).Notes), 0)
+}

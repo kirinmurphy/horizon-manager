@@ -86,6 +86,7 @@ Horizon catches up after the Mac has been asleep or off.
 | You see | What happened | What to do |
 | --- | --- | --- |
 | “Horizon can’t be reached” | The Mac is asleep, off, or not on Tailscale | Wake it, then choose Reconnect |
+| “Saving…” | The service has not answered yet | Wait. After 15 seconds the change is listed as not saved |
 | “Not saved yet” | A change was never confirmed | Keep the page open and choose Retry. It is never saved twice, and never retried for you. If Horizon refuses it, it stays listed with the reason until you discard it |
 | “Changed on another device” | Someone saved a newer version first | Compare the two, then apply yours or keep the latest |
 
@@ -164,8 +165,8 @@ tailscale serve --https=443 off
 - History records what changed and when, so you can see how often you put something off. It does not copy task
   text. It is kept until you clear it, for one task or for everything; clearing leaves tasks as they are.
 - **Delete permanently**, in a task's details, erases the task and its history. Copies can remain in backups for
-  up to 30 days, in files you exported, and, after an import, in `import-source/` and the Python planner. Horizon
-  never deletes the last three for you.
+  up to 30 days, in files you exported, and, after an import, in `import-source/`, `import-report.json` and the
+  Python planner. Horizon deletes only the backups for you.
 
 ## Back up and recover
 

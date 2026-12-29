@@ -124,7 +124,7 @@ export interface Board {
   settings: Settings;
   cards: [CardView, CardView, CardView, CardView, CardView];
   attention: Attention;
-  upcoming: { card: CardRef; count: number }[];
+  upcoming: { card: CardRef; count: number; waiting: number }[];
 }
 
 export interface HistoryEvent {
@@ -229,12 +229,17 @@ export class Refusal extends Error {
 /** No usable answer arrived, so the change may or may not have been saved. */
 export class Unreachable extends Error {}
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+/** A sleeping Mac can leave a request without any answer. */
+const LIMIT_MS = 15_000;
+const BACKUP_LIMIT_MS = 120_000;
+
+async function request<T>(path: string, body?: unknown, limit = LIMIT_MS): Promise<T> {
   let response: Response;
   let payload: unknown;
   try {
     response = await fetch(path, {
       cache: "no-store",
+      signal: AbortSignal.timeout(limit),
       ...(body === undefined
         ? {}
         : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
@@ -258,6 +263,6 @@ export const api = {
   people: () => request<People>("/api/people"),
   data: () => request<DataInfo>("/api/data"),
   act: (id: string, command: Command) => request<Ack>("/api/actions", { ...command, id }),
-  backUp: () => request<Backup>("/api/backups", {}),
-  restore: (name: string) => request<unknown>("/api/backups/restore", { name, confirm: true }),
+  backUp: () => request<Backup>("/api/backups", {}, BACKUP_LIMIT_MS),
+  restore: (name: string) => request<unknown>("/api/backups/restore", { name, confirm: true }, BACKUP_LIMIT_MS),
 };

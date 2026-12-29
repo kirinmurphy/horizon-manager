@@ -335,3 +335,41 @@ func readFile(t *testing.T, path string) string {
 	}
 	return string(raw)
 }
+
+func TestAcceptedTimestampAndDroppedMark(t *testing.T) {
+	o := newOriginal(t)
+	o.add(item{ID: "when", ListID: "today", Text: "Undated", CreatedAt: "last spring", UpdatedAt: "2027-01-05T08:30:00"})
+	o.add(item{ID: "marked", ListID: "birthdays", Text: "Sam Example", Due: "02-29", High: true})
+	to := filepath.Join(t.TempDir(), "v1")
+	opt := options(o, to)
+	opt.Accept["when"] = true
+	report, err := Import(opt)
+	if err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	task := readBack(t, to).Tasks["when"]
+	if !task.CreatedAt.Equal(now) || !task.UpdatedAt.Equal(time.Date(2027, 1, 5, 14, 30, 0, 0, time.UTC)) {
+		t.Errorf("timestamps: %v, %v", task.CreatedAt, task.UpdatedAt)
+	}
+	if len(report.Notes) != 1 || report.Notes[0].RecordID != "marked" {
+		t.Errorf("notes: %+v", report.Notes)
+	}
+}
+
+func TestImportStartsOverAfterStoppingPartway(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	to := filepath.Join(t.TempDir(), "v1")
+	if err := os.MkdirAll(to, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(to, "planner.db.importing"), []byte("half a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := Import(options(o, to)); err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	if e := readBack(t, to); len(e.Tasks)+len(e.Birthdays)+len(e.Contacts) != 11 {
+		t.Fatal("the second import is incomplete")
+	}
+}

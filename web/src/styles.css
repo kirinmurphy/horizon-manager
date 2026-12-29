@@ -114,7 +114,8 @@ button,
   align-items: center;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }
@@ -248,6 +249,16 @@ form {
   bottom: calc(var(--tabs) + 4.2rem);
   z-index: 3;
   pointer-events: none;
+}
+
+/* A dialog covers the page, so its messages go to the free space above it. */
+dialog .toast {
+  top: calc(env(safe-area-inset-top) + 0.75rem);
+  bottom: auto;
+}
+
+.toast > div + div {
+  margin-top: 0.5rem;
 }
 
 .toast > div {

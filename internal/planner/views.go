@@ -110,10 +110,11 @@ type BirthdayView struct {
 	Rev   int64  `json:"rev"`
 }
 
-// Upcoming counts the actionable tasks on a later card.
+// Upcoming counts the actionable and the blocked tasks on a later card.
 type Upcoming struct {
-	Card  Card `json:"card"`
-	Count int  `json:"count"`
+	Card    Card `json:"card"`
+	Count   int  `json:"count"`
+	Waiting int  `json:"waiting"`
 }
 
 type Board struct {
@@ -248,14 +249,22 @@ func (p *Planner) Board() Board {
 		b.Cards = append(b.Cards, p.CardView(c))
 		shown[c] = true
 	}
-	counts := map[Card]int{}
+	counts := map[Card]Upcoming{}
 	for _, t := range p.State.Tasks {
-		if t.Open() && !p.blocked[t.ID] && !shown[t.Card] && !t.Card.Ended(p.today) {
-			counts[t.Card]++
+		if !t.Open() || shown[t.Card] || t.Card.Ended(p.today) {
+			continue
 		}
+		u := counts[t.Card]
+		u.Card = t.Card
+		if p.blocked[t.ID] {
+			u.Waiting++
+		} else {
+			u.Count++
+		}
+		counts[t.Card] = u
 	}
-	for c, n := range counts {
-		b.Upcoming = append(b.Upcoming, Upcoming{c, n})
+	for _, u := range counts {
+		b.Upcoming = append(b.Upcoming, u)
 	}
 	sort.Slice(b.Upcoming, func(i, j int) bool {
 		x, y := b.Upcoming[i].Card, b.Upcoming[j].Card

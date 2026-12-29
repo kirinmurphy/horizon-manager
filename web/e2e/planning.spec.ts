@@ -29,6 +29,18 @@ test("dragging with a mouse reorders, links and moves", async ({ horizon, deskto
   await expect(list(page, "Today", "To do")).toHaveText([/Alpha/]);
 });
 
+test("a task on a later card can be linked by dragging", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha", "Bravo");
+  const later = { kind: "day", period: "2099-03-05" } as const;
+  await horizon.act({ type: "move", taskId: id, rev: (await horizon.task(id)).task.rev, card: later });
+  const page = await desktop();
+  await page.getByLabel("Go to date from Tomorrow").fill(later.period);
+  await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeVisible();
+  const row = (text: string) => page.getByRole("list", { name: "To do" }).getByRole("listitem").filter({ hasText: text });
+  await drag(page, row("Bravo"), row("Alpha"), 0.5);
+  await expect(page.getByText("“Bravo” waits for “Alpha”")).toBeVisible();
+});
+
 test("dragging the handle with a finger reorders", async ({ horizon, phone }) => {
   await horizon.addToday("Alpha", "Bravo", "Charlie");
   const page = await phone();

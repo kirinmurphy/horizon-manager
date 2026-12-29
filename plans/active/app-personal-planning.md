@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: Run /plan-execute to finish checking the redesigned planner in fresh review passes that concentrate on keeping the owner's tasks safe, then hand its pull request over for review.
+next_action: Run /plan-review to go through the finished planner and its owner-only checks (phone access, a restart, a day of real use), then decide whether to approve the pull request.
 blocked_by: []
 depends_on: []
 related: [xk8h19n5]
@@ -476,6 +476,7 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 | People marked contacted stay with Today's completed work, with Undo. This adds the `contacted_before` column to the database, so an older build cannot open an upgraded one | Remove the row | The owner reported that a ticked item vanished. The column keeps the earlier contact date that Undo restores |
 | Someday holds dated work silently until a deadline rule calls for it. Moving dated work there asks only once a rule would | Warn on Today every day | The owner objected to Someday work showing on Today, 2026-12-29 |
 | A task stores what its last move replaced, and Undo restores it by the move's action | Undo as a second move from the screen | A second move lost the place, the review and a removed deadline. Keeping it in the database lets Undo work after a restart |
+| Undoing a removal leaves a task that waits again on the card where its deadline brought it | Also store and restore the cards of every freed task | It happens only when the deadline is close, history shows the move, and nothing is lost. A waiting task on a nearer card is easy to move back |
 | User decision, 2026-12-29: Horizon replaces the Python planner, and `horizon/` can go | Run both | The owner now keeps real tasks in Horizon. When to remove the folder is not decided |
 | User decision, 2026-12-29: Horizon starts when the owner logs in, on this Mac | Start it by hand | The owner asked for it. The login item runs an installed copy of the program, so a new build has to be installed before it takes effect |
 | User decision, 2026-12-29: the dashboard and the morning and evening briefings are no longer used, and nothing more is expected to be needed from the Python planner | Replace them, or import first | The owner said so |
@@ -553,6 +554,10 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - GitHub CI at 06776de: `scripts/check.sh` and the browser tests in WebKit both passed.
 - Validation pass 6 at 06776de (fresh-context subagent): 1 blocking, 3 actionable, 4 notes. All were fixed, notes included. Each new test was seen to fail with the old behavior put back.
 - `scripts/check.sh` at 7028e80: Python 85 tests, Go vet and tests, 8 unit tests and 82 browser tests passed.
+- GitHub CI at 7028e80: `scripts/check.sh` and the browser tests in WebKit both passed.
+- Validation: clean on pass 7 at 7028e80 (fresh-context subagent), with 0 blocking, 0 actionable and 3 notes. It also ran 250 randomized sequences of about 90 steps against the real rules and storage, killed a running service after 564 confirmed writes and found all of them, and imported databases made by the Python planner.
+- Two notes were fixed at 8261cf9, after the clean pass, so no validation pass covered them: recovery now refuses a folder that holds only the original an interrupted restore set aside, and Undo no longer repeats a conflict that was already answered. The new browser test failed without its fix. The third note is a Decision Log entry.
+- `scripts/check.sh` at 8261cf9: Python 85 tests, Go vet and tests, 8 unit tests and 83 browser tests passed.
 
 ## Follow-up discussion after using v1
 

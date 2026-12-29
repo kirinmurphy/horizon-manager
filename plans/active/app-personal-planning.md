@@ -5,7 +5,7 @@ blocked_by: []
 depends_on: []
 related: [xk8h19n5]
 reviewed_commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
-worktree:
+worktree: horizon-v1
 case_study: write
 ---
 

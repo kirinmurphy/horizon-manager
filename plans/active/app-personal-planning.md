@@ -472,11 +472,27 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 - [x] Keyboard focus was lost after dialogs and after completing a task — fixed (efca189)
 - [x] Pending day delays kept the old midnight after a time zone change — fixed (efca189)
 - [x] Two birthday text shapes stopped the import without an explanation — fixed (efca189)
+- [x] Moving the planning zone west hid that day's work until the next day — fixed (fa5b3d5)
+- [x] Refusals and notices were hidden behind an open dialog — fixed (fa5b3d5)
+- [x] A save that never got an answer was invisible and never timed out — fixed (fa5b3d5)
+- [x] Newly available tasks did not show an overdue deadline — fixed (fa5b3d5)
+- [x] A review prompt could not turn quiet twice in one open page — fixed (fa5b3d5)
+- [x] A review prompt counted as seen on a hidden phone tab — fixed (fa5b3d5)
+- [x] Typed text was lost when stepping to another card — fixed (fa5b3d5)
+- [x] An edit was lost when another device removed the task — fixed (fa5b3d5)
+- [x] Dropping a task on one on a later card did nothing — fixed (fa5b3d5)
+- [x] Unsaved changes could not be retried from inside a dialog — fixed (fa5b3d5)
+- [x] Keyboard focus was lost after reminders and Undo — fixed (fa5b3d5)
+- [x] A failed restore recovery could replace the original with an empty database — fixed (fa5b3d5)
+- [x] An accepted unreadable timestamp was stored as no time — fixed (fa5b3d5)
+- [x] A dropped mark on an imported birthday was not reported — fixed (fa5b3d5)
+- [x] The deletion notes left out the import report — fixed (fa5b3d5)
 
 ### Verification
 
 - Validation pass 1 at 6b71a2a (fresh-context subagent): 1 blocking, 7 actionable, 6 notes. All were fixed, notes included.
-- `scripts/check.sh` at efca189: Python 85 tests, Go vet and tests, 4 unit tests and 33 browser tests passed. The repository has no CI.
+- Validation pass 2 at efca189 (fresh-context subagent): 4 blocking, 11 actionable, 5 notes. All were fixed, notes included.
+- `scripts/check.sh` at fa5b3d5: Python 85 tests, Go vet and tests, 4 unit tests and 43 browser tests passed. The repository has no CI.
 
 ## Follow-up discussion after using v1
 

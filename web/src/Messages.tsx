@@ -92,11 +92,18 @@ function Toast() {
   const close = async (after?: () => Promise<unknown>) => {
     notify(null);
     await after?.();
+    setClosed({ taskId: notice?.taskId });
+  };
+
+  // As state, this takes effect together with the board that brings the task back.
+  const [closed, setClosed] = useState<{ taskId?: string } | null>(null);
+  useEffect(() => {
+    if (!closed) return;
     restoreFocus(() => [
-      notice?.taskId ? rowControl(notice.taskId) : null,
+      closed.taskId ? rowControl(closed.taskId) : null,
       document.querySelector<HTMLElement>("dialog h2") ?? document.querySelector<HTMLElement>(".card.active h2"),
     ]);
-  };
+  }, [closed]);
 
   return (
     <div className="toast" role="status">

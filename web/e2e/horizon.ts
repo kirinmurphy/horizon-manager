@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test as base, devices, expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { test as base, devices, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import type { Board, Command, TaskDetail } from "../src/api.ts";
 
 export { expect };
@@ -86,12 +86,27 @@ export class Horizon {
   }
 }
 
-async function open(browser: Browser, url: string, options: Parameters<Browser["newContext"]>[0]): Promise<Page> {
-  const context = await browser.newContext(options);
+async function open(context: BrowserContext, url: string): Promise<Page> {
   const page = await context.newPage();
   await page.goto(url);
   await expect(page.getByRole("heading", { name: "Horizon", exact: true })).toBeVisible();
   return page;
+}
+
+/** Opens Horizon in browsers of their own, and closes them after the test. */
+async function openers(
+  browser: Browser,
+  url: string,
+  options: Parameters<Browser["newContext"]>[0],
+  use: (openOne: () => Promise<Page>) => Promise<void>,
+) {
+  const contexts: BrowserContext[] = [];
+  await use(async () => {
+    const context = await browser.newContext(options);
+    contexts.push(context);
+    return open(context, url);
+  });
+  await Promise.all(contexts.map((context) => context.close()));
 }
 
 const WEDNESDAY = "2027-03-03T15:00:00Z";
@@ -114,10 +129,10 @@ export const test = base.extend<{
     await horizon.destroy();
   },
   desktop: async ({ browser, horizon }, use) => {
-    await use(() => open(browser, horizon.url, { viewport: { width: 1360, height: 900 } }));
+    await openers(browser, horizon.url, { viewport: { width: 1360, height: 900 } }, use);
   },
   phone: async ({ browser, horizon }, use) => {
-    await use(() => open(browser, horizon.url, iPhone));
+    await openers(browser, horizon.url, iPhone, use);
   },
 });
 

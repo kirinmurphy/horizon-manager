@@ -1,5 +1,6 @@
 import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { api, type CardRef, type CardView, type Task } from "./api.ts";
+import { DateInput } from "./DateInput.tsx";
 import { cardDates, cardKey, cardLabel, cardOn, stepCard } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { TaskRow } from "./TaskRow.tsx";
@@ -93,14 +94,13 @@ function GoToDate({ name, date, onPick }: { name: string; date: string; onPick: 
   return (
     <label className="go-to" onPointerDown={(event) => (inSteps.current = event.pointerType !== "mouse")}>
       <span className="hidden">Go to date from {name}</span>
-      <input
-        type="date"
+      <DateInput
         value={draft ?? date}
         onKeyDown={(event) => {
           if (event.key === "Enter") go(draft);
           else inSteps.current = true;
         }}
-        onChange={(event) => (inSteps.current ? setDraft(event.target.value) : go(event.target.value))}
+        onChange={(next) => (inSteps.current ? setDraft(next) : go(next))}
         onBlur={() => go(draft)}
       />
     </label>

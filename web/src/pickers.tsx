@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { api, type CardKind, type CardRef, type Delay, type Task } from "./api.ts";
+import { DateInput } from "./DateInput.tsx";
 import { addDays, cardKey, cardLabel, cardOn } from "./labels.ts";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 
@@ -66,7 +67,7 @@ export function CardByDate({ onPick }: Pick<CardChoice, "onPick">) {
       </label>
       <label>
         Date
-        <input type="date" min={board.planningDate} value={date} onChange={(event) => setDate(event.target.value)} required />
+        <DateInput min={board.planningDate} value={date} onChange={setDate} required />
       </label>
       <button type="submit">Choose this date</button>
     </form>

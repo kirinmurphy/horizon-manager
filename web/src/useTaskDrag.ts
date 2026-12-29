@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { CardRef, CardView, Task } from "./api.ts";
 import { cardKey, parseCard } from "./labels.ts";
+import { dropPlace, type Place } from "./useTaskActions.ts";
 
 const START_PX = 6;
 const SCROLL_EDGE_PX = 70;
 
 export type DropTarget =
-  | { kind: "order"; nextTo: string; side: "before" | "after" }
+  | { kind: "order"; nextTo: string; side: "before" | "after"; place: Place }
   | { kind: "link"; taskId: string }
   | { kind: "card"; key: string };
 
@@ -17,8 +18,8 @@ interface Dragging {
 }
 
 interface Drops {
-  /** `beforeId` is null when the task goes last. */
-  onOrder: (task: Task, card: CardView, beforeId: string | null) => void;
+  isHighlighted: (task: Task) => boolean;
+  onOrder: (task: Task, card: CardView, place: Place) => void;
   onLink: (task: Task, prereqId: string) => void;
   onCard: (task: Task, card: CardRef) => void;
 }
@@ -45,7 +46,7 @@ export function useTaskDrag(drops: Drops) {
       e.preventDefault();
       if (e.clientY < SCROLL_EDGE_PX) window.scrollBy(0, -12);
       if (e.clientY > window.innerHeight - SCROLL_EDGE_PX) window.scrollBy(0, 12);
-      const target = targetAt(e.clientX, e.clientY, task, card, pointerType === "mouse");
+      const target = targetAt(e.clientX, e.clientY, task, card, pointerType === "mouse", latest.current.isHighlighted);
       if (current && JSON.stringify(current.target) === JSON.stringify(target)) return;
       current = { task, card, target };
       setDragging(current);
@@ -82,7 +83,7 @@ export function useTaskDrag(drops: Drops) {
   return { dragging, start };
 }
 
-function targetAt(x: number, y: number, task: Task, from: CardView, canLink: boolean): DropTarget | null {
+function targetAt(x: number, y: number, task: Task, from: CardView, canLink: boolean, isHighlighted: Drops["isHighlighted"]): DropTarget | null {
   const element = document.elementFromPoint(x, y);
   const row = element?.closest<HTMLElement>("[data-task-id]");
   const key = element?.closest<HTMLElement>("[data-card-key]")?.dataset.cardKey;
@@ -96,21 +97,20 @@ function targetAt(x: number, y: number, task: Task, from: CardView, canLink: boo
     const depth = (y - box.top) / box.height;
     if (canLink && depth > 0.25 && depth < 0.75) return { kind: "link", taskId: rowId };
     const reorders = key === home && own === home && row.dataset.ordered !== undefined && task.status === "open";
-    if (reorders) return { kind: "order", nextTo: rowId, side: depth < 0.5 ? "before" : "after" };
+    if (reorders) {
+      const side = depth < 0.5 ? "before" : "after";
+      const place = dropPlace(task, from, rowId, side, isHighlighted);
+      return place && { kind: "order", nextTo: rowId, side, place };
+    }
   }
   return key && key !== home && key !== own ? { kind: "card", key } : null;
 }
 
 function drop({ task, card, target }: Dragging, drops: Drops) {
   switch (target?.kind) {
-    case "order": {
-      const others = card.open.filter((other) => other.id !== task.id);
-      const at = others.findIndex((other) => other.id === target.nextTo) + (target.side === "after" ? 1 : 0);
-      if (at !== card.open.findIndex((other) => other.id === task.id)) {
-        drops.onOrder(task, card, others[at]?.id ?? null);
-      }
+    case "order":
+      drops.onOrder(task, card, target.place);
       return;
-    }
     case "link":
       drops.onLink(task, target.taskId);
       return;

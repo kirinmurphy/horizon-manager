@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { CardView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, briefCardLabel, cardKey, dueOf } from "./labels.ts";
+import { blockerLabel, briefCardLabel, cardKey, dueOf, isHighlighted } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { stepTarget, useTaskActions } from "./useTaskActions.ts";
@@ -36,10 +36,11 @@ export function TaskRow({
   const queue = task.queue ?? [];
   const project = [task.project, task.group].filter(Boolean).join(" · ");
 
+  const lit = (other: Task) => isHighlighted(other, now, zone);
   const step = (by: -1 | 1) => {
-    const target = stepTarget(task, card, by);
+    const target = stepTarget(task, card, by, lit);
     // An order is only known once every earlier change is saved.
-    if (target && !busy) void actions.place(task, card, target.beforeId);
+    if (target && !busy) void actions.place(task, card, target);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -65,7 +66,7 @@ export function TaskRow({
   const target = drag?.target;
   const classes = [
     "task",
-    active && (task.circled || due?.near) && "highlighted",
+    active && isHighlighted(task, now, zone) && "highlighted",
     done && "done",
     drag?.taskId === task.id && "dragging",
     target?.kind === "link" && target.taskId === task.id && "drop-link",

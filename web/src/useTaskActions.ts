@@ -40,9 +40,9 @@ export function useTaskActions() {
     move: (task: Task, card: CardRef) =>
       on(task, { type: "move", card }, `Move “${task.text}” to ${cardLabel(card, today)}`),
 
-    place: (task: Task, card: CardView, beforeId: string | null) =>
+    place: (task: Task, card: CardView, { beforeId, circled }: Place) =>
       act(
-        { type: "reorder", taskId: task.id, cardRev: card.rev, beforeId: beforeId ?? undefined },
+        { type: "reorder", taskId: task.id, cardRev: card.rev, beforeId: beforeId ?? undefined, circled },
         `Reorder “${task.text}” on ${cardLabel(card.card, today)}`,
       ),
 
@@ -61,11 +61,44 @@ export function useTaskActions() {
   };
 }
 
+/** A place in a card's order. */
+export interface Place {
+  /** The task to go before, or null to go last. */
+  beforeId: string | null;
+  /** Set when the task must gain or lose its highlight to stand there. */
+  circled?: boolean;
+}
+
+/** Where dropping a task beside another puts it, or null when it cannot go
+ * there. Highlighted work always stays above the rest, so crossing that line
+ * changes the highlight, which a close deadline does not allow. */
+export function dropPlace(
+  task: Task,
+  card: CardView,
+  nextTo: string,
+  side: "before" | "after",
+  isHighlighted: (task: Task) => boolean,
+): Place | null {
+  const others = card.open.filter((other) => other.id !== task.id);
+  const at = others.findIndex((other) => other.id === nextTo) + (side === "after" ? 1 : 0);
+  if (at === card.open.findIndex((other) => other.id === task.id)) return null;
+  const beforeId = others[at]?.id ?? null;
+  const above = others.filter(isHighlighted).length;
+  const circled = at === above ? isHighlighted(task) : at < above;
+  if (circled === isHighlighted(task)) return { beforeId };
+  return isHighlighted({ ...task, circled }) === circled ? { beforeId, circled } : null;
+}
+
 /** Where a one-step move would put a task, or undefined when it cannot go
  * further. Highlighted work always stays above the rest. */
-export function stepTarget(task: Task, card: CardView, by: -1 | 1): { beforeId: string | null } | undefined {
+export function stepTarget(
+  task: Task,
+  card: CardView,
+  by: -1 | 1,
+  isHighlighted: (task: Task) => boolean,
+): Place | undefined {
   const at = card.open.findIndex((other) => other.id === task.id);
   const neighbor = card.open[at + by];
-  if (at < 0 || !neighbor || neighbor.circled !== task.circled) return undefined;
+  if (at < 0 || !neighbor || isHighlighted(neighbor) !== isHighlighted(task)) return undefined;
   return { beforeId: by === -1 ? neighbor.id : (card.open[at + 2]?.id ?? null) };
 }

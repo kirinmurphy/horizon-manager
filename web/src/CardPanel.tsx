@@ -1,6 +1,6 @@
 import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { api, type CardRef, type CardView, type Task } from "./api.ts";
-import { cardDates, cardKey, cardLabel, cardOn, stepCard } from "./labels.ts";
+import { cardDates, cardKey, cardLabel, cardOn, isHighlighted, stepCard } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { TaskRow } from "./TaskRow.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
@@ -12,16 +12,19 @@ export function CardPanel({
   viewing,
   active,
   onView,
+  alsoDone,
   children,
 }: {
-  /** The column's lasting name, such as Tomorrow. */
+  /** The lasting name of its tab, such as Tomorrow. */
   name: string;
   current: CardView;
   /** The card shown instead of the current one, after stepping. */
   viewing: CardRef | null;
-  /** Whether a phone shows this column. */
+  /** Whether its tab is the open one. */
   active: boolean;
   onView: (card: CardRef | null) => void;
+  /** Rows that end the completed list, for things done that are not tasks. */
+  alsoDone: ReactNode[];
   children?: ReactNode;
 }) {
   const { board } = usePlanner();
@@ -70,7 +73,7 @@ export function CardPanel({
         </button>
       )}
       {!viewing && children}
-      {card ? <CardLists card={card} /> : <p className="muted">Loading…</p>}
+      {card ? <CardLists card={card} alsoDone={viewing ? [] : alsoDone} /> : <p className="muted">Loading…</p>}
       {reviewable && card && card.open.length > 0 && (
         <button type="button" onClick={() => open({ kind: "review", card: shown })}>
           Review {label.toLowerCase()}
@@ -108,23 +111,25 @@ function GoToDate({ name, date, onPick }: { name: string; date: string; onPick: 
   );
 }
 
-/** The tasks a card shows as work to do. A week includes those of its later days. */
+/** The tasks a card has to do. A week includes those of its later days. */
 export function toDo(card: CardView): Task[] {
   return [...card.open, ...card.days.filter((task) => task.status === "open")];
 }
 
-function CardLists({ card }: { card: CardView }) {
-  const { board } = usePlanner();
+function CardLists({ card, alsoDone }: { card: CardView; alsoDone: ReactNode[] }) {
+  const { board, now } = usePlanner();
   const { open } = useNavigation();
   const today = board.planningDate;
   const rows = (tasks: Task[]) => tasks.map((task) => <TaskRow key={task.id} task={task} card={card} />);
-  const work = toDo(card);
+  // The service puts the highlighted tasks of each card first; a week also has those of its days.
+  const first = (task: Task) => Number(isHighlighted(task, now, board.settings.timeZone));
+  const work = toDo(card).sort((a, b) => first(b) - first(a));
   const completed = [...card.completed, ...card.days.filter((task) => task.status === "done")];
   // A waiting task sits with the row it waits for. The rest wait for something
   // this card does not show.
   const queued = new Set([...work, ...completed].flatMap((task) => task.queue?.map(({ id }) => id) ?? []));
   const waiting = [...card.waiting, ...card.days.filter((task) => task.status === "waiting")].filter(({ id }) => !queued.has(id));
-  const empty = work.length + waiting.length + completed.length === 0;
+  const empty = work.length + waiting.length + completed.length + alsoDone.length === 0;
   return (
     <>
       {empty && <p className="muted">{card.past ? "Nothing was completed here." : "Nothing here yet."}</p>}
@@ -141,9 +146,10 @@ function CardLists({ card }: { card: CardView }) {
           </ul>
         </details>
       )}
-      {completed.length > 0 && (
+      {completed.length + alsoDone.length > 0 && (
         <ul className="tasks" aria-label="Completed">
           {rows(completed)}
+          {alsoDone}
         </ul>
       )}
       {card.notes.length > 0 && (

@@ -1,11 +1,12 @@
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Board, type CardRef } from "./api.ts";
-import { Attention, CardReview } from "./Attention.tsx";
+import { Attention, CardReview, peopleDone } from "./Attention.tsx";
 import { CardPanel, toDo } from "./CardPanel.tsx";
 import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { cardKey, cardLabel } from "./labels.ts";
+import { restoreFocus } from "./focus.ts";
+import { cardKey, cardLabel, isHighlighted } from "./labels.ts";
 import { Messages } from "./Messages.tsx";
 import { NavigationProvider, useNavigation, type Navigation, type Overlay } from "./navigation.ts";
 import { People } from "./People.tsx";
@@ -16,8 +17,8 @@ import { PlannerProvider, usePlanner, usePlannerState } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 import { useTaskDrag } from "./useTaskDrag.ts";
 
-/** One column each, in the order the service sends the cards. */
-const COLUMNS = ["Today", "Tomorrow", "Week", "Month", "Someday"] as const;
+/** One tab each, in the order the service sends the cards. */
+const TABS = ["Today", "Tomorrow", "Week", "Month", "Someday"] as const;
 const [TODAY, TOMORROW, WEEK, MONTH, SOMEDAY] = [0, 1, 2, 3, 4];
 
 export function App() {
@@ -46,20 +47,21 @@ export function App() {
   );
 }
 
-/** The card a column was stepped to, and the current card it was stepped from. */
+/** The card a tab was stepped to, and the current card it was stepped from. */
 interface Stepped {
   from: string;
   card: CardRef | null;
 }
 
 function Planner({ board }: { board: Board }) {
-  const { question, notify } = usePlanner();
+  const { question, notify, now } = usePlanner();
   const actions = useTaskActions();
   const [active, setActive] = useState<number>(TODAY);
   const [viewing, setViewing] = useState<Record<number, Stepped>>({});
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const { dragging, start } = useTaskDrag({
-    onOrder: (task, card, beforeId) => void actions.place(task, card, beforeId),
+    isHighlighted: (task) => isHighlighted(task, now, board.settings.timeZone),
+    onOrder: (task, card, place) => void actions.place(task, card, place),
     onCard: (task, card) => void actions.move(task, card),
     onLink: (task, prereqId) => {
       // The prerequisite may be on a card that is not among the current ones.
@@ -77,21 +79,22 @@ function Planner({ board }: { board: Board }) {
   }, []);
   const top = layers.at(-1);
 
-  const current = (column: number) => cardKey(board.cards[column]?.card ?? { kind: "someday" });
-  const view = (column: number, card: CardRef | null) =>
-    setViewing((all) => ({ ...all, [column]: { from: current(column), card } }));
-  // Once the current card moves on, as at midnight, the column shows it again.
-  const viewed = (column: number) => (viewing[column]?.from === current(column) ? viewing[column].card : null);
+  const current = (tab: number) => cardKey(board.cards[tab]?.card ?? { kind: "someday" });
+  const view = (tab: number, card: CardRef | null) =>
+    setViewing((all) => ({ ...all, [tab]: { from: current(tab), card } }));
+  // Once the current card moves on, as at midnight, the tab shows it again.
+  const viewed = (tab: number) => (viewing[tab]?.from === current(tab) ? viewing[tab].card : null);
 
   const showCard = (card: CardRef) => {
     const found = board.cards.findIndex((c) => cardKey(c.card) === cardKey(card));
     const later = card.kind === "day" && (card.period ?? "") > board.planningDate;
-    const column = found >= 0 ? found : { day: later ? TOMORROW : TODAY, week: WEEK, month: MONTH, someday: SOMEDAY }[card.kind];
-    view(column, found >= 0 ? null : card);
-    setActive(column);
+    const tab = found >= 0 ? found : { day: later ? TOMORROW : TODAY, week: WEEK, month: MONTH, someday: SOMEDAY }[card.kind];
+    view(tab, found >= 0 ? null : card);
+    setActive(tab);
     window.scrollTo({ top: 0 });
   };
 
+  const dropKey = dragging?.target?.kind === "card" ? dragging.target.key : null;
   const navigation: Navigation = {
     open: setOverlay,
     showCard,
@@ -112,23 +115,8 @@ function Planner({ board }: { board: Board }) {
         </button>
       </header>
       {top ? createPortal(<Messages />, top) : <Messages />}
-      <main className={dragging ? "board is-dragging" : "board"}>
-        {board.cards.map((card, i) => (
-          <CardPanel
-            key={COLUMNS[i]}
-            name={COLUMNS[i] ?? ""}
-            current={card}
-            viewing={viewed(i)}
-            active={i === active}
-            onView={(next) => view(i, next)}
-          >
-            {i === TODAY && <Attention attention={board.attention} />}
-            {i === SOMEDAY && <Upcoming board={board} />}
-          </CardPanel>
-        ))}
-      </main>
       <nav className="tabs" aria-label="Cards">
-        {COLUMNS.map((name, i) => {
+        {TABS.map((name, i) => {
           const card = board.cards[i];
           const count = card ? toDo(card).length : 0;
           return (
@@ -136,6 +124,7 @@ function Planner({ board }: { board: Board }) {
               key={name}
               type="button"
               aria-current={i === active ? "page" : undefined}
+              className={card && dropKey === cardKey(card.card) ? "drop-here" : undefined}
               data-kind={name.toLowerCase()}
               data-card-key={card && cardKey(card.card)}
               onClick={() => {
@@ -150,6 +139,22 @@ function Planner({ board }: { board: Board }) {
           );
         })}
       </nav>
+      <main className={dragging ? "board is-dragging" : "board"}>
+        {board.cards.map((card, i) => (
+          <CardPanel
+            key={TABS[i]}
+            name={TABS[i] ?? ""}
+            current={card}
+            viewing={viewed(i)}
+            active={i === active}
+            onView={(next) => view(i, next)}
+            alsoDone={i === TODAY ? peopleDone(board.attention) : []}
+          >
+            {i === TODAY && <Attention attention={board.attention} />}
+            {i === SOMEDAY && <Upcoming board={board} />}
+          </CardPanel>
+        ))}
+      </main>
       {overlay && <OverlayDialog overlay={overlay} onClose={() => setOverlay(null)} />}
       {question && <QuestionDialog question={question} />}
     </NavigationProvider>
@@ -184,7 +189,7 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
   }
 }
 
-/** Open work planned for later cards that no column shows. */
+/** Open work planned for later cards that no tab shows. */
 function Upcoming({ board }: { board: Board }) {
   const { showCard } = useNavigation();
   if (board.upcoming.length === 0) return null;
@@ -194,7 +199,15 @@ function Upcoming({ board }: { board: Board }) {
       <ul className="choices">
         {board.upcoming.map(({ card, count, waiting }) => (
           <li key={cardKey(card)}>
-            <button type="button" onClick={() => showCard(card)}>
+            <button
+              type="button"
+              onClick={(event) => {
+                // This button's own card is about to be hidden.
+                event.currentTarget.blur();
+                showCard(card);
+                restoreFocus(() => [document.querySelector<HTMLElement>(".card.active h2")]);
+              }}
+            >
               {cardLabel(card, board.planningDate)} ({[count || "", waiting ? `${waiting} waiting` : ""].filter(Boolean).join(", ")})
             </button>
           </li>

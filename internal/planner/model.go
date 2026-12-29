@@ -104,7 +104,10 @@ type Contact struct {
 	Name          string
 	Flagged       bool
 	LastContacted Date
-	Rev           int64
+	// ContactedBefore is the LastContacted that today's contact replaced, so
+	// that it can be undone.
+	ContactedBefore Date
+	Rev             int64
 }
 
 type Settings struct {

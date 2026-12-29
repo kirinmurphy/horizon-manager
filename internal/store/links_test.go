@@ -344,6 +344,42 @@ func TestFlaggedContactAppearsOnce(t *testing.T) {
 	equal(t, "follow-ups", len(r.board().Attention.FollowUps), 0)
 }
 
+func TestContactingSomeoneCanBeUndone(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	r.do(planner.Command{Type: "save_contact", Name: ptr("Alex Example"), Flagged: ptr(true)})
+	r.do(planner.Command{Type: "save_birthday", Name: ptr("Sam Example"), Month: 3, Day: 3})
+	contact := func(c planner.ContactView, undo bool) {
+		t.Helper()
+		r.do(planner.Command{Type: "contact_contacted", PersonID: c.ID, Rev: &c.Rev, Undo: undo})
+	}
+	contact(r.board().Attention.FollowUps[0], false)
+
+	a := r.visit("2027-03-03 09:00").Attention
+	equal(t, "done on an earlier day", len(a.FollowUpsDone), 0)
+	person, err := r.s.People()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A second answer on one day must not lose the date before it.
+	contact(person.Contacts[0], false)
+	contact(r.board().Attention.FollowUpsDone[0], false)
+	contact(r.board().Attention.FollowUpsDone[0], true)
+	a = r.board().Attention
+	equal(t, "contact", []any{len(a.FollowUpsDone), a.FollowUps[0].LastContacted}, []any{0, planner.Date("2027-03-01")})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "contact_contacted", PersonID: a.FollowUps[0].ID, Rev: &a.FollowUps[0].Rev, Undo: true})
+
+	birthday := func(b planner.BirthdayReminder, undo bool) {
+		t.Helper()
+		r.do(planner.Command{Type: "birthday_contacted", PersonID: b.ID, Rev: &b.Rev, On: b.On, Undo: undo})
+	}
+	birthday(a.Birthdays[0], false)
+	a = r.board().Attention
+	equal(t, "birthday done", []int{len(a.Birthdays), len(a.BirthdaysDone)}, []int{0, 1})
+	birthday(a.BirthdaysDone[0], true)
+	a = r.board().Attention
+	equal(t, "birthday undone", []int{len(a.Birthdays), len(a.BirthdaysDone)}, []int{1, 0})
+}
+
 func TestUndoingARemovalUsesThePrerequisitesNewState(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	first := r.add(day("2027-03-01"), "Measure")

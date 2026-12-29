@@ -424,6 +424,7 @@ func (p *Planner) reorder(c Command) (string, error) {
 	if from < 0 {
 		return "", refuse(CodeInvalid, "Waiting tasks cannot be reordered.")
 	}
+	p.setCircled(t, c.Circled)
 	order = append(order[:from:from], order[from+1:]...)
 	to := len(order)
 	if c.BeforeID != "" {
@@ -457,7 +458,7 @@ func indexOf(tasks []*Task, id string) int {
 	return -1
 }
 
-// actionable lists a card's open, unblocked tasks in display order: circled
+// actionable lists a card's open, unblocked tasks in display order: highlighted
 // work first, each group in the owner's order.
 func (p *Planner) actionable(c Card) []*Task {
 	var out []*Task
@@ -466,8 +467,31 @@ func (p *Planner) actionable(c Card) []*Task {
 			out = append(out, t)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Circled && !out[j].Circled })
+	sort.SliceStable(out, func(i, j int) bool { return p.highlighted(out[i]) && !p.highlighted(out[j]) })
 	return out
+}
+
+// nearDeadline is how long before a timed deadline a task is highlighted.
+const nearDeadline = 12 * time.Hour
+
+// highlighted reports whether a task stands out: the owner highlighted it, or it
+// is overdue, due today or due within hours. The web app applies the same rule
+// between refreshes.
+func (p *Planner) highlighted(t *Task) bool {
+	if t.Circled || t.Deadline == "" {
+		return t.Circled
+	}
+	at, timed := p.dueAt(t)
+	return p.today.DaysUntil(t.Deadline) <= 0 || timed && at.Sub(p.now) < nearDeadline
+}
+
+// dueAt is the instant of a deadline that has a time.
+func (p *Planner) dueAt(t *Task) (time.Time, bool) {
+	if t.DeadlineTime == "" {
+		return time.Time{}, false
+	}
+	at, err := time.ParseInLocation(dateLayout+" 15:04", string(t.Deadline)+" "+t.DeadlineTime, p.loc)
+	return at, err == nil
 }
 
 func (p *Planner) mark(c Command) (string, error) {
@@ -475,15 +499,15 @@ func (p *Planner) mark(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data := map[string]any{}
-	if c.Circled != nil && *c.Circled != t.Circled {
-		t.Circled = *c.Circled
-		data["circled"] = t.Circled
-	}
-	if len(data) > 0 {
-		p.record(t.ID, "marked", Owner, Event{Data: data})
-	}
+	p.setCircled(t, c.Circled)
 	return t.ID, nil
+}
+
+func (p *Planner) setCircled(t *Task, circled *bool) {
+	if circled != nil && *circled != t.Circled {
+		t.Circled = *circled
+		p.record(t.ID, "marked", Owner, Event{Data: map[string]any{"circled": t.Circled}})
+	}
 }
 
 // ---- review ----

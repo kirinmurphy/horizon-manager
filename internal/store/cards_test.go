@@ -72,6 +72,25 @@ func TestHighlightedWorkComesFirst(t *testing.T) {
 	equal(t, "still circled", v.Open[0].Circled && v.Open[1].Circled, true)
 }
 
+func TestCloseDeadlinesComeFirstToo(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	today := day("2027-03-01")
+	plain := r.add(today, "Plain")
+	timed := r.do(planner.Command{Type: "create", Text: ptr("Timed"), Card: &today, Confirm: true,
+		Deadline: ptr("2027-03-02"), DeadlineTime: ptr("01:00")}).SubjectID
+	due := r.do(planner.Command{Type: "create", Text: ptr("Due"), Card: &today, Deadline: ptr("2027-03-01")}).SubjectID
+	equal(t, "due today", ids(r.card(today).Open), []string{due, plain, timed})
+	r.at("2027-03-01 13:00")
+	equal(t, "twelve hours left", ids(r.card(today).Open), []string{due, plain, timed})
+	r.at("2027-03-01 13:01")
+	equal(t, "less than twelve hours", ids(r.card(today).Open), []string{timed, due, plain})
+
+	// Moving above them takes a highlight, given in the same action.
+	r.do(planner.Command{Type: "reorder", TaskID: plain, BeforeID: timed, Circled: ptr(true), CardRev: r.card(today).Rev})
+	equal(t, "highlighted by moving", ids(r.card(today).Open), []string{plain, timed, due})
+	equal(t, "circled", r.task(plain).Circled, true)
+}
+
 func TestStaleReorderChangesNothing(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	today := day("2027-03-01")

@@ -108,6 +108,8 @@ CREATE TABLE legacy_records (
 	kind TEXT NOT NULL,
 	payload TEXT NOT NULL
 );
+`, `
+ALTER TABLE contacts ADD COLUMN contacted_before TEXT NOT NULL DEFAULT '';
 `}
 
 func openDB(path string) (*sql.DB, error) {

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { card, details, expect, handle, list, menu, openWaiting, queue, test } from "./horizon.ts";
+import { card, details, expect, handle, list, menu, openWaiting, queue, tab, test } from "./horizon.ts";
 
 async function drag(page: Page, from: Locator, to: Locator, depth: number) {
   const start = await from.boundingBox();
@@ -24,17 +24,44 @@ test("dragging with a mouse reorders, links and moves", async ({ horizon, deskto
   await page.getByRole("button", { name: "Link them" }).click();
   await expect(await queue(page, "Today", "Alpha")).toHaveText([/Bravo/]);
 
-  await drag(page, row("Charlie"), card(page, "Tomorrow").getByRole("heading", { name: "Tomorrow" }), 0.5);
-  await expect(list(page, "Tomorrow", "To do")).toHaveText([/Charlie/]);
-  await expect(page.getByRole("checkbox", { name: "Complete Charlie" })).toHaveCount(2);
+  await drag(page, row("Charlie"), tab(page, "Tomorrow"), 0.5);
   await expect(card(page, "Today").getByRole("checkbox")).toHaveCount(1);
+  for (const [name, title] of [["Tomorrow", "Tomorrow"], ["Week", "This Week"]] as const) {
+    await tab(page, name).click();
+    await expect(list(page, title, "To do")).toHaveText([/Charlie/]);
+  }
+});
+
+test("dragging past the highlighted tasks changes the highlight", async ({ horizon, desktop }) => {
+  await horizon.addToday("Alpha", "Bravo", "Charlie");
+  await horizon.act({ type: "create", text: "Due soon", card: { kind: "day", period: "2027-03-03" }, deadline: "2027-03-03" });
+  const page = await desktop();
+  const rows = list(page, "Today", "To do");
+  const row = (text: string) => rows.filter({ hasText: text });
+  await expect(rows).toHaveText([/Due soon/, /Alpha/, /Bravo/, /Charlie/]);
+
+  await drag(page, row("Bravo"), row("Due soon"), 0.1);
+  await expect(rows).toHaveText([/Bravo \(high priority\)/, /Due soon/, /Alpha/, /Charlie/]);
+  await drag(page, row("Bravo"), row("Charlie"), 0.9);
+  await expect(rows).toHaveText([/Due soon/, /Alpha/, /Charlie/, /Bravo/]);
+  await expect(page.getByText("(high priority)")).toHaveCount(0);
+
+  // A close deadline cannot be dragged away, so no place is offered for it.
+  const [from, to] = [await row("Due soon").boundingBox(), await row("Charlie").boundingBox()];
+  if (!from || !to) throw new Error("nothing to drag");
+  await page.mouse.move(from.x + 60, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 60, to.y + to.height * 0.9, { steps: 5 });
+  await expect(page.locator(".dragging")).toHaveCount(1);
+  await expect(page.locator(".drop-before, .drop-after")).toHaveCount(0);
+  await page.mouse.up();
 });
 
 test("a task on a later card can be linked by dragging", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addToday("Alpha", "Bravo");
   const later = { kind: "day", period: "2099-03-05" } as const;
-  await horizon.act({ type: "move", taskId: id, rev: (await horizon.task(id)).task.rev, card: later });
+  for (const text of ["Alpha", "Bravo"]) await horizon.act({ type: "create", text, card: later });
   const page = await desktop();
+  await tab(page, "Tomorrow").click();
   await page.getByLabel("Go to date from Tomorrow").fill(later.period);
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeVisible();
   const row = (text: string) => page.getByRole("list", { name: "To do" }).getByRole("listitem").filter({ hasText: text });
@@ -70,11 +97,10 @@ test("dragging the handle with a finger reorders, and moves to a tab", async ({ 
   await touchDrag(page, rows.nth(2), rows.nth(0));
   await expect(rows).toHaveText([/Charlie/, /Alpha/, /Bravo/]);
 
-  const tab = page.getByRole("navigation", { name: "Cards", exact: true }).getByRole("button", { name: /^Week/ });
-  await touchDrag(page, rows.nth(0), tab);
+  await touchDrag(page, rows.nth(0), tab(page, /^Week/));
   await expect(rows).toHaveText([/Alpha/, /Bravo/]);
   // A real touch this soon after raw ones is not always taken for a tap.
-  await tab.click();
+  await tab(page, /^Week/).click();
   await expect(list(page, "This Week", "To do")).toHaveText([/Charlie/]);
 });
 
@@ -173,11 +199,14 @@ test("planning past a deadline asks first", async ({ horizon, desktop }) => {
   await menu(page, "File the form", "Tomorrow");
   await question.getByLabel("New deadline").fill(cards[1].card.period ?? "");
   await question.getByRole("button", { name: "Change deadline" }).click();
+  await tab(page, "Tomorrow").click();
   await expect(list(page, "Tomorrow", "To do")).toHaveText([/File the form/]);
 
   await menu(page, "File the form", "Someday");
   await page.getByRole("dialog", { name: "Someday has no date" }).getByRole("button", { name: "Move anyway" }).click();
+  await tab(page, "Someday").click();
   await expect(list(page, "Someday", "To do")).toHaveText([/File the form/]);
+  await tab(page, "Today").click();
   await expect(page.getByRole("region", { name: "Deadlines" })).toContainText("Due tomorrow, no day planned");
 });
 

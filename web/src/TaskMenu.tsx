@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { CardRef, CardView, Delay, Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { nextFriday } from "./labels.ts";
+import { isHighlighted, nextFriday } from "./labels.ts";
 import { useNavigation, type MenuStep } from "./navigation.ts";
 import { CardByDate, CardPicker, DelayFields, NearCards, NO_DELAY, TaskPicker } from "./pickers.tsx";
 import { usePlanner } from "./usePlanner.ts";
@@ -33,9 +33,11 @@ export function TaskMenu({ task, card, start }: { task: Task; card: CardView | n
 
 function Actions({ task, card, onStep }: { task: Task; card: CardView | null; onStep: (step: MenuStep) => void }) {
   const { open } = useNavigation();
+  const { board, now } = usePlanner();
   const actions = useTaskActions();
-  const up = card && stepTarget(task, card, -1);
-  const down = card && stepTarget(task, card, 1);
+  const lit = (other: Task) => isHighlighted(other, now, board.settings.timeZone);
+  const up = card && stepTarget(task, card, -1, lit);
+  const down = card && stepTarget(task, card, 1, lit);
   const run = (action: () => Promise<unknown>) => () => {
     open(null);
     void action();
@@ -58,10 +60,10 @@ function Actions({ task, card, onStep }: { task: Task; card: CardView | null; on
       </button>
       {card?.open.some((other) => other.id === task.id) && (
         <div className="pair">
-          <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, card, up.beforeId))}>
+          <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, card, up))}>
             Move up
           </ActionButton>
-          <ActionButton type="button" disabled={!down} onClick={run(async () => down && actions.place(task, card, down.beforeId))}>
+          <ActionButton type="button" disabled={!down} onClick={run(async () => down && actions.place(task, card, down))}>
             Move down
           </ActionButton>
         </div>

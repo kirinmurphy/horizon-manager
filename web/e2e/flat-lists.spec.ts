@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openWaiting, queue, reminder, test, type Horizon } from "./horizon.ts";
+import { card, details, expect, list, menu, openWaiting, queue, reminder, tab, test, type Horizon } from "./horizon.ts";
 
 // The fixed clock reads Wednesday 3 March 2027, 15:00 UTC.
 const TODAY = { kind: "day", period: "2027-03-03" } as const;
@@ -8,7 +8,6 @@ const FRIDAY = { kind: "day", period: "2027-03-05" } as const;
 const WEEK = { kind: "week", period: "2027-03-01" } as const;
 
 const rev = async (horizon: Horizon, id: string) => (await horizon.task(id)).task.rev;
-const tab = (page: Page, name: RegExp) => page.getByRole("navigation", { name: "Cards", exact: true }).getByRole("button", { name });
 const row = (page: Page, cardName: string, text: string) => list(page, cardName, "To do").filter({ hasText: text });
 const highlighted = (page: Page, text: string) => page.locator(".task.highlighted", { hasText: text });
 const wake = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -75,9 +74,12 @@ test("a week shows the tasks of its later days, which stay on those days", async
   await horizon.act({ type: "create", text: "Visit the market", card: FRIDAY });
   await horizon.act({ type: "create", text: "Pack a bag", card: TOMORROW });
   const page = await desktop();
+  await tab(page, "Someday").click();
+  await expect(card(page, "Someday")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Planned for later" })).toHaveCount(0);
+  await tab(page, "Week").click();
   const week = list(page, "This Week", "To do");
   await expect(week).toHaveText([/Any day/, /Pack a bag\s*Tomorrow/, /Visit the market\s*Fri/]);
-  await expect(page.getByRole("region", { name: "Planned for later" })).toHaveCount(0);
 
   // The order of the week covers only its own tasks.
   await week.nth(1).getByRole("button", { name: "Pack a bag", exact: true }).focus();
@@ -90,8 +92,10 @@ test("a week shows the tasks of its later days, which stay on those days", async
   // Completing it here completes it on its day, and focus stays here.
   await week.nth(1).getByRole("checkbox").focus();
   await page.keyboard.press("Space");
-  await expect(list(page, "Tomorrow", "Completed")).toHaveText([/Pack a bag/]);
   await expect(list(page, "This Week", "Completed").getByRole("checkbox", { name: "Reopen Pack a bag" })).toBeFocused();
+  await tab(page, "Tomorrow").click();
+  await expect(list(page, "Tomorrow", "Completed")).toHaveText([/Pack a bag/]);
+  await tab(page, "Week").click();
 
   await menu(page, "Visit the market", "This Week");
   await expect(week).toHaveText([/Any day/, /Visit the market/]);
@@ -102,6 +106,7 @@ test("dragging a day's task inside the week leaves it on its day", async ({ hori
   await horizon.act({ type: "create", text: "Any day", card: WEEK });
   const id = await horizon.act({ type: "create", text: "Visit the market", card: FRIDAY });
   const page = await desktop();
+  await tab(page, "Week").click();
   const drop = async (x: number, y: number) => {
     const from = await row(page, "This Week", "Visit the market").boundingBox();
     if (!from) throw new Error("nothing to drag");
@@ -116,9 +121,11 @@ test("dragging a day's task inside the week leaves it on its day", async ({ hori
   await expect(row(page, "This Week", "Visit the market")).toContainText("Fri");
   expect((await horizon.task(id)).history).toHaveLength(1);
 
-  const today = await card(page, "Today").boundingBox();
-  if (!today) throw new Error("no card");
+  const today = await tab(page, "Today").boundingBox();
+  if (!today) throw new Error("no tab");
   await drop(today.x + today.width / 2, today.y + today.height / 2);
+  await expect(row(page, "This Week", "Visit the market")).toHaveCount(0);
+  await tab(page, "Today").click();
   await expect(list(page, "Today", "To do")).toHaveText([/Visit the market/]);
   expect((await horizon.task(id)).task.card).toEqual(TODAY);
 });
@@ -177,8 +184,53 @@ test("people are ticked off like tasks", async ({ horizon, phone }) => {
   const page = await phone();
   await card(page, "Today").getByText("Get in touch with Kim Example").tap();
   await expect(page.getByRole("status")).toContainText("Contacted Kim Example");
-  await expect(card(page, "Today").getByRole("checkbox")).toHaveCount(1);
-  await expect(card(page, "Today").getByRole("button", { name: "Contacted" })).toHaveCount(0);
+  const people = card(page, "Today").getByRole("checkbox", { name: /^Contacted: / });
+  const done = list(page, "Today", "Completed");
+  await expect(done).toHaveText([/Get in touch with Kim Example/]);
+  await page.getByRole("button", { name: "Undo" }).tap();
+  await expect(done).toHaveCount(0);
+
+  for (const name of [/Robin Example/, /Kim Example/]) await people.and(page.getByRole("checkbox", { name })).tap();
+  await expect(done).toHaveText([/Robin Example’s birthday is today/, /Get in touch with Kim Example/]);
+  for (const person of await people.all()) await expect(person).toBeChecked();
+  await page.reload();
+  for (const name of [/Robin Example/, /Kim Example/]) await done.getByRole("checkbox", { name }).tap();
+  await expect(done).toHaveCount(0);
+  await expect(people).toHaveCount(2);
+  for (const person of await people.all()) await expect(person).not.toBeChecked();
+});
+
+test("a desktop shows one list at a time too", async ({ horizon, desktop }) => {
+  await horizon.addToday("Alpha");
+  await horizon.act({ type: "create", text: "Later", card: { kind: "month", period: "2027-04-01" } });
+  const page = await desktop();
+  const cards = page.locator(".card:visible");
+  await expect(cards).toHaveCount(1);
+  await expect(card(page, "Today")).toBeVisible();
+  await tab(page, "Someday").click();
+  await expect(cards).toHaveCount(1);
+  await expect(card(page, "Someday")).toBeVisible();
+
+  // The button that leads elsewhere goes out of view, so focus follows.
+  await page.getByRole("button", { name: /^April 2027/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "April 2027" })).toBeFocused();
+  await expect(tab(page, /^Month/)).toHaveAttribute("aria-current", "page");
+});
+
+test("highlighted tasks go first, whatever highlights them", async ({ horizon, phone }) => {
+  await horizon.addToday("Alpha");
+  await horizon.act({ type: "create", text: "Join the call", card: TODAY, deadline: "2027-03-04", deadlineTime: "04:00", confirm: true });
+  await horizon.act({ type: "create", text: "Any day", card: WEEK });
+  await horizon.act({ type: "create", text: "Catch the train", card: TOMORROW, deadline: "2027-03-04", deadlineTime: "02:00" });
+  const page = await phone();
+  const rows = list(page, "Today", "To do");
+  await expect(rows).toHaveText([/Alpha/, /Join the call/]);
+  horizon.setClock("2027-03-03T17:00:00Z");
+  await wake(page);
+  await expect(rows).toHaveText([/Join the call/, /Alpha/]);
+  await tab(page, "Week").tap();
+  await expect(list(page, "This Week", "To do")).toHaveText([/Catch the train/, /Any day/]);
 });
 
 test("a highlight fills the row, first on its card", async ({ horizon, phone }) => {

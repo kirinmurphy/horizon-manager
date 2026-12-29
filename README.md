@@ -45,17 +45,17 @@ folder outside this repository.
 
 ## Use it every day
 
-**Cards.** Work lives on one card: Today, Tomorrow, any other day, a week, a month, or Someday. On a phone,
-switch cards with the tabs. On a desktop, the near cards sit side by side. The arrows step to earlier and
-later cards, and the calendar button goes to a date.
+**Cards.** Work lives on one card: Today, Tomorrow, any other day, a week, a month, or Someday. One card shows
+at a time, and the tabs switch between them: at the bottom on a phone, at the top on a desktop. The arrows step
+to earlier and later cards, and the calendar button goes to a date.
 
 | To | Phone | Desktop |
 | --- | --- | --- |
-| Add | Type at the bottom of the card | Type at the bottom of any card |
+| Add | Type at the bottom of the card | Type at the bottom of the card |
 | Complete | Tap the checkbox | Click it, or press Space on it |
 | Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, or press Alt+↑ and Alt+↓ on it |
 | Highlight a high-priority task | ⋯ menu | ⋯ menu, or press `c` on the task |
-| Move | ⋯ menu, then the card, or drag the handle to a tab | ⋯ menu, or drag to another card |
+| Move | ⋯ menu, then the card, or drag the handle to a tab | ⋯ menu, or drag to a tab |
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
 | See details and history | Tap the task | Click the task |
 
@@ -63,11 +63,12 @@ Pressing `m` on a task opens its menu. Completing and removing both offer Undo. 
 Settings, where you can restore them.
 
 **This Week** also lists the tasks of tomorrow and the later days of the week, each with its day. They stay on
-those days' cards: complete, open or move them from either place. Their order is the order of their days.
+those days' cards: complete, open or move them from either place. Below any highlighted
+tasks, their order is the order of their days.
 
 **Reminders** sit above your tasks on Today, one line each: work to review, deadlines, tasks that are ready to
 start, and check-ins. Open a line to see its choices. Birthdays and contacts have a checkbox: tick it once you
-have been in touch.
+have been in touch. The person then stays with the completed tasks for that day; clear the checkbox to undo it.
 
 **Unfinished work** carries forward by itself. The third time, Today asks whether to keep it. If
 you skip the question, it stays available under “Reviews you skipped” and does not ask again. Weeks and months
@@ -77,7 +78,8 @@ work the same way, and you can review either one whenever you like. Someday neve
 ahead and to Today two days ahead; both numbers are in Settings. If you choose a later day yourself, Horizon
 leaves it there until that day passes. Planning past a deadline asks first. Tasks show the time that is left,
 such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by
-itself, in its usual place; tasks you highlight yourself go first. Point at the text, or open the task, for the exact deadline.
+itself. Highlighted tasks always go first. Dragging a task in among them highlights it, and dragging it out removes
+the highlight, unless a close deadline put it there. Point at the text, or open the task, for the exact deadline.
 
 **Waiting.** A task can wait for other tasks, for something outside Horizon, or both. A task that others wait for
 shows how many, as in “Home office (2 wtg)”; press that to list everything queued behind it, on any card. When a

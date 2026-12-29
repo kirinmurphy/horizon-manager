@@ -34,8 +34,8 @@ type BirthdayReminder struct {
 	Day   int    `json:"day"`
 }
 
-// Reminder returns today's prompt for b: one lead days ahead and one on the
-// day, unless this occurrence was already handled.
+// Reminder returns the prompt that falls on today, if any: one lead days ahead
+// and one on the day.
 func (b *Birthday) Reminder(today Date, lead int) (BirthdayReminder, bool) {
 	next := b.Next(today)
 	r := BirthdayReminder{ID: b.ID, Name: b.Name, On: next, Rev: b.Rev, Month: b.Month, Day: b.Day}
@@ -47,13 +47,15 @@ func (b *Birthday) Reminder(today Date, lead int) (BirthdayReminder, bool) {
 	default:
 		return r, false
 	}
-	return r, b.ContactedFor != next
+	return r, true
 }
 
-func (p *Planner) birthdayReminders() []BirthdayReminder {
+// birthdayReminders lists today's reminders that are still to do, or those
+// whose occurrence was already handled.
+func (p *Planner) birthdayReminders(handled bool) []BirthdayReminder {
 	out := []BirthdayReminder{}
 	for _, b := range p.State.Birthdays {
-		if r, ok := b.Reminder(p.today, p.State.Settings.BirthdayLead); ok {
+		if r, ok := b.Reminder(p.today, p.State.Settings.BirthdayLead); ok && (b.ContactedFor == r.On) == handled {
 			out = append(out, r)
 		}
 	}
@@ -124,8 +126,16 @@ func (p *Planner) birthdayContacted(c Command) (string, error) {
 	if err != nil || b.observedIn(on.utc().Year()) != on {
 		return "", refuse(CodeInvalid, "That is not a day this birthday falls on.")
 	}
-	b.ContactedFor = max(b.ContactedFor, on)
-	p.record(b.ID, "contacted", Owner, Event{SubjectType: "birthday", Data: map[string]any{"occurrence": on}})
+	action := "contacted"
+	if c.Undo {
+		if b.ContactedFor != on {
+			return "", refuse(CodeInvalid, "That birthday is not marked as contacted.")
+		}
+		b.ContactedFor, action = "", "contact_undone"
+	} else {
+		b.ContactedFor = max(b.ContactedFor, on)
+	}
+	p.record(b.ID, action, Owner, Event{SubjectType: "birthday", Data: map[string]any{"occurrence": on}})
 	return b.ID, nil
 }
 
@@ -172,7 +182,19 @@ func (p *Planner) contactContacted(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	x.Flagged, x.LastContacted = false, p.today
-	p.record(x.ID, "contacted", Owner, Event{SubjectType: "contact"})
+	action := "contacted"
+	switch {
+	case c.Undo && x.LastContacted != p.today:
+		return "", refuse(CodeInvalid, "Only today's contact can be undone.")
+	case c.Undo:
+		x.Flagged, x.LastContacted, x.ContactedBefore = true, x.ContactedBefore, ""
+		action = "contact_undone"
+	default:
+		if x.LastContacted != p.today {
+			x.ContactedBefore = x.LastContacted
+		}
+		x.Flagged, x.LastContacted = false, p.today
+	}
+	p.record(x.ID, action, Owner, Event{SubjectType: "contact"})
 	return x.ID, nil
 }

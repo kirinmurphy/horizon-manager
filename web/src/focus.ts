@@ -18,7 +18,7 @@ export function restoreFocus(candidates: () => Candidate[]) {
 }
 
 /** A task's rows, wherever the page shows them now. A week also shows the tasks
- * of its days, and a phone hides all cards but one. */
+ * of its days, and all cards but one are hidden. */
 export function rowControls(taskId: string, within: ParentNode = document): Candidate[] {
   return [...within.querySelectorAll(`[data-row="${CSS.escape(taskId)}"]`)].map((row) => row.querySelector<HTMLElement>("input, button"));
 }

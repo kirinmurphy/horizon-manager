@@ -149,6 +149,12 @@ export function dueOf(task: Task, now: number, zone: string): Due | null {
   return { text: conflict ? `Due ${when}, ${plan}` : `Due ${when}`, exact, near: soon || days === 0, urgent: conflict };
 }
 
+/** Whether a task stands out: the owner highlighted it, or its deadline is close
+ * or past. The service orders cards by the same rule. */
+export function isHighlighted(task: Task, now: number, zone: string): boolean {
+  return task.circled || (dueOf(task, now, zone)?.near ?? false);
+}
+
 /** Whole hours once there are two or more, never more than is left. */
 function duration(ms: number): string {
   const minutes = Math.ceil(ms / MINUTE_MS);

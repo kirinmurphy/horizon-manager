@@ -1,5 +1,5 @@
 import type { People } from "../src/api.ts";
-import { card, details, expect, list, menu, openWaiting, test } from "./horizon.ts";
+import { card, details, expect, list, menu, openWaiting, tab, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
@@ -64,6 +64,7 @@ test("an edit outlives a removal or deletion on another device", async ({ horizo
 
 test("typed text stays when stepping to another card", async ({ desktop }) => {
   const page = await desktop();
+  await tab(page, "Tomorrow").click();
   await page.getByLabel("Add a task to Tomorrow").fill("Pack a bag");
   await page.getByRole("button", { name: "Later than Tomorrow" }).click();
   await expect(page.getByRole("button", { name: "Back to Tomorrow" })).toBeVisible();
@@ -174,6 +175,7 @@ test("dated work can go to Someday without its deadline", async ({ horizon, desk
   await menu(page, "Alpha", "Someday");
   const question = page.getByRole("dialog", { name: "Someday has no date" });
   await question.getByRole("button", { name: "Remove deadline" }).click();
+  await tab(page, "Someday").click();
   await expect(list(page, "Someday", "To do")).toHaveText([/Alpha/]);
   await expect(card(page, "Someday")).not.toContainText("Due");
 });

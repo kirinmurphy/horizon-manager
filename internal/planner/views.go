@@ -94,6 +94,9 @@ type Attention struct {
 	Checkins  []CheckinView      `json:"checkins"`
 	Birthdays []BirthdayReminder `json:"birthdays"`
 	FollowUps []ContactView      `json:"followUps"`
+	// The people already contacted today stay in view, so that it can be undone.
+	BirthdaysDone []BirthdayReminder `json:"birthdaysDone"`
+	FollowUpsDone []ContactView      `json:"followUpsDone"`
 	// WaitingBehind lists the other blocked tasks whose card's period has ended,
 	// which no current card shows.
 	WaitingBehind []TaskView `json:"waitingBehind"`
@@ -178,10 +181,8 @@ func (p *Planner) View(t *Task) TaskView {
 		AutoReason: t.AutoReason, Status: "open", CompletedOn: t.CompletedOn,
 		Carryovers: t.Carryovers, NewlyAvailable: t.NewlyAvailable,
 	}
-	if t.DeadlineTime != "" {
-		if at, err := time.ParseInLocation(dateLayout+" 15:04", string(t.Deadline)+" "+t.DeadlineTime, p.loc); err == nil {
-			v.DueAt = &at
-		}
+	if at, timed := p.dueAt(t); timed {
+		v.DueAt = &at
 	}
 	switch {
 	case t.Archived:
@@ -342,7 +343,8 @@ func onDayOf(week, c Card) bool {
 
 func (p *Planner) attention(today Card) Attention {
 	a := Attention{Reviews: []TaskView{}, Warnings: []TaskView{}, Available: []TaskView{},
-		Checkins: []CheckinView{}, Birthdays: p.birthdayReminders(), FollowUps: []ContactView{},
+		Checkins: []CheckinView{}, Birthdays: p.birthdayReminders(false), FollowUps: []ContactView{},
+		BirthdaysDone: p.birthdayReminders(true), FollowUpsDone: []ContactView{},
 		WaitingBehind: []TaskView{}}
 	for _, t := range p.sortedTasks() {
 		if !t.Open() {
@@ -371,6 +373,8 @@ func (p *Planner) attention(today Card) Attention {
 	for _, c := range p.Contacts() {
 		if c.Flagged {
 			a.FollowUps = append(a.FollowUps, c)
+		} else if c.LastContacted == p.today {
+			a.FollowUpsDone = append(a.FollowUpsDone, c)
 		}
 	}
 	return a

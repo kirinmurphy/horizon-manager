@@ -6,6 +6,7 @@ import {
   type CardKind,
   type CardRef,
   type Checkin,
+  type Contact,
   type Task,
 } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
@@ -41,16 +42,7 @@ export function Attention({ attention }: { attention: AttentionData }) {
         {(birthday) => <BirthdayItem key={birthday.id} birthday={birthday} />}
       </Group>
       <Group title="Get in touch" items={followUps}>
-        {(contact) => (
-          <PersonItem
-            key={contact.id}
-            name={contact.name}
-            text={`Get in touch with ${contact.name}`}
-            type="contact_contacted"
-            id={contact.id}
-            rev={contact.rev}
-          />
-        )}
+        {(contact) => <ContactItem key={contact.id} contact={contact} />}
       </Group>
       {waitingBehind.length > 0 && (
         <details>
@@ -124,7 +116,7 @@ function Reminder({
 
 /** Tells the service that prompts were shown, so that they turn quiet tomorrow.
  * The owner did not ask for this, so a failure is only tried again later.
- * Returns the ref of the element that shows them: a phone hides other tabs. */
+ * Returns the ref of the element that shows them, which is hidden while another tab is open. */
 function useMarkSeen(prompts: Task[]) {
   const { offline } = usePlanner();
   const ref = useRef<HTMLDivElement>(null);
@@ -323,50 +315,67 @@ function CheckinItem({ checkin }: { checkin: Checkin }) {
   );
 }
 
-function BirthdayItem({ birthday }: { birthday: BirthdayReminder }) {
+/** The rows of people already contacted today, as completed. */
+export function peopleDone({ birthdaysDone, followUpsDone }: AttentionData): ReactNode[] {
+  return [
+    ...birthdaysDone.map((birthday) => <BirthdayItem key={birthday.id} birthday={birthday} done />),
+    ...followUpsDone.map((contact) => <ContactItem key={contact.id} contact={contact} done />),
+  ];
+}
+
+function BirthdayItem({ birthday, done }: { birthday: BirthdayReminder; done?: boolean }) {
   const { board } = usePlanner();
-  const { id, name, on, kind, rev } = birthday;
+  const { name, on, kind } = birthday;
   const text = kind === "today" ? `${name}’s birthday is today` : `${name}’s birthday is ${dateLabel(on, board.planningDate)}`;
-  return <PersonItem name={name} text={text} type="birthday_contacted" id={id} rev={rev} on={on} />;
+  return <PersonItem person={birthday} text={text} type="birthday_contacted" on={on} done={done} />;
+}
+
+function ContactItem({ contact, done }: { contact: Contact; done?: boolean }) {
+  return <PersonItem person={contact} text={`Get in touch with ${contact.name}`} type="contact_contacted" done={done} />;
 }
 
 function PersonItem({
-  name,
+  person: { id, name, rev },
   text,
   type,
-  id,
-  rev,
   on,
+  done = false,
 }: {
-  name: string;
+  person: { id: string; name: string; rev: number };
   text: string;
   type: "contact_contacted" | "birthday_contacted";
-  id: string;
-  rev: number;
   /** The birthday's date in the year the reminder is about. */
   on?: string;
+  done?: boolean;
 }) {
-  const item = useKeptFocus<HTMLLIElement>();
+  const item = useKeptFocus<HTMLLIElement>(id);
   const { act, busyWith, notify } = usePlanner();
   const saving = busyWith(id);
-  const contacted = async () => {
+  const undo = () => act({ type, personId: id, rev, on, undo: true }, `Undo contacting ${name}`);
+  const toggle = async () => {
+    if (done) {
+      await undo();
+      return;
+    }
     const outcome = await act({ type, personId: id, rev, on }, `Mark as contacted: ${text}`);
-    if (outcome.state === "saved") notify({ text: `Contacted ${name}` });
+    if (outcome.state === "saved") notify({ text: `Contacted ${name}`, taskId: id, undo });
   };
   return (
-    <li ref={item}>
-      <label className="task">
+    <li ref={item} data-row={id}>
+      <label className={done ? "task done" : "task"}>
         <span className="check">
           <input
             type="checkbox"
-            checked={saving}
+            checked={done !== saving}
             // Disabling it would drop keyboard focus on every save.
             aria-disabled={saving || undefined}
             aria-label={`Contacted: ${text}`}
-            onChange={() => !saving && void contacted()}
+            onChange={() => !saving && void toggle()}
           />
         </span>
-        <span className="body">{text}</span>
+        <span className="body">
+          <span>{text}</span>
+        </span>
       </label>
     </li>
   );

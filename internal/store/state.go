@@ -147,9 +147,9 @@ func loadBirthdays(tx *sql.Tx, s *planner.State) error {
 }
 
 func loadContacts(tx *sql.Tx, s *planner.State) error {
-	return each(tx, "SELECT id, name, flagged, last_contacted, rev FROM contacts", func(r *sql.Rows) error {
+	return each(tx, "SELECT id, name, flagged, last_contacted, rev, contacted_before FROM contacts", func(r *sql.Rows) error {
 		c := &planner.Contact{}
-		if err := r.Scan(&c.ID, &c.Name, &c.Flagged, &c.LastContacted, &c.Rev); err != nil {
+		if err := r.Scan(&c.ID, &c.Name, &c.Flagged, &c.LastContacted, &c.Rev, &c.ContactedBefore); err != nil {
 			return err
 		}
 		s.Contacts[c.ID] = c
@@ -266,8 +266,8 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 	}
 	for _, c := range contacts {
 		c.Rev = next()
-		if _, err := tx.Exec("INSERT OR REPLACE INTO contacts VALUES (?,?,?,?,?)", c.ID, c.Name, c.Flagged,
-			c.LastContacted, c.Rev); err != nil {
+		if _, err := tx.Exec("INSERT OR REPLACE INTO contacts VALUES (?,?,?,?,?,?)", c.ID, c.Name, c.Flagged,
+			c.LastContacted, c.Rev, c.ContactedBefore); err != nil {
 			return err
 		}
 	}

@@ -1,4 +1,4 @@
-import { card, details, expect, list, menu, reminder, test } from "./horizon.ts";
+import { card, details, expect, list, menu, reminder, tab, test } from "./horizon.ts";
 
 // 1 March 2027 is a Monday.
 test.use({ at: "2027-03-01T09:00:00Z" });
@@ -28,26 +28,26 @@ test("the third carryover asks once, then waits quietly", async ({ horizon, desk
   await expect(prompt).toHaveCount(0);
   await page.getByText("Reviews you skipped (1)").click();
   await page.getByRole("button", { name: "Defer to This Week" }).click();
-  await expect(list(page, "This Week", "To do")).toHaveText([new RegExp(TOUR)]);
   await expect(page.getByText("Reviews you skipped")).toHaveCount(0);
+  await tab(page, "Week").click();
+  await expect(list(page, "This Week", "To do")).toHaveText([new RegExp(TOUR)]);
 });
 
 test("a prompt is used up only once it is seen, and can come back", async ({ horizon, phone }) => {
   const [id = ""] = await horizon.addToday(TOUR);
   const page = await phone();
-  const tab = (name: string) => page.getByRole("navigation", { name: "Cards", exact: true }).getByRole("button", { name });
   const goTo = async (day: string) => {
     horizon.setClock(`2027-03-${day}T09:00:00Z`);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(tab("Today")).toHaveAttribute("data-card-key", `day:2027-03-${day}`);
+    await expect(tab(page, "Today")).toHaveAttribute("data-card-key", `day:2027-03-${day}`);
   };
   const seen = async () => (await horizon.task(id)).history.filter((event) => event.action === "review_seen").length;
   const prompt = page.getByRole("region", { name: "Is this still a priority?" });
-  await tab("Week").tap();
+  await tab(page, "Week").tap();
   await goTo("04");
   await goTo("05");
   expect(await seen()).toBe(0);
-  await tab("Today").tap();
+  await tab(page, "Today").tap();
   await expect(prompt).toBeVisible();
   await expect.poll(seen).toBe(1);
   await prompt.getByText(TOUR).tap();
@@ -141,8 +141,9 @@ test("work released after its day asks for a new one", async ({ horizon, desktop
   await expect(available).toContainText("Overdue since yesterday");
   await available.getByRole("button", { name: "Tomorrow" }).click();
   await page.getByRole("button", { name: "Move anyway" }).click();
-  await expect(list(page, "Tomorrow", "To do")).toHaveText([/Compare quotes/]);
   await expect(available).toHaveCount(0);
+  await tab(page, "Tomorrow").click();
+  await expect(list(page, "Tomorrow", "To do")).toHaveText([/Compare quotes/]);
 });
 
 test("the owner can review a whole month at any time", async ({ horizon, desktop }) => {
@@ -150,6 +151,7 @@ test("the owner can review a whole month at any time", async ({ horizon, desktop
     await horizon.act({ type: "create", text, card: { kind: "month", period: "2027-03-01" } });
   }
   const page = await desktop();
+  await tab(page, "Month").click();
   await page.getByRole("button", { name: "Review this month" }).click();
   const review = page.getByRole("dialog", { name: "Review this month" });
   await review.getByRole("button", { name: "Keep this month" }).first().click();
@@ -158,6 +160,7 @@ test("the owner can review a whole month at any time", async ({ horizon, desktop
   await expect(review).toContainText("That is everything on this card.");
   await review.getByRole("button", { name: "Close" }).click();
   await expect(list(page, "This Month", "To do")).toHaveText([/Paint the fence/]);
+  await tab(page, "Someday").click();
   await expect(list(page, "Someday", "To do")).toHaveText([/Clean the gutters/]);
 });
 
@@ -267,7 +270,9 @@ test("a review can choose another card, or remove with Undo", async ({ horizon, 
   await prompt.getByRole("button", { name: "Choose another card" }).click();
   await prompt.getByRole("button", { name: "Next Week" }).click();
   await expect(prompt.getByRole("listitem")).toHaveCount(1);
+  await tab(page, "Someday").click();
   await expect(page.getByRole("region", { name: "Planned for later" })).toContainText("Next Week (1)");
+  await tab(page, "Today").click();
 
   await reminder(page, "Bravo").click();
   await prompt.getByRole("button", { name: "Remove" }).click();
@@ -279,10 +284,12 @@ test("a review can choose another card, or remove with Undo", async ({ horizon, 
 test("a deadline set in the details brings the task to Today", async ({ horizon, desktop }) => {
   await horizon.act({ type: "create", text: "Renew the lease", card: { kind: "month", period: "2027-03-01" } });
   const page = await desktop();
+  await tab(page, "Month").click();
   const dialog = await details(page, "Renew the lease");
   await dialog.getByLabel("Deadline").fill("2027-03-03");
   await dialog.getByLabel("Time").fill("14:30");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(list(page, "Today", "To do")).toContainText(["Due Wednesday"]);
   await expect(card(page, "This Month").getByRole("list", { name: "Moved from here" })).toContainText("Brought to Today");
+  await tab(page, "Today").click();
+  await expect(list(page, "Today", "To do")).toContainText(["Due Wednesday"]);
 });

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openWaiting, queue, test, typeDate } from "./horizon.ts";
+import { card, details, expect, list, menu, openWaiting, queue, tab, test, typeDate } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -66,8 +66,9 @@ test("quick changes to one task are not mistaken for another device's", async ({
   await slow(page, "**/api/board");
   await menu(page, "Alpha", "Highlight");
   await menu(page, "Alpha", "Tomorrow");
-  await expect(list(page, "Tomorrow", "To do")).toHaveText([/Alpha \(high priority\)/]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await tab(page, "Tomorrow").click();
+  await expect(list(page, "Tomorrow", "To do")).toHaveText([/Alpha \(high priority\)/]);
   expect((await horizon.task(id)).task).toMatchObject({ circled: true, card: { period: "2027-03-04" } });
 });
 
@@ -110,6 +111,7 @@ test("a typed check-in date is saved once, when it is complete", async ({ horizo
 
 test("a typed date opens the week that holds it", async ({ desktop }) => {
   const page = await desktop();
+  await tab(page, "Week").click();
   const input = page.getByLabel("Go to date from Week");
   await input.focus();
   await typeDate(page, "12", "24", "2098");

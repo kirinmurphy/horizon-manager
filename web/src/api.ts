@@ -113,6 +113,9 @@ export interface Attention {
   checkins: Checkin[];
   birthdays: BirthdayReminder[];
   followUps: Contact[];
+  /** People already contacted today. */
+  birthdaysDone: BirthdayReminder[];
+  followUpsDone: Contact[];
   waitingBehind: Task[];
 }
 

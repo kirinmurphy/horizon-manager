@@ -141,6 +141,11 @@ export function card(page: Page, name: string): Locator {
   return page.getByRole("region", { name, exact: true });
 }
 
+/** The tab of a card. */
+export function tab(page: Page, name: string | RegExp): Locator {
+  return page.getByRole("navigation", { name: "Cards", exact: true }).getByRole("button", { name });
+}
+
 /** The tasks in one list of a card, in order. */
 export function list(page: Page, cardName: string, name: "To do" | "Waiting" | "Completed"): Locator {
   return card(page, cardName).getByRole("list", { name, exact: true }).getByRole("listitem");

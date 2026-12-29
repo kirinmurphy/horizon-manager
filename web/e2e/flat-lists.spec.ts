@@ -48,16 +48,25 @@ test("a countdown keeps going while the Mac cannot be reached", async ({ horizon
   await expect(row(page, "Today", "Join the call")).toContainText("Due in 20m");
 });
 
-test("short details share the line of their task", async ({ horizon, phone }) => {
+test("short details share the line of their task until there is no room", async ({ horizon, phone }) => {
   await horizon.act({ type: "create", text: "Buy stamps", project: "Errands", card: TODAY, deadline: "2027-03-03" });
   const page = await phone();
-  const text = await page.getByRole("button", { name: "Buy stamps", exact: true }).boundingBox();
-  for (const detail of ["Due today", "Errands"]) {
-    const box = await card(page, "Today").getByText(detail).boundingBox();
-    if (!text || !box) throw new Error("not shown");
-    expect(box.y).toBeGreaterThanOrEqual(text.y);
-    expect(box.y + box.height).toBeLessThanOrEqual(text.y + text.height);
-  }
+  const bottoms = async () => {
+    const text = await page.getByRole("button", { name: "Buy stamps", exact: true }).boundingBox();
+    const deadline = await card(page, "Today").getByText("Due today").boundingBox();
+    const project = await card(page, "Today").getByText("Errands").boundingBox();
+    if (!text || !deadline || !project) throw new Error("not shown");
+    return { text: text.y + text.height, deadline: deadline.y + deadline.height, project: project.y + project.height };
+  };
+
+  // Fonts differ in width between systems, so leave room to spare, then far too little.
+  await page.setViewportSize({ width: 560, height: 800 });
+  const wide = await bottoms();
+  expect(wide.deadline).toBeLessThanOrEqual(wide.text);
+  expect(wide.project).toBeLessThanOrEqual(wide.text);
+  await page.setViewportSize({ width: 240, height: 800 });
+  const narrow = await bottoms();
+  expect(narrow.project).toBeGreaterThan(narrow.text);
 });
 
 test("a week shows the tasks of its later days, which stay on those days", async ({ horizon, desktop }) => {

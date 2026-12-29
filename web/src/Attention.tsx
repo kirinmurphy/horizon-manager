@@ -351,14 +351,14 @@ function PersonItem({
   const item = useKeptFocus<HTMLLIElement>(id);
   const { act, busyWith, notify } = usePlanner();
   const saving = busyWith(id);
-  const undo = () => act({ type, personId: id, rev, on, undo: true }, `Undo contacting ${name}`);
+  const undo = (from = rev) => act({ type, personId: id, rev: from, on, undo: true }, `Undo contacting ${name}`);
   const toggle = async () => {
     if (done) {
       await undo();
       return;
     }
     const outcome = await act({ type, personId: id, rev, on }, `Mark as contacted: ${text}`);
-    if (outcome.state === "saved") notify({ text: `Contacted ${name}`, taskId: id, undo });
+    if (outcome.state === "saved") notify({ text: `Contacted ${name}`, taskId: id, undo: () => undo(outcome.rev) });
   };
   return (
     <li ref={item} data-row={id}>

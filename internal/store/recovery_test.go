@@ -396,13 +396,13 @@ func TestRestoreRefusesWhileAnotherProgramHasTheDatabase(t *testing.T) {
 	}
 }
 
-func TestRecoveryRefusesLeftoverLogFiles(t *testing.T) {
+func TestRecoveryRefusesPartOfAnotherPlanner(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	b, err := r.s.BackUp()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, suffix := range []string{"-wal", "-shm"} {
+	for _, suffix := range []string{"-wal", "-shm", ".previous"} {
 		dir := t.TempDir()
 		left := filepath.Join(dir, dbFile+suffix)
 		if err := os.WriteFile(left, []byte("from another planner"), 0o600); err != nil {

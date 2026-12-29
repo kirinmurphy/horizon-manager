@@ -56,6 +56,19 @@ test("undoing a drop puts back the place, the deadline and the card", async ({ h
   await expect(card(page, "This Week").getByRole("list", { name: "Moved from here" })).toHaveCount(0);
 });
 
+test("undoing a drop asks nothing again after its conflict was answered", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  const page = await desktop();
+  const { task } = await horizon.task(id);
+  await horizon.act({ type: "edit", taskId: id, rev: task.rev, text: "Alpha from the phone" });
+  await drag(page, list(page, "Today", "To do").filter({ hasText: "Alpha" }), tab(page, "Someday"), 0.5);
+  await page.getByRole("button", { name: "Apply my change" }).click();
+  await expect(page.getByRole("status")).toContainText("to Someday");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(list(page, "Today", "To do")).toHaveText([/Alpha from the phone/]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("a dragged task moves with the pointer, and marks the tab it is over", async ({ horizon, desktop }) => {
   const [id = ""] = await horizon.addToday("Alpha", "Bravo");
   const page = await desktop();

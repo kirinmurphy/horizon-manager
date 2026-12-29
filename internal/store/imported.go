@@ -12,10 +12,11 @@ import (
 	"github.com/kirinmurphy/horizon-manager/internal/planner"
 )
 
-// HasPlanner reports whether dir already holds a v1 store, or the log files of
-// one that was moved away: SQLite would replay those over a new database.
+// HasPlanner reports whether dir already holds a v1 store or part of one: log
+// files, which SQLite would replay over a new database, or the original that an
+// interrupted restore set aside, which the next start would delete.
 func HasPlanner(dir string) bool {
-	return anyExists(filepath.Join(dir, dbFile), "", "-wal", "-shm")
+	return anyExists(filepath.Join(dir, dbFile), "", "-wal", "-shm", ".previous")
 }
 
 func anyExists(path string, suffixes ...string) bool {

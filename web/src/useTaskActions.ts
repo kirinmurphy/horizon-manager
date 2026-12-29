@@ -48,7 +48,7 @@ export function useTaskActions() {
       if (outcome.state === "saved") {
         notify({
           text: `Moved “${task.text}” to ${cardLabel(card, today)}`,
-          undo: () => on(task, { type: "undo_move", undoActionId: outcome.actionId }, `Undo moving “${task.text}”`),
+          undo: () => on({ ...task, rev: outcome.rev ?? task.rev }, { type: "undo_move", undoActionId: outcome.actionId }, `Undo moving “${task.text}”`),
         });
       }
     },

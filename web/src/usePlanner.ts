@@ -31,7 +31,8 @@ export interface Notice {
   taskId?: string;
 }
 
-export type Outcome = { state: "saved"; actionId: string; subjectId?: string } | { state: "unsaved" } | { state: "dropped" };
+/** `rev` is the revision the change gave its task or person, which an undo of it starts from. */
+export type Outcome = { state: "saved"; actionId: string; subjectId?: string; rev?: number } | { state: "unsaved" } | { state: "dropped" };
 
 export interface Planner {
   board: Board;
@@ -165,7 +166,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
           }
           forget(id);
           await refresh();
-          return { state: "saved", actionId: id, subjectId: ack.subjectId };
+          return { state: "saved", actionId: id, subjectId: ack.subjectId, rev: ack.changed?.[ack.subjectId ?? ""]?.to };
         } catch (error) {
           if (error instanceof Unreachable) {
             keep({ id, label, command });

@@ -455,7 +455,7 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 
 ## Not tested
 
-- [ ] Private access is set up safely. Follow "Reach it from your phone" in `README.md`, steps 1 to 6: check the Mac's name, enable HTTPS, limit access, start Horizon with its Tailscale name, then run `tailscale serve --bg 8790`. Expected: `tailscale serve status` shows the address going to `http://127.0.0.1:8790`, `tailscale funnel status` lists nothing, and the address opens Horizon. If Horizon answers "does not answer to this address", the name in `HORIZON_V1_HOSTS` does not match. Needs a person: it changes the owner's Tailscale account and publishes a machine name, which the owner reserved.
+- [ ] Private access is set up safely. Follow "Reach it from your phone" in `README.md`, steps 1 to 6: check the Mac's name, enable HTTPS, limit access, start Horizon with its Tailscale name, then run `tailscale serve --bg 8790`. Expected: `tailscale serve status` shows the address going to `http://127.0.0.1:8790`, `tailscale funnel status` never says `Funnel on` (it may repeat the address, marked `tailnet only`), and the address opens Horizon. If Horizon answers "does not answer to this address", the name in `HORIZON_V1_HOSTS` does not match. Needs a person: it changes the owner's Tailscale account and publishes a machine name, which the owner reserved.
 - [ ] Horizon installs and works one-handed on the real devices. Open the address in Safari, choose Share, then Add to Home Screen, and open it from there; install it from the desktop browser too. On the phone add "Measure the office" to Today and circle it. On the desktop number it and add the follow-up "Order a desk". On the phone complete the measurement. On the desktop undo it. Expected: both open without browser controls or a login, only the measurement counts as work to do until it is completed, and its history shows one completion and one undo. Needs a person: it needs the physical iPhone.
 - [ ] Other devices are refused. With Serve running, open the address and `/api/health` from a device the policy does not allow, and from the phone with Tailscale off. Expected: neither loads from either device. Needs a person: it needs a second physical device and another network.
 - [ ] The planner is comfortable to use through a real day, with made-up or copied tasks. Expected: adding, checking off and reordering feel quick, text is easy to read in light and dark, and nothing needed daily is hard to find. Needs a person: it is a human judgment of feel.
@@ -490,13 +490,18 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 - [x] A late "Contacted" answer silenced next year's birthday reminder — fixed (04f75b5)
 - [x] A task moved past This Week showed no warning for a deadline three to seven days away — fixed (04f75b5)
 - [x] Undoing a removal moved waiting and newly available tasks to Today — fixed (04f75b5)
+- [x] Today's prompts stayed hidden overnight after stepping to a later card — fixed (6a591ee)
+- [x] Work that came back while blocked was offered as newly available — fixed (6a591ee)
+- [x] Blocked work showed no warning for a deadline three to seven days away — fixed (6a591ee)
+- [x] The Tailscale check expected an empty Funnel status — fixed (6a591ee)
 
 ### Verification
 
 - Validation pass 1 at 6b71a2a (fresh-context subagent): 1 blocking, 7 actionable, 6 notes. All were fixed, notes included.
 - Validation pass 2 at efca189 (fresh-context subagent): 4 blocking, 11 actionable, 5 notes. All were fixed, notes included.
 - Validation pass 3 at fa5b3d5 (fresh-context subagent): 1 blocking, 2 actionable, 4 notes. All were fixed, notes included.
-- `scripts/check.sh` at 04f75b5: Python 85 tests, Go vet and tests, 4 unit tests and 44 browser tests passed. The repository has no CI.
+- Validation pass 4 at 04f75b5 (fresh-context subagent): 0 blocking, 4 actionable, 4 notes. All were fixed, notes included.
+- `scripts/check.sh` at 6a591ee: Python 85 tests, Go vet and tests, 4 unit tests and 46 browser tests passed. The repository has no CI.
 
 ## Follow-up discussion after using v1
 

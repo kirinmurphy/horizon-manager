@@ -109,13 +109,16 @@ func (s *Store) prepare() error {
 	if err := os.Chmod(s.dbPath(), 0o600); err != nil {
 		return err
 	}
-	if version == 0 {
-		return s.initialize()
-	}
-	return nil
+	return s.initialize()
 }
 
+// initialize writes the first settings. It looks for them rather than at the
+// schema version, because a first start can stop between the two.
 func (s *Store) initialize() error {
+	var found bool
+	if err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM meta WHERE key='settings')").Scan(&found); err != nil || found {
+		return err
+	}
 	if _, err := planner.LoadZone(s.opt.Zone); err != nil {
 		return fmt.Errorf("planning time zone %q: %w", s.opt.Zone, err)
 	}

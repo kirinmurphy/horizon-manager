@@ -34,7 +34,10 @@ type Backup struct {
 	Size      int64      `json:"size"`
 }
 
-const partialSuffix = ".partial"
+const (
+	partialSuffix  = ".partial"
+	incomingSuffix = ".incoming"
+)
 
 const backupStamp = "20060102T150405.000Z"
 
@@ -248,7 +251,7 @@ func (s *Store) currentRevSeq() (int64, error) {
 
 func (s *Store) previousPath() string { return s.dbPath() + ".previous" }
 
-func (s *Store) incomingPath() string { return s.dbPath() + ".incoming" }
+func (s *Store) incomingPath() string { return s.dbPath() + incomingSuffix }
 
 // removeUnfinishedCopies deletes what a stopped backup or restore left behind.
 // Those files hold full copies of the data but never expire on their own.
@@ -347,5 +350,11 @@ func RestoreTo(backupFile, dir string) error {
 	if err := os.MkdirAll(filepath.Join(dir, backupDir), 0o700); err != nil {
 		return err
 	}
-	return prepareRestore(backupFile, to, 0, migrations)
+	// Under another name until it is complete, so a stopped copy is never opened.
+	pending := to + incomingSuffix
+	removeDB(pending)
+	if err := prepareRestore(backupFile, pending, 0, migrations); err != nil {
+		return err
+	}
+	return os.Rename(pending, to)
 }

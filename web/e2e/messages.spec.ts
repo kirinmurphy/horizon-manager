@@ -149,3 +149,18 @@ test("a person changed on another device is shown before saving over them", asyn
   await conflict.getByRole("button", { name: "Apply my change" }).click();
   await expect(birthdays.getByRole("listitem")).toContainText("Robin A. Example, May 4");
 });
+
+test("an own change beside an open edit is not reported as someone else's", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  const { rev } = (await horizon.task(id)).task;
+  await horizon.act({ type: "add_condition", taskId: id, rev, text: "the estimate" });
+  const page = await desktop();
+  const dialog = await details(page, "Alpha");
+  const text = dialog.getByRole("textbox", { name: "Task" });
+  await text.fill("Alpha, reworded");
+  await dialog.getByRole("button", { name: "Got the estimate" }).click();
+  await expect(dialog.getByRole("button", { name: "Wait again" })).toBeVisible();
+  await expect(dialog.getByText("This task changed since you started editing.")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(list(page, "Today", "To do")).toHaveText([/Alpha, reworded/]);
+});

@@ -11,7 +11,7 @@ import {
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { addDays, blockerLabel, cardLabel, cardOn, dateLabel, deadlineLabel, nextFriday } from "./labels.ts";
+import { addDays, blockerLabel, cardLabel, cardOn, dateLabel, dueOf, nextFriday } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { CardPicker } from "./pickers.tsx";
 import { usePlanner } from "./usePlanner.ts";
@@ -203,14 +203,14 @@ export function ReviewItem({ task, folded = false, onKept }: { task: Task; folde
 }
 
 function WarningItem({ task, folded = false }: { task: Task; folded?: boolean }) {
-  const { board } = usePlanner();
+  const { board, now } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
   const waiting = task.blockers?.filter((blocker) => !blocker.satisfied) ?? [];
-  const deadline = task.deadline && deadlineLabel(task, board.planningDate);
+  const due = dueOf(task, now, board.settings.timeZone);
   return (
-    <Reminder title={folded ? task.text : <TaskLink task={task} />} reason={deadline || "Waiting"} urgent={!!deadline} folded={folded}>
-      {deadline && !folded && <span className="meta urgent">{deadline}</span>}
+    <Reminder title={folded ? task.text : <TaskLink task={task} />} reason={due?.text ?? "Waiting"} urgent={due !== null} folded={folded}>
+      {due && !folded && <span className="meta urgent">{due.text}</span>}
       {waiting.map((blocker) => (
         <span key={blocker.linkId ?? blocker.conditionId} className="meta">
           {blockerLabel(blocker, board.settings.timeZone)}
@@ -258,17 +258,16 @@ function WarningItem({ task, folded = false }: { task: Task; folded?: boolean })
 }
 
 function AvailableItem({ task }: { task: Task }) {
-  const { board } = usePlanner();
+  const { board, now } = usePlanner();
   const { open } = useNavigation();
   const { on, move } = useTaskActions();
+  const due = dueOf(task, now, board.settings.timeZone);
   const today = board.planningDate;
   const undated = task.card.kind === "someday";
   const choices: CardRef[] = [cardOn("day", today), cardOn("day", addDays(today, 1)), cardOn("week", today)];
   return (
     <Reminder title={task.text} reason="Ready to start" folded>
-      {task.deadline && (
-        <span className={task.deadlineState ? "meta urgent" : "meta"}>{deadlineLabel(task, today)}</span>
-      )}
+      {due && <span className={due.near || due.urgent ? "meta urgent" : "meta"}>{due.text}</span>}
       <span className="meta">
         {undated ? "It has no date yet." : `Was planned for ${cardLabel(task.card, today)}`}
       </span>
@@ -328,7 +327,7 @@ function BirthdayItem({ birthday }: { birthday: BirthdayReminder }) {
   const { board } = usePlanner();
   const { id, name, on, kind, rev } = birthday;
   const text = kind === "today" ? `${name}’s birthday is today` : `${name}’s birthday is ${dateLabel(on, board.planningDate)}`;
-  return <PersonItem name={text} text={text} type="birthday_contacted" id={id} rev={rev} on={on} />;
+  return <PersonItem name={name} text={text} type="birthday_contacted" id={id} rev={rev} on={on} />;
 }
 
 function PersonItem({
@@ -348,13 +347,27 @@ function PersonItem({
   on?: string;
 }) {
   const item = useKeptFocus<HTMLLIElement>();
-  const { act } = usePlanner();
+  const { act, busyWith, notify } = usePlanner();
+  const saving = busyWith(id);
+  const contacted = async () => {
+    const outcome = await act({ type, personId: id, rev, on }, `Mark as contacted: ${text}`);
+    if (outcome.state === "saved") notify({ text: `Contacted ${name}` });
+  };
   return (
-    <li ref={item} className="person">
-      <span>{text}</span>
-      <ActionButton subject={id} type="button" onClick={() => void act({ type, personId: id, rev, on }, `Mark as contacted: ${name}`)}>
-        Contacted
-      </ActionButton>
+    <li ref={item}>
+      <label className="task">
+        <span className="check">
+          <input
+            type="checkbox"
+            checked={saving}
+            // Disabling it would drop keyboard focus on every save.
+            aria-disabled={saving || undefined}
+            aria-label={`Contacted: ${text}`}
+            onChange={() => !saving && void contacted()}
+          />
+        </span>
+        <span className="body">{text}</span>
+      </label>
     </li>
   );
 }

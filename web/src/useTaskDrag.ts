@@ -87,15 +87,18 @@ function targetAt(x: number, y: number, task: Task, from: CardView, canLink: boo
   const row = element?.closest<HTMLElement>("[data-task-id]");
   const key = element?.closest<HTMLElement>("[data-card-key]")?.dataset.cardKey;
   const rowId = row?.dataset.taskId;
+  const home = cardKey(from.card);
+  // A week also shows tasks that belong to its days, which it cannot order.
+  const own = cardKey(task.card);
   if (row && rowId === task.id) return null;
   if (row && rowId) {
     const box = row.getBoundingClientRect();
     const depth = (y - box.top) / box.height;
     if (canLink && depth > 0.25 && depth < 0.75) return { kind: "link", taskId: rowId };
-    const reorders = key === cardKey(from.card) && row.dataset.ordered !== undefined && task.status === "open";
+    const reorders = key === home && own === home && row.dataset.ordered !== undefined && task.status === "open";
     if (reorders) return { kind: "order", nextTo: rowId, side: depth < 0.5 ? "before" : "after" };
   }
-  return key && key !== cardKey(from.card) ? { kind: "card", key } : null;
+  return key && key !== home && key !== own ? { kind: "card", key } : null;
 }
 
 function drop({ task, card, target }: Dragging, drops: Drops) {

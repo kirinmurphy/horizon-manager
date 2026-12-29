@@ -26,10 +26,11 @@ function SettingsForm() {
   const [edits, setEdits] = useState<Partial<Settings>>({});
   const draft = { ...board.settings, ...edits };
   const number = (name: "weekDays" | "todayDays" | "birthdayLead", label: string) => (
-    <label>
+    <label className="field">
       {label}
       <input
         type="number"
+        inputMode="numeric"
         min={0}
         max={60}
         required
@@ -46,16 +47,17 @@ function SettingsForm() {
   };
   return (
     <form
+      className="panel"
       aria-label="Settings"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <h3>Settings</h3>
-      <label>
-        Planning time zone
-        <input list="zones" value={draft.timeZone} onChange={(event) => setEdits({ ...edits, timeZone: event.target.value })} required />
+      <h3>Planning</h3>
+      <label className="field">
+        Time zone
+        <input className="zone" list="zones" value={draft.timeZone} onChange={(event) => setEdits({ ...edits, timeZone: event.target.value })} required />
         <datalist id="zones">
           {Intl.supportedValuesOf("timeZone").map((zone) => (
             <option key={zone} value={zone} />
@@ -76,17 +78,17 @@ function Archive() {
   const { value: tasks } = useLoaded(api.archive, "archive");
   const today = board.planningDate;
   return (
-    <details>
+    <details className="panel">
       <summary>Removed tasks{tasks && ` (${tasks.length})`}</summary>
       <ul>
         {tasks?.map((task) => (
-          <li key={task.id}>
+          <li key={task.id} className="line">
             <button type="button" className="text" onClick={() => open({ kind: "task", taskId: task.id })}>
               {task.text}
             </button>
-            <span className="meta">
-              Removed {dateLabel(task.archivedOn ?? today, today)}, was on {cardLabel(task.card, today)}
-            </span>
+            <small>
+              {dateLabel(task.archivedOn ?? today, today)}, from {cardLabel(task.card, today)}
+            </small>
           </li>
         ))}
         {tasks?.length === 0 && <li className="muted">None</li>}
@@ -125,9 +127,9 @@ function Backups() {
   };
 
   return (
-    <section aria-label="Backups">
+    <section className="panel" aria-label="Backups">
       <h3>Backups and export</h3>
-      <p className="muted">Horizon backs up every day and keeps each backup for 30 days.</p>
+      <p className="muted">Made every day and kept for 30 days. An export is a readable file with everything; Horizon never deletes it.</p>
       <div className="choices">
         <button type="button" disabled={working} onClick={() => void run(api.backUp, "Backup saved")}>
           Back up now
@@ -136,21 +138,14 @@ function Backups() {
           Export everything
         </a>
       </div>
-      <p className="muted">
-        An export is a readable file with all your tasks, people and history. Horizon does not delete it for you.
-      </p>
       <ul>
         {data?.backups.map((backup) => (
-          <li key={backup.name}>
+          <li key={backup.name} className="line">
             <span>{at(backup.createdAt)}</span>
-            <span className="meta">
-              {KIND[backup.kind]}, kept until {at(backup.expiresAt)}
-            </span>
-            <div className="choices">
-              <button type="button" aria-label={`Restore the backup from ${at(backup.createdAt)}`} onClick={() => setAsking(backup)}>
-                Restore…
-              </button>
-            </div>
+            <small title={`Kept until ${at(backup.expiresAt)}`}>{KIND[backup.kind]}</small>
+            <button type="button" aria-label={`Restore the backup from ${at(backup.createdAt)}`} onClick={() => setAsking(backup)}>
+              Restore…
+            </button>
             {asking?.name === backup.name && (
               <Confirm
                 action="Restore this backup"
@@ -174,7 +169,7 @@ function AllHistory() {
   const { value: data } = useLoaded(api.data, "data");
   const [asking, setAsking] = useState(false);
   return (
-    <section aria-label="History">
+    <section className="panel" aria-label="History">
       <h3>History</h3>
       <p className="muted">
         {data ? `Recorded changes: ${data.events}. Tasks: ${data.tasks}.` : "Loading…"} History is kept until you clear it.

@@ -30,15 +30,15 @@ type TaskView struct {
 	Icon    string `json:"icon,omitempty"`
 	Warn    bool   `json:"warn,omitempty"`
 
-	Card     Card `json:"card"`
-	Circled  bool `json:"circled"`
-	Numbered bool `json:"numbered"`
-	Number   int  `json:"number,omitempty"`
+	Card    Card `json:"card"`
+	Circled bool `json:"circled"`
 
-	Deadline      Date   `json:"deadline,omitempty"`
-	DeadlineTime  string `json:"deadlineTime,omitempty"`
-	DeadlineState string `json:"deadlineState,omitempty"` // conflict, soon, today or overdue
-	AutoReason    string `json:"autoReason,omitempty"`
+	Deadline     Date   `json:"deadline,omitempty"`
+	DeadlineTime string `json:"deadlineTime,omitempty"`
+	// DueAt is the instant of a deadline that has a time.
+	DueAt         *time.Time `json:"dueAt,omitempty"`
+	DeadlineState string     `json:"deadlineState,omitempty"` // conflict, soon, today or overdue
+	AutoReason    string     `json:"autoReason,omitempty"`
 
 	Status         string `json:"status"` // open, waiting, done or archived
 	CompletedOn    Date   `json:"completedOn,omitempty"`
@@ -49,6 +49,9 @@ type TaskView struct {
 
 	Blockers   []Blocker `json:"blockers,omitempty"`
 	Dependents []string  `json:"dependents,omitempty"`
+	// Queue lists every task held up by this one, directly or through another,
+	// nearest first. Only the rows of a CardView carry it.
+	Queue []TaskView `json:"queue,omitempty"`
 }
 
 type CardView struct {
@@ -58,6 +61,9 @@ type CardView struct {
 	Open      []TaskView `json:"open"`
 	Waiting   []TaskView `json:"waiting"`
 	Completed []TaskView `json:"completed"`
+	// Days holds, on a week, the tasks of its days after today, day by day. They
+	// belong to those days' cards; CardRev and Open leave them out.
+	Days []TaskView `json:"days"`
 	// Notes come from history, so the caller fills them.
 	Notes []Note `json:"notes"`
 }
@@ -110,7 +116,8 @@ type BirthdayView struct {
 	Rev   int64  `json:"rev"`
 }
 
-// Upcoming counts the actionable and the blocked tasks on a later card.
+// Upcoming counts the actionable and the blocked tasks on a later card that no
+// card of the board shows.
 type Upcoming struct {
 	Card    Card `json:"card"`
 	Count   int  `json:"count"`
@@ -118,6 +125,8 @@ type Upcoming struct {
 }
 
 type Board struct {
+	// Now lets the client tell the time even where the device's clock is wrong.
+	Now          time.Time  `json:"now"`
 	PlanningDate Date       `json:"planningDate"`
 	Settings     Settings   `json:"settings"`
 	Cards        []CardView `json:"cards"` // today, tomorrow, week, month, someday
@@ -164,10 +173,15 @@ func (p *Planner) deadlineState(t *Task) string {
 func (p *Planner) View(t *Task) TaskView {
 	v := TaskView{
 		ID: t.ID, Rev: t.Rev, Text: t.Text, Project: t.Project, Group: t.Group, Icon: t.Icon, Warn: t.Warn,
-		Card: t.Card, Circled: t.Circled, Numbered: t.Numbered,
+		Card: t.Card, Circled: t.Circled,
 		Deadline: t.Deadline, DeadlineTime: t.DeadlineTime, DeadlineState: p.deadlineState(t),
 		AutoReason: t.AutoReason, Status: "open", CompletedOn: t.CompletedOn,
 		Carryovers: t.Carryovers, NewlyAvailable: t.NewlyAvailable,
+	}
+	if t.DeadlineTime != "" {
+		if at, err := time.ParseInLocation(dateLayout+" 15:04", string(t.Deadline)+" "+t.DeadlineTime, p.loc); err == nil {
+			v.DueAt = &at
+		}
 	}
 	switch {
 	case t.Archived:
@@ -216,15 +230,9 @@ func (p *Planner) linkView(l *Link) Blocker {
 
 func (p *Planner) CardView(c Card) CardView {
 	v := CardView{Card: c, Rev: p.CardRev(c), Past: c.Ended(p.today),
-		Open: []TaskView{}, Waiting: []TaskView{}, Completed: []TaskView{}, Notes: []Note{}}
-	number := 0
+		Open: []TaskView{}, Waiting: []TaskView{}, Completed: []TaskView{}, Days: []TaskView{}, Notes: []Note{}}
 	for _, t := range p.actionable(c) {
-		tv := p.View(t)
-		if t.Numbered {
-			number++
-			tv.Number = number
-		}
-		v.Open = append(v.Open, tv)
+		v.Open = append(v.Open, p.rowView(t))
 	}
 	var done []*Task
 	for _, t := range p.sortedTasks() {
@@ -238,23 +246,70 @@ func (p *Planner) CardView(c Card) CardView {
 	}
 	sort.SliceStable(done, func(i, j int) bool { return done[i].CompletedAt.Before(done[j].CompletedAt) })
 	for _, t := range done {
-		v.Completed = append(v.Completed, p.View(t))
+		v.Completed = append(v.Completed, p.rowView(t))
+	}
+	if c.Kind == Week {
+		for i := range 7 {
+			if d := c.Period.AddDays(i); d > p.today {
+				day := p.CardView(Card{Day, d})
+				v.Days = append(v.Days, day.Open...)
+				v.Days = append(v.Days, day.Waiting...)
+				v.Days = append(v.Days, day.Completed...)
+			}
+		}
 	}
 	return v
 }
 
+func (p *Planner) rowView(t *Task) TaskView {
+	v := p.View(t)
+	for _, held := range p.queueBehind(t) {
+		v.Queue = append(v.Queue, p.View(held))
+	}
+	return v
+}
+
+// queueBehind lists the open tasks that cannot start before t is done and any
+// delay after it has passed, nearest first.
+func (p *Planner) queueBehind(t *Task) []*Task {
+	var queue []*Task
+	seen := map[string]bool{t.ID: true}
+	for level := []string{t.ID}; len(level) > 0; {
+		held := map[string]bool{}
+		for _, id := range level {
+			for _, l := range p.linksFrom(id) {
+				if !l.Released && !seen[l.TaskID] && p.State.Tasks[l.TaskID].Open() {
+					held[l.TaskID] = true
+				}
+			}
+		}
+		if len(held) == 0 {
+			break
+		}
+		level = nil
+		for _, next := range p.sortedTasks() {
+			if held[next.ID] {
+				seen[next.ID] = true
+				queue = append(queue, next)
+				level = append(level, next.ID)
+			}
+		}
+	}
+	return queue
+}
+
 func (p *Planner) Board() Board {
-	today := CurrentCard(Day, p.today)
-	b := Board{PlanningDate: p.today, Settings: p.State.Settings, Upcoming: []Upcoming{}}
+	today, week := CurrentCard(Day, p.today), CurrentCard(Week, p.today)
+	b := Board{Now: p.now, PlanningDate: p.today, Settings: p.State.Settings, Upcoming: []Upcoming{}}
 	shown := map[Card]bool{}
-	for _, c := range []Card{today, {Day, p.today.AddDays(1)}, CurrentCard(Week, p.today),
+	for _, c := range []Card{today, {Day, p.today.AddDays(1)}, week,
 		CurrentCard(Month, p.today), {Kind: Someday}} {
 		b.Cards = append(b.Cards, p.CardView(c))
 		shown[c] = true
 	}
 	counts := map[Card]Upcoming{}
 	for _, t := range p.State.Tasks {
-		if !t.Open() || shown[t.Card] || t.Card.Ended(p.today) {
+		if !t.Open() || shown[t.Card] || t.Card.Ended(p.today) || onDayOf(week, t.Card) {
 			continue
 		}
 		u := counts[t.Card]
@@ -278,6 +333,11 @@ func (p *Planner) Board() Board {
 	})
 	b.Attention = p.attention(today)
 	return b
+}
+
+// onDayOf reports whether a day card falls in a week, whose card then shows it.
+func onDayOf(week, c Card) bool {
+	return c.Kind == Day && CurrentCard(Week, c.Period) == week
 }
 
 func (p *Planner) attention(today Card) Attention {

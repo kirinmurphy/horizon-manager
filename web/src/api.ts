@@ -35,10 +35,10 @@ export interface Task {
   warn?: boolean;
   card: CardRef;
   circled: boolean;
-  numbered: boolean;
-  number?: number;
   deadline?: string;
   deadlineTime?: string;
+  /** The instant of a deadline that has a time. */
+  dueAt?: string;
   deadlineState?: "conflict" | "soon" | "today" | "overdue";
   autoReason?: "deadline_day" | "deadline_week";
   status: "open" | "waiting" | "done" | "archived";
@@ -49,6 +49,8 @@ export interface Task {
   newlyAvailable?: boolean;
   blockers?: Blocker[];
   dependents?: string[];
+  /** On a card's rows: every task held up by this one, nearest first. */
+  queue?: Task[];
 }
 
 export interface Note {
@@ -67,6 +69,8 @@ export interface CardView {
   open: Task[];
   waiting: Task[];
   completed: Task[];
+  /** On a week: the tasks of its days after today, whatever their status. */
+  days: Task[];
   notes: Note[];
 }
 
@@ -120,6 +124,7 @@ export interface Settings {
 }
 
 export interface Board {
+  now: string;
   planningDate: string;
   settings: Settings;
   cards: [CardView, CardView, CardView, CardView, CardView];
@@ -178,7 +183,6 @@ export interface Command {
   deadline?: string;
   deadlineTime?: string;
   circled?: boolean;
-  numbered?: boolean;
   card?: CardRef;
   beforeId?: string;
   confirm?: boolean;

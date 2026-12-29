@@ -17,13 +17,14 @@ export function restoreFocus(candidates: () => Candidate[]) {
   });
 }
 
-/** A task's row, wherever the page shows it now. */
-export function rowControl(taskId: string): Candidate {
-  return document.querySelector<HTMLElement>(`[data-row="${CSS.escape(taskId)}"] :is(input, button)`);
+/** A task's rows, wherever the page shows them now. A week also shows the tasks
+ * of its days, and a phone hides all cards but one. */
+export function rowControls(taskId: string, within: ParentNode = document): Candidate[] {
+  return [...within.querySelectorAll(`[data-row="${CSS.escape(taskId)}"]`)].map((row) => row.querySelector<HTMLElement>("input, button"));
 }
 
 /** When this element goes away with focus inside, focus moves to `taskId`'s row,
- * else to a neighbor in the same list, else to the heading above. */
+ * on the same card if it is there, else to a neighbor in the same list, else to the heading above. */
 export function useKeptFocus<T extends HTMLElement>(taskId?: string) {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
@@ -31,9 +32,10 @@ export function useKeptFocus<T extends HTMLElement>(taskId?: string) {
     return () => {
       if (!element?.contains(document.activeElement)) return;
       const neighbors = [element.nextElementSibling, element.previousElementSibling];
-      const heading = element.closest(".card, dialog")?.querySelector<HTMLElement>("h2");
+      const around = element.closest(".card, dialog");
+      const heading = around?.querySelector<HTMLElement>("h2");
       restoreFocus(() => [
-        ...(taskId ? [rowControl(taskId)] : neighbors.map((near) => near?.querySelector<HTMLElement>(CONTROL))),
+        ...(taskId ? [...rowControls(taskId, around ?? document), ...rowControls(taskId)] : neighbors.map((near) => near?.querySelector<HTMLElement>(CONTROL))),
         heading,
       ]);
     };

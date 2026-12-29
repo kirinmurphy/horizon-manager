@@ -51,27 +51,15 @@ func TestCompleteAndUndoKeepIdentityAndLabel(t *testing.T) {
 	equal(t, "history", r.history(id), []string{"created", "completed", "completion_undone"})
 }
 
-func TestNumberingAndCircles(t *testing.T) {
+func TestHighlightedWorkComesFirst(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	today := day("2027-03-01")
 	var id []string
 	for _, text := range []string{"A", "B", "C", "D", "E"} {
 		id = append(id, r.add(today, text))
 	}
-	r.on(id[1], planner.Command{Type: "mark", Numbered: ptr(true)})
-	r.on(id[3], planner.Command{Type: "mark", Numbered: ptr(true)})
-	numbers := func() []int {
-		var out []int
-		for _, v := range r.card(today).Open {
-			out = append(out, v.Number)
-		}
-		return out
-	}
-	equal(t, "numbers", numbers(), []int{0, 1, 0, 2, 0})
-
 	r.do(planner.Command{Type: "reorder", TaskID: id[3], BeforeID: id[0], CardRev: r.card(today).Rev})
 	equal(t, "order", ids(r.card(today).Open), []string{id[3], id[0], id[1], id[2], id[4]})
-	equal(t, "numbers", numbers(), []int{1, 0, 2, 0, 0})
 
 	r.on(id[2], planner.Command{Type: "mark", Circled: ptr(true)})
 	r.on(id[4], planner.Command{Type: "mark", Circled: ptr(true)})
@@ -202,6 +190,19 @@ func TestTimedDeadlinePassesDuringTheDay(t *testing.T) {
 	equal(t, "state", r.task(id).DeadlineState, "today")
 	r.at("2027-03-01 14:31")
 	equal(t, "state", r.task(id).DeadlineState, "overdue")
+}
+
+func TestTimedDeadlinesCarryTheirInstant(t *testing.T) {
+	// Clocks go forward at 02:00 on 2027-03-14 in this zone.
+	r := newRig(t, "2027-03-13 18:00")
+	at := func(clock string) func(*planner.Command) {
+		return func(c *planner.Command) { c.DeadlineTime = ptr(clock) }
+	}
+	timed := r.add(day("2027-03-14"), "Join the call", due("2027-03-14"), at("09:00"))
+	dated := r.add(day("2027-03-14"), "Send the form", due("2027-03-14"))
+	left := r.task(timed).DueAt.Sub(r.board().Now)
+	equal(t, "time left", left, 14*time.Hour)
+	equal(t, "without a time", r.task(dated).DueAt == nil, true)
 }
 
 // ---- carryover and review ----
@@ -392,6 +393,35 @@ func TestLaterCardsWithOnlyWaitingWorkAreListed(t *testing.T) {
 	first := r.add(someday, "Hear back")
 	r.add(day("2027-03-20"), "Sign the lease", after(first, planner.Delay{}))
 	equal(t, "upcoming", r.board().Upcoming, []planner.Upcoming{{Card: day("2027-03-20"), Waiting: 1}})
+}
+
+func TestAWeekShowsItsLaterDays(t *testing.T) {
+	r := newRig(t, "2027-03-03 09:00")
+	this := week("2027-03-01")
+	own := r.add(this, "Any day")
+	r.add(day("2027-03-03"), "Today")
+	friday := r.add(day("2027-03-05"), "Friday")
+	tomorrow := r.add(day("2027-03-04"), "Tomorrow")
+	behind := r.add(day("2027-03-07"), "Sunday", after(friday, planner.Delay{}))
+	next := r.add(day("2027-03-08"), "Next Monday")
+
+	v := r.card(this)
+	equal(t, "own work", ids(v.Open), []string{own})
+	equal(t, "days", ids(v.Days), []string{tomorrow, friday, behind})
+	equal(t, "still on its day", v.Days[0].Card, day("2027-03-04"))
+	equal(t, "next week", ids(r.card(week("2027-03-08")).Days), []string{next})
+	equal(t, "upcoming", r.board().Upcoming, []planner.Upcoming{{Card: day("2027-03-08"), Count: 1}})
+
+	rev := v.Rev
+	complete(r, tomorrow)
+	v = r.card(this)
+	equal(t, "order of its own work", v.Rev, rev)
+	equal(t, "status", v.Days[0].Status, "done")
+
+	r.at("2027-03-06 09:00")
+	equal(t, "days left", ids(r.card(this).Days), []string{behind})
+	r.at("2027-03-08 09:00")
+	equal(t, "past week", len(r.card(this).Days), 0)
 }
 
 func TestSomedayDropsNotesOfFinishedWork(t *testing.T) {

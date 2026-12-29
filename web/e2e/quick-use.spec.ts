@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, test, typeDate } from "./horizon.ts";
+import { card, details, expect, list, menu, openWaiting, queue, test, typeDate } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -36,7 +36,7 @@ test.describe("a birthday answered late", () => {
     await horizon.act({ type: "save_birthday", name: "Sam Example", month: 1, day: 2 });
     const page = await phone();
     await horizon.stop();
-    await page.getByRole("button", { name: "Contacted" }).tap();
+    await page.getByRole("checkbox", { name: "Contacted: Sam Example" }).tap();
     const unsaved = page.getByRole("list", { name: "Unsaved changes" });
     await expect(unsaved).toBeVisible();
     horizon.setClock("2027-01-03T09:00:00Z");
@@ -64,11 +64,11 @@ test("quick changes to one task are not mistaken for another device's", async ({
   const [id = ""] = await horizon.addToday("Alpha");
   const page = await desktop();
   await slow(page, "**/api/board");
-  await menu(page, "Alpha", "Circle as must do");
-  await menu(page, "Alpha", "Number");
-  await expect(list(page, "Today", "To do")).toHaveText([/1\. Alpha \(must do\)/]);
+  await menu(page, "Alpha", "Highlight");
+  await menu(page, "Alpha", "Tomorrow");
+  await expect(list(page, "Tomorrow", "To do")).toHaveText([/Alpha \(high priority\)/]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect((await horizon.task(id)).task).toMatchObject({ circled: true, numbered: true });
+  expect((await horizon.task(id)).task).toMatchObject({ circled: true, card: { period: "2027-03-04" } });
 });
 
 test("two outdated changes each get their question", async ({ horizon, desktop }) => {
@@ -78,14 +78,14 @@ test("two outdated changes each get their question", async ({ horizon, desktop }
     await horizon.act({ type: "edit", taskId: id, rev: (await horizon.task(id)).task.rev, project: "Errands" });
   }
   await slow(page, "**/api/actions");
-  await menu(page, "Alpha", "Circle as must do");
-  await menu(page, "Bravo", "Circle as must do");
+  await menu(page, "Alpha", "Highlight");
+  await menu(page, "Bravo", "Highlight");
   const question = page.getByRole("dialog", { name: "Changed on another device" });
   for (const name of ["Alpha", "Bravo"]) {
-    await expect(question.getByText(`Circle “${name}”`)).toBeVisible();
+    await expect(question.getByText(`Highlight “${name}”`)).toBeVisible();
     await question.getByRole("button", { name: "Apply my change" }).click();
   }
-  await expect(card(page, "Today").getByText("(must do)")).toHaveCount(2);
+  await expect(card(page, "Today").getByText("(high priority)")).toHaveCount(2);
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeEnabled();
 });
 
@@ -99,6 +99,7 @@ test("a typed check-in date is saved once, when it is complete", async ({ horizo
     checkin: "2099-03-05",
   });
   const page = await desktop();
+  await openWaiting(page, "Today");
   const dialog = await details(page, "Alpha");
   await dialog.getByLabel("Check in on").focus();
   await typeDate(page, "12", "24", "2098");
@@ -157,9 +158,9 @@ test("tasks ticked off in quick succession are all completed", async ({ horizon,
   await page.getByRole("checkbox", { name: "Complete Alpha" }).tap();
   await page.getByRole("checkbox", { name: "Complete Bravo" }).tap();
   // Completing Alpha changes Charlie too, which is still this page's own doing.
-  await page.getByRole("button", { name: "Actions for Charlie" }).tap();
-  await page.getByRole("dialog").getByRole("button", { name: "Circle as must do" }).tap();
+  await queue(page, "Today", "Alpha");
+  await menu(page, "Charlie", "Highlight");
   await expect(list(page, "Today", "Completed")).toHaveCount(2);
-  await expect(page.locator(".task.circled")).toHaveText(/Charlie/);
+  await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

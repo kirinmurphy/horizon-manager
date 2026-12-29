@@ -16,24 +16,22 @@ export function People() {
       {!people && <p className="muted">Loading…</p>}
       {people && (
         <>
-          <section aria-label="Birthdays">
+          <section className="panel" aria-label="Birthdays">
             <h3>Birthdays</h3>
             <ul>
               {people.birthdays.map((birthday) => (
                 <BirthdayRow key={birthday.id} birthday={birthday} />
               ))}
             </ul>
-            <h4>Add a birthday</h4>
             <BirthdayForm />
           </section>
-          <section aria-label="Contacts">
+          <section className="panel" aria-label="Contacts">
             <h3>Contacts</h3>
             <ul>
               {people.contacts.map((contact) => (
                 <ContactRow key={contact.id} contact={contact} />
               ))}
             </ul>
-            <h4>Add a contact</h4>
             <ContactForm />
           </section>
         </>
@@ -43,11 +41,11 @@ export function People() {
 }
 
 function BirthdayRow({ birthday }: { birthday: Birthday }) {
-  const { board, act, busy } = usePlanner();
+  const { act, busy } = usePlanner();
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const row = useKeptFocus<HTMLLIElement>();
-  const { id, rev, name, month, day, next } = birthday;
+  const { id, rev, name, month, day } = birthday;
   if (editing) {
     return (
       <li>
@@ -56,21 +54,22 @@ function BirthdayRow({ birthday }: { birthday: Birthday }) {
     );
   }
   return (
-    <li ref={row}>
+    <li ref={row} className="line">
       <span>
         {name}, {monthDay(month, day)}
       </span>
-      <span className="meta">Next: {dateLabel(next, board.planningDate)}</span>
       <div className="choices">
-        <button type="button" aria-label={`Edit ${name}’s birthday`} onClick={() => setEditing(true)}>
-          Edit
+        <button type="button" className="icon" title="Edit" aria-label={`Edit ${name}’s birthday`} onClick={() => setEditing(true)}>
+          <span aria-hidden="true">✎</span>
         </button>
         <ActionButton
           type="button"
+          className="icon"
+          title="Delete"
           aria-label={`Delete ${name}’s birthday`}
           onClick={() => setAsking(true)}
         >
-          Delete
+          <span aria-hidden="true">×</span>
         </ActionButton>
       </div>
       {asking && (
@@ -116,7 +115,7 @@ function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () =
         Name
         <input value={name} onChange={(event) => setName(event.target.value)} required />
       </label>
-      <label>
+      <label className="month">
         Month
         <select value={month} onChange={(event) => setMonth(Number(event.target.value))}>
           {Array.from({ length: 12 }, (_, i) => (
@@ -126,7 +125,7 @@ function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () =
           ))}
         </select>
       </label>
-      <label>
+      <label className="short">
         Day
         <input type="number" min={1} max={31} value={day} onChange={(event) => setDay(Number(event.target.value))} required />
       </label>
@@ -156,9 +155,9 @@ function ContactRow({ contact }: { contact: Contact }) {
     );
   }
   return (
-    <li ref={row}>
+    <li ref={row} className="line">
       <span>{name}</span>
-      {lastContacted && <span className="meta">Last contacted: {dateLabel(lastContacted, board.planningDate)}</span>}
+      {lastContacted && <small>Contacted {dateLabel(lastContacted, board.planningDate).toLowerCase()}</small>}
       <div className="choices">
         <label className="option">
           <input
@@ -172,7 +171,7 @@ function ContactRow({ contact }: { contact: Contact }) {
               )
             }
           />
-          Remind me on Today
+          Remind me
         </label>
         <ActionButton
           type="button"
@@ -181,15 +180,17 @@ function ContactRow({ contact }: { contact: Contact }) {
         >
           Contacted
         </ActionButton>
-        <button type="button" aria-label={`Edit ${name}`} onClick={() => setEditing(true)}>
-          Edit
+        <button type="button" className="icon" title="Edit" aria-label={`Edit ${name}`} onClick={() => setEditing(true)}>
+          <span aria-hidden="true">✎</span>
         </button>
         <ActionButton
           type="button"
+          className="icon"
+          title="Delete"
           aria-label={`Delete ${name}`}
           onClick={() => setAsking(true)}
         >
-          Delete
+          <span aria-hidden="true">×</span>
         </ActionButton>
       </div>
       {asking && (

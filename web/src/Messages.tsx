@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActionButton } from "./ActionButton.tsx";
-import { restoreFocus, rowControl } from "./focus.ts";
+import { restoreFocus, rowControls } from "./focus.ts";
 import { usePlanner } from "./usePlanner.ts";
 
 const NOTICE_MS = 10_000;
@@ -100,7 +100,7 @@ function Toast() {
   useEffect(() => {
     if (!closed) return;
     restoreFocus(() => [
-      closed.taskId ? rowControl(closed.taskId) : null,
+      ...(closed.taskId ? rowControls(closed.taskId) : []),
       document.querySelector<HTMLElement>("dialog h2") ?? document.querySelector<HTMLElement>(".card.active h2"),
     ]);
   }, [closed]);

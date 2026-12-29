@@ -54,7 +54,7 @@ later cards, and the calendar button goes to a date.
 | Add | Type at the bottom of the card | Type at the bottom of any card |
 | Complete | Tap the checkbox | Click it, or press Space on it |
 | Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, or press Alt+↑ and Alt+↓ on it |
-| Circle a must-do, or number it | ⋯ menu | ⋯ menu, or press `c` or `n` on the task |
+| Highlight a high-priority task | ⋯ menu | ⋯ menu, or press `c` on the task |
 | Move | ⋯ menu, then the card, or drag the handle to a tab | ⋯ menu, or drag to another card |
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
 | See details and history | Tap the task | Click the task |
@@ -62,8 +62,12 @@ later cards, and the calendar button goes to a date.
 Pressing `m` on a task opens its menu. Completing and removing both offer Undo. Removed tasks stay under
 Settings, where you can restore them.
 
+**This Week** also lists the tasks of tomorrow and the later days of the week, each with its day. They stay on
+those days' cards: complete, open or move them from either place. Their order is the order of their days.
+
 **Reminders** sit above your tasks on Today, one line each: work to review, deadlines, tasks that are ready to
-start, check-ins and people. Open a line to see its choices.
+start, and check-ins. Open a line to see its choices. Birthdays and contacts have a checkbox: tick it once you
+have been in touch.
 
 **Unfinished work** carries forward by itself. The third time, Today asks whether to keep it. If
 you skip the question, it stays available under “Reviews you skipped” and does not ask again. Weeks and months
@@ -71,10 +75,14 @@ work the same way, and you can review either one whenever you like. Someday neve
 
 **Deadlines** are separate from the day you plan to do something. A dated task comes to This Week seven days
 ahead and to Today two days ahead; both numbers are in Settings. If you choose a later day yourself, Horizon
-leaves it there until that day passes. Planning past a deadline asks first.
+leaves it there until that day passes. Planning past a deadline asks first. Tasks show the time that is left,
+such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by
+itself, in its usual place; tasks you highlight yourself go first. Point at the text, or open the task, for the exact deadline.
 
-**Waiting.** A task can wait for other tasks, for something outside Horizon, or both. Waiting tasks do not
-count as work to do and do not carry forward. A link can include a delay: one day means the next calendar day,
+**Waiting.** A task can wait for other tasks, for something outside Horizon, or both. A task that others wait for
+shows how many, as in “Home office (2 wtg)”; press that to list everything queued behind it, on any card. When a
+card does not show what a task waits for, one line at the end of the card leads to it. Waiting tasks do not count
+as work to do and do not carry forward. A link can include a delay: one day means the next calendar day,
 while 24 hours means exactly that. For something outside Horizon, such as an estimate, you say when it
 arrives; an optional check-in date only reminds you to ask.
 
@@ -238,7 +246,7 @@ cd web && npx playwright install chromium
 | Everything | `scripts/check.sh` |
 | Go rules, storage, import and HTTP | `go test ./...` |
 | Client types | `npm run typecheck` in `web/` |
-| Client labels | `npm test` in `web/` |
+| Client labels and deadlines | `npm test` in `web/` |
 | The built app in two browser sessions, one phone-sized | `npm run e2e` in `web/` |
 
 `scripts/check.sh` also runs the Python tests; set `PYTHON` to an interpreter that has `requirements.txt`.

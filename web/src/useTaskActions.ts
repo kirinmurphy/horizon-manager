@@ -34,11 +34,8 @@ export function useTaskActions() {
     reopen: (task: Task, card: CardView) =>
       on(task, { type: "reopen", undo: !card.past }, `Reopen “${task.text}”`),
 
-    circle: (task: Task) =>
-      on(task, { type: "mark", circled: !task.circled }, `${task.circled ? "Remove the circle from" : "Circle"} “${task.text}”`),
-
-    number: (task: Task) =>
-      on(task, { type: "mark", numbered: !task.numbered }, `${task.numbered ? "Remove the number from" : "Number"} “${task.text}”`),
+    highlight: (task: Task) =>
+      on(task, { type: "mark", circled: !task.circled }, `${task.circled ? "Remove the highlight from" : "Highlight"} “${task.text}”`),
 
     move: (task: Task, card: CardRef) =>
       on(task, { type: "move", card }, `Move “${task.text}” to ${cardLabel(card, today)}`),
@@ -65,7 +62,7 @@ export function useTaskActions() {
 }
 
 /** Where a one-step move would put a task, or undefined when it cannot go
- * further. Circled work always stays above the rest. */
+ * further. Highlighted work always stays above the rest. */
 export function stepTarget(task: Task, card: CardView, by: -1 | 1): { beforeId: string | null } | undefined {
   const at = card.open.findIndex((other) => other.id === task.id);
   const neighbor = card.open[at + by];

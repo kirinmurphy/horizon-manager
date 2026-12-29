@@ -16,8 +16,10 @@ type Task struct {
 
 	Card     Card
 	Position int
+	// Numbered is kept from an imported planner and not shown.
 	Numbered bool
-	Circled  bool
+	// Circled marks work the owner highlighted as high priority.
+	Circled bool
 
 	Deadline     Date
 	DeadlineTime string // HH:MM in the planning zone, or empty

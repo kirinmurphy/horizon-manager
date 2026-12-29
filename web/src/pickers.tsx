@@ -117,7 +117,7 @@ export function DelayFields({ value, onChange }: { value: Delay; onChange: (dela
   return (
     <fieldset className="inline" aria-describedby={hint}>
       <legend>Once that is done, wait</legend>
-      <label>
+      <label className="short">
         How long
         <input
           type="number"
@@ -128,7 +128,7 @@ export function DelayFields({ value, onChange }: { value: Delay; onChange: (dela
           onChange={(event) => onChange({ ...value, n: Math.max(0, Math.trunc(Number(event.target.value))) })}
         />
       </label>
-      <label>
+      <label className="medium">
         Unit
         <select
           value={value.kind || "days"}

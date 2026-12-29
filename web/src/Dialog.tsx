@@ -31,7 +31,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     >
       <header>
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="quiet" onClick={onClose}>
+        <button type="button" onClick={onClose}>
           Close
         </button>
       </header>

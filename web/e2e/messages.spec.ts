@@ -1,5 +1,5 @@
 import type { People } from "../src/api.ts";
-import { card, details, expect, list, menu, test } from "./horizon.ts";
+import { card, details, expect, list, menu, openWaiting, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
@@ -156,6 +156,7 @@ test("an own change beside an open edit is not reported as someone else's", asyn
   const { rev } = (await horizon.task(id)).task;
   await horizon.act({ type: "add_condition", taskId: id, rev, text: "the estimate" });
   const page = await desktop();
+  await openWaiting(page, "Today");
   const dialog = await details(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
   await text.fill("Alpha, reworded");

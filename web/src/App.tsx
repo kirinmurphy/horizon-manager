@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Board, type CardRef } from "./api.ts";
 import { Attention, CardReview } from "./Attention.tsx";
-import { CardPanel } from "./CardPanel.tsx";
+import { CardPanel, toDo } from "./CardPanel.tsx";
 import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { cardKey, cardLabel } from "./labels.ts";
@@ -104,10 +104,10 @@ function Planner({ board }: { board: Board }) {
     <NavigationProvider value={navigation}>
       <header className="top">
         <h1>Horizon</h1>
-        <button type="button" className="quiet" onClick={() => setOverlay({ kind: "people" })}>
+        <button type="button" onClick={() => setOverlay({ kind: "people" })}>
           People
         </button>
-        <button type="button" className="quiet" onClick={() => setOverlay({ kind: "data" })}>
+        <button type="button" onClick={() => setOverlay({ kind: "data" })}>
           Settings
         </button>
       </header>
@@ -130,11 +130,13 @@ function Planner({ board }: { board: Board }) {
       <nav className="tabs" aria-label="Cards">
         {COLUMNS.map((name, i) => {
           const card = board.cards[i];
+          const count = card ? toDo(card).length : 0;
           return (
             <button
               key={name}
               type="button"
               aria-current={i === active ? "page" : undefined}
+              data-kind={name.toLowerCase()}
               data-card-key={card && cardKey(card.card)}
               onClick={() => {
                 // Tapping the open tab again returns from an earlier or later card.
@@ -143,7 +145,7 @@ function Planner({ board }: { board: Board }) {
                 window.scrollTo({ top: 0 });
               }}
             >
-              {name} {card && card.open.length > 0 && <small aria-label={`${card.open.length} to do`}>{card.open.length}</small>}
+              {name} {count > 0 && <small aria-label={`${count} to do`}>{count}</small>}
             </button>
           );
         })}
@@ -163,7 +165,8 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
       // The board may have changed since the menu opened.
       const opened = overlay.card;
       const card = opened && (board.cards.find((c) => cardKey(c.card) === cardKey(opened.card)) ?? opened);
-      const task = card && [...card.open, ...card.waiting].find((other) => other.id === overlay.task.id);
+      const rows = card ? [...card.open, ...card.days, ...card.waiting, ...card.completed] : [];
+      const task = rows.flatMap((row) => [row, ...(row.queue ?? [])]).find((other) => other.id === overlay.task.id);
       return <TaskMenu key={overlay.task.id} task={task ?? overlay.task} card={card} start={overlay.start ?? "actions"} />;
     }
     case "link":

@@ -41,6 +41,24 @@ func TestFollowUpWaitsForItsPrerequisite(t *testing.T) {
 	equal(t, "history", r.history(measure), []string{"created", "completed", "completion_undone"})
 }
 
+func TestATaskListsTheQueueBehindIt(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	today := day("2027-03-01")
+	measure := r.add(today, "Measure the office")
+	desk := r.add(week("2027-03-01"), "Order a desk", after(measure, planner.Delay{Kind: planner.DelayDays, N: 1}))
+	build := r.add(someday, "Build the desk", after(desk, planner.Delay{}))
+	r.on(build, planner.Command{Type: "link", PrereqID: measure})
+	paint := r.add(someday, "Paint the desk", after(build, planner.Delay{}))
+	equal(t, "queue", ids(r.card(today).Open[0].Queue), []string{build, desk, paint})
+
+	// Until the delay has passed, the finished task still leads to the desk.
+	complete(r, measure)
+	equal(t, "after completing", ids(r.card(today).Completed[0].Queue), []string{desk, build, paint})
+	r.at("2027-03-02 09:00")
+	equal(t, "after the delay", len(r.card(today).Completed[0].Queue), 0)
+	equal(t, "behind the desk", ids(r.card(week("2027-03-01")).Open[0].Queue), []string{build, paint})
+}
+
 func TestDelaysAcrossClockChange(t *testing.T) {
 	// Clocks go forward at 02:00 on 2027-03-14 in this zone.
 	r := newRig(t, "2027-03-13 18:00")

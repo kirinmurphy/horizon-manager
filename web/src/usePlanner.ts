@@ -35,6 +35,8 @@ export type Outcome = { state: "saved"; actionId: string; subjectId?: string } |
 
 export interface Planner {
   board: Board;
+  /** The service's time, which keeps running while the service cannot be reached. */
+  now: number;
   /** Rises whenever the board was refreshed, so other views know to reload. */
   version: number;
   offline: boolean;
@@ -70,6 +72,9 @@ const QUESTIONS = new Set(["conflict", "deadline_conflict", "needs_resolution"])
 
 export function usePlannerState(): Omit<Planner, "board"> & { board: Board | null } {
   const [board, setBoard] = useState<Board | null>(null);
+  const [now, setNow] = useState(0);
+  /** How far the service's clock is ahead of this device's. */
+  const ahead = useRef(0);
   const [version, setVersion] = useState(0);
   const [offline, setOffline] = useState(false);
   const [running, setRunning] = useState<Unsaved[]>([]);
@@ -91,6 +96,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       // Answers can arrive out of order; an older one must not win.
       if (turn < applied.current) return;
       applied.current = turn;
+      ahead.current = Date.parse(next.now) - Date.now();
+      setNow(Date.parse(next.now));
       setBoard(next);
       setVersion((v) => v + 1);
     } catch {
@@ -101,7 +108,9 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
 
   useEffect(() => {
     const refreshIfVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState !== "visible") return;
+      setNow(Date.now() + ahead.current);
+      void refresh();
     };
     void refresh();
     const timer = setInterval(refreshIfVisible, REFRESH_MS);
@@ -206,6 +215,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   return useMemo(
     () => ({
       board,
+      now,
       version,
       offline,
       busy: running.length > 0,
@@ -224,7 +234,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       onlyOwnChanges: (id, from, to) => followOwn(id, from) === to,
       notify: setNotice,
     }),
-    [board, version, offline, running, unsaved, question, notice, send, refresh],
+    [board, now, version, offline, running, unsaved, question, notice, send, refresh],
   );
 }
 

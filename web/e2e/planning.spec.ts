@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { card, details, expect, handle, list, menu, test } from "./horizon.ts";
+import { card, details, expect, handle, list, menu, openWaiting, queue, test } from "./horizon.ts";
 
 async function drag(page: Page, from: Locator, to: Locator, depth: number) {
   const start = await from.boundingBox();
@@ -22,11 +22,12 @@ test("dragging with a mouse reorders, links and moves", async ({ horizon, deskto
   await drag(page, row("Bravo"), row("Alpha"), 0.5);
   await expect(page.getByText("“Bravo” waits for “Alpha”")).toBeVisible();
   await page.getByRole("button", { name: "Link them" }).click();
-  await expect(list(page, "Today", "Waiting")).toHaveText([/Bravo/]);
+  await expect(await queue(page, "Today", "Alpha")).toHaveText([/Bravo/]);
 
   await drag(page, row("Charlie"), card(page, "Tomorrow").getByRole("heading", { name: "Tomorrow" }), 0.5);
   await expect(list(page, "Tomorrow", "To do")).toHaveText([/Charlie/]);
-  await expect(list(page, "Today", "To do")).toHaveText([/Alpha/]);
+  await expect(page.getByRole("checkbox", { name: "Complete Charlie" })).toHaveCount(2);
+  await expect(card(page, "Today").getByRole("checkbox")).toHaveCount(1);
 });
 
 test("a task on a later card can be linked by dragging", async ({ horizon, desktop }) => {
@@ -104,7 +105,7 @@ test("a wait for another task can be found, changed and ended", async ({ horizon
   await picker.getByRole("button", { name: /^Measure the office/ }).click();
   await picker.getByLabel("How long").fill("2");
   await picker.getByRole("button", { name: "Link them" }).click();
-  await expect(list(page, "Today", "Waiting")).toContainText(["Waits for Measure the office, then 2 days later"]);
+  await expect(await queue(page, "Today", "Measure the office")).toContainText(["Waits for Measure the office, then 2 days later"]);
 
   const dialog = await details(page, "Order a desk");
   await dialog.getByRole("button", { name: "Change wait" }).click();
@@ -116,15 +117,13 @@ test("a wait for another task can be found, changed and ended", async ({ horizon
   await expect(list(page, "Today", "To do")).toHaveCount(3);
 });
 
-test("the keyboard reorders, circles, numbers and completes", async ({ horizon, desktop }) => {
+test("the keyboard reorders, highlights and completes", async ({ horizon, desktop }) => {
   await horizon.addToday("Alpha", "Bravo");
   const page = await desktop();
   const rows = list(page, "Today", "To do");
   await page.getByRole("button", { name: "Bravo", exact: true }).focus();
   await page.keyboard.press("Alt+ArrowUp");
   await expect(rows).toHaveText([/Bravo/, /Alpha/]);
-  await page.keyboard.press("n");
-  await expect(rows.first()).toContainText("1. Bravo");
   await page.getByRole("button", { name: "Alpha", exact: true }).focus();
   await page.keyboard.press("c");
   await expect(rows).toHaveText([/Alpha/, /Bravo/]);
@@ -179,7 +178,7 @@ test("planning past a deadline asks first", async ({ horizon, desktop }) => {
   await menu(page, "File the form", "Someday");
   await page.getByRole("dialog", { name: "Someday has no date" }).getByRole("button", { name: "Move anyway" }).click();
   await expect(list(page, "Someday", "To do")).toHaveText([/File the form/]);
-  await expect(page.getByRole("region", { name: "Deadlines" })).toContainText("Due Tomorrow, with no day planned");
+  await expect(page.getByRole("region", { name: "Deadlines" })).toContainText("Due tomorrow, no day planned");
 });
 
 test("removing a prerequisite asks about the tasks behind it", async ({ horizon, desktop }) => {
@@ -192,14 +191,14 @@ test("removing a prerequisite asks about the tasks behind it", async ({ horizon,
   await menu(page, "Measure the office", "Remove");
   const question = page.getByRole("dialog", { name: "Other tasks are waiting for this" });
   await question.getByRole("button", { name: "Cancel" }).click();
-  await expect(list(page, "Today", "Waiting")).toHaveCount(2);
+  await expect(await queue(page, "Today", "Measure the office")).toHaveCount(2);
 
   await menu(page, "Measure the office", "Remove");
   await question.getByRole("group", { name: "Order a desk" }).getByLabel("Stop waiting for it").check();
   await question.getByRole("group", { name: "Order shelves" }).getByLabel("Remove this too").check();
   await question.getByRole("button", { name: "Continue" }).click();
   await expect(list(page, "Today", "To do")).toHaveText([/Order a desk/]);
-  await expect(list(page, "Today", "Waiting")).toHaveCount(0);
+  await expect(card(page, "Today").getByText("wtg")).toHaveCount(0);
 });
 
 test("waiting for something outside Horizon", async ({ horizon, phone }) => {
@@ -209,6 +208,7 @@ test("waiting for something outside Horizon", async ({ horizon, phone }) => {
   await page.getByLabel("Waiting for").fill("the estimate");
   await page.getByLabel("Remind me to check in").check();
   await page.getByRole("button", { name: "Start waiting" }).tap();
+  await openWaiting(page, "Today");
   await expect(list(page, "Today", "Waiting")).toContainText(["Waiting for the estimate"]);
 
   const dialog = await details(page, "Compare quotes");
@@ -228,7 +228,7 @@ test("a removed prerequisite can be replaced", async ({ horizon, desktop }) => {
   await expect(question.getByRole("button", { name: "Continue" })).toBeDisabled();
   await question.getByRole("button", { name: /^New plan/ }).click();
   await question.getByRole("button", { name: "Continue" }).click();
-  await expect(list(page, "Today", "Waiting")).toContainText(["Waits for New plan"]);
+  await expect(await queue(page, "Today", "New plan")).toHaveText([/Order a desk/]);
 });
 
 test("a removed task can be restored from Settings", async ({ horizon, desktop }) => {

@@ -88,7 +88,7 @@ export function cardDates(card: CardRef): string {
     case "someday":
       return "No date";
     case "day":
-      return format(period, { weekday: "long", month: "long", day: "numeric" });
+      return format(period, { weekday: "short", month: "short", day: "numeric" });
     case "week":
       return `${format(period, { month: "short", day: "numeric" })} – ${format(addDays(period, 6), { month: "short", day: "numeric" })}`;
     case "month":
@@ -106,18 +106,71 @@ export function stepCard(card: CardRef, by: 1 | -1): CardRef {
   return { ...card, period: date.toISOString().slice(0, 10) };
 }
 
-export function deadlineLabel(task: Task, today: string): string {
-  const when = [dateLabel(task.deadline ?? "", today), task.deadlineTime].filter(Boolean).join(" ");
-  switch (task.deadlineState) {
-    case "overdue":
-      return `Overdue: ${when}`;
-    case "today":
-      return task.deadlineTime ? `Due today ${task.deadlineTime}` : "Due today";
-    case "conflict":
-      return task.card.kind === "someday" ? `Due ${when}, with no day planned` : `Planned after its deadline: ${when}`;
-    default:
-      return `Due ${when}`;
+/** The card named as briefly as a row allows: a day of the coming week by its weekday. */
+export function briefCardLabel(card: CardRef, today: string): string {
+  const period = card.period ?? "";
+  if (card.kind === "day" && period > addDays(today, 1) && period < addDays(today, 7)) return format(period, { weekday: "short" });
+  return cardLabel(card, today);
+}
+
+export interface Due {
+  /** The deadline as time from now, such as "Due in 6h". */
+  text: string;
+  /** The deadline itself. */
+  exact: string;
+  /** Close enough to highlight, or past. */
+  near: boolean;
+  /** Past, or planned for later than its deadline. */
+  urgent: boolean;
+}
+
+const MINUTE_MS = 60_000;
+const NEAR_MS = 12 * 60 * MINUTE_MS;
+
+/** Describes a task's deadline as of `now`. It is worked out here, not by the
+ * service, so that it stays right while the page is open and unable to refresh. */
+export function dueOf(task: Task, now: number, zone: string): Due | null {
+  if (!task.deadline) return null;
+  const today = dateIn(now, zone);
+  const days = (parse(task.deadline).getTime() - parse(today).getTime()) / DAY_MS;
+  const left = task.dueAt === undefined ? null : Date.parse(task.dueAt) - now;
+  const exact = [`Deadline ${format(task.deadline, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}`, task.deadlineTime]
+    .filter(Boolean)
+    .join(" ");
+  // The minute a deadline names is still in time.
+  if (days < 0 || (left !== null && left <= -MINUTE_MS)) {
+    const text = left !== null && left > -NEAR_MS ? `Overdue by ${duration(-left)}` : `Overdue since ${dayName(task.deadline, days, today)}`;
+    return { text, exact, near: true, urgent: true };
   }
+  const soon = left !== null && (days === 0 || left < NEAR_MS);
+  const when = !soon ? dayName(task.deadline, days, today) : left < MINUTE_MS ? "now" : `in ${duration(left)}`;
+  const conflict = task.deadlineState === "conflict";
+  const plan = task.card.kind === "someday" ? "no day planned" : "planned later";
+  return { text: conflict ? `Due ${when}, ${plan}` : `Due ${when}`, exact, near: soon || days === 0, urgent: conflict };
+}
+
+/** Whole hours once there are two or more, never more than is left. */
+function duration(ms: number): string {
+  const minutes = Math.ceil(ms / MINUTE_MS);
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes >= 120) return `${Math.floor(minutes / 60)}h`;
+  return minutes === 60 ? "1h" : `1h ${minutes - 60}m`;
+}
+
+/** A date within a sentence, by its weekday when that is less than a week away. */
+function dayName(date: string, days: number, today: string): string {
+  if (days === 0) return "today";
+  if (days === 1) return "tomorrow";
+  if (days === -1) return "yesterday";
+  if (Math.abs(days) < 7) return format(date, { weekday: "long" });
+  const year = date.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" as const };
+  return format(date, { month: "short", day: "numeric", ...year });
+}
+
+/** The calendar day of an instant in a time zone. */
+function dateIn(instant: number, zone: string): string {
+  // Swedish writes dates as YYYY-MM-DD.
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short" }).format(instant);
 }
 
 export function delayLabel(delay: Delay | undefined): string {

@@ -53,13 +53,10 @@ function Actions({ task, card, onStep }: { task: Task; card: CardView | null; on
       <button type="button" onClick={() => open({ kind: "task", taskId: task.id })}>
         Details and history
       </button>
-      <button type="button" onClick={run(() => actions.circle(task))}>
-        {task.circled ? "Remove circle" : "Circle as must do"}
+      <button type="button" onClick={run(() => actions.highlight(task))}>
+        {task.circled ? "Remove highlight" : "Highlight"}
       </button>
-      <button type="button" onClick={run(() => actions.number(task))}>
-        {task.numbered ? "Remove number" : "Number"}
-      </button>
-      {card && task.status === "open" && (
+      {card?.open.some((other) => other.id === task.id) && (
         <div className="pair">
           <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, card, up.beforeId))}>
             Move up

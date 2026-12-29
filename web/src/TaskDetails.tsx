@@ -40,6 +40,7 @@ function Placement({ task }: { task: Task }) {
   const { on } = useTaskActions();
   const today = board.planningDate;
   const card = cardLabel(task.card, today);
+  const active = task.status === "open" || task.status === "waiting";
   const status = {
     open: `To do on ${card}`,
     waiting: `Waiting on ${card}`,
@@ -50,6 +51,7 @@ function Placement({ task }: { task: Task }) {
     <>
       {task.status === "archived" && <h3>{task.text}</h3>}
       <p>{status}</p>
+      {task.autoReason && active && <p className="muted">Brought here because of its deadline</p>}
       {task.status === "archived" && (
         <p className="muted">Restoring it does not bring back waits between tasks that were dropped when it was removed.</p>
       )}
@@ -65,7 +67,7 @@ function Placement({ task }: { task: Task }) {
             Show card
           </button>
         )}
-        {(task.status === "open" || task.status === "waiting") && (
+        {active && (
           <button type="button" onClick={() => open({ kind: "menu", task, card: null, start: "move" })}>
             Move
           </button>
@@ -125,6 +127,7 @@ function EditForm({ task, gone }: { task: Task; gone: boolean }) {
   if (removed && !edit) return null;
   return (
     <form
+      className="panel"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -147,23 +150,23 @@ function EditForm({ task, gone }: { task: Task; gone: boolean }) {
         Task
         <textarea value={draft.text} onChange={(event) => change({ text: event.target.value })} rows={2} required maxLength={2000} />
       </label>
-      <label>
-        Project (optional)
-        <input value={draft.project} onChange={(event) => change({ project: event.target.value })} />
-      </label>
       <div className="inline">
-        <label>
-          Deadline (optional)
+        <label className="medium">
+          Deadline
           <input type="date" value={draft.deadline} onChange={(event) => change({ deadline: event.target.value })} />
         </label>
-        <label>
-          Time (optional)
+        <label className="medium">
+          Time
           <input
             type="time"
             value={draft.deadlineTime}
             disabled={!draft.deadline}
             onChange={(event) => change({ deadlineTime: event.target.value })}
           />
+        </label>
+        <label>
+          Project
+          <input value={draft.project} onChange={(event) => change({ project: event.target.value })} />
         </label>
       </div>
       <ActionButton type="submit" disabled={!edit || removed}>
@@ -176,7 +179,7 @@ function EditForm({ task, gone }: { task: Task; gone: boolean }) {
 function Waiting({ task }: { task: Task }) {
   if (!task.blockers?.length) return null;
   return (
-    <section>
+    <section className="panel">
       <h3>Waits for</h3>
       <ul>
         {task.blockers.map((blocker) => (
@@ -275,7 +278,7 @@ function FollowUps({ task }: { task: Task }) {
   const waiting = tasks?.filter((other) => task.dependents?.includes(other.id)) ?? [];
   if (waiting.length === 0) return null;
   return (
-    <section>
+    <section className="panel">
       <h3>Waiting for this</h3>
       <ul>
         {waiting.map((other) => (
@@ -293,7 +296,7 @@ function FollowUps({ task }: { task: Task }) {
 function History({ detail }: { detail: TaskDetail }) {
   const { board } = usePlanner();
   return (
-    <section>
+    <section className="panel">
       <h3>History</h3>
       {detail.history.length === 0 && <p className="muted">No history is kept for this task.</p>}
       <ol className="history" aria-label="History">
@@ -317,7 +320,7 @@ function Permanent({ detail: { task, history, backupsUntil } }: { detail: TaskDe
   const { on } = useTaskActions();
   const [asking, setAsking] = useState<"clear" | "erase" | null>(null);
   return (
-    <section>
+    <section className="panel">
       <h3>Permanent changes</h3>
       <div className="choices">
         <button type="button" disabled={history.length === 0} onClick={() => setAsking("clear")}>

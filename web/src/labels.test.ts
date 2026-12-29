@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { blockerLabel, cardLabel, dateLabel, nextFriday, stepCard } from "./labels.ts";
+import type { Task } from "./api.ts";
+import { blockerLabel, briefCardLabel, cardLabel, dateLabel, dueOf, nextFriday, stepCard } from "./labels.ts";
 
 const today = "2027-03-03"; // a Wednesday
 
@@ -33,4 +34,46 @@ test("a waiting line names the prerequisite and its delay", () => {
   expect(blockerLabel({ kind: "external", text: "the estimate", satisfied: false }, "UTC")).toBe(
     "Waiting for the estimate",
   );
+});
+
+const task: Task = { id: "1", rev: 1, text: "Send the form", card: { kind: "day", period: today }, circled: false, status: "open", carryovers: 0 };
+const NOON = Date.parse("2027-03-03T17:00:00Z"); // 12:00 in New York
+
+function due(deadline: string, dueAt?: string, now = NOON) {
+  return dueOf({ ...task, deadline, dueAt }, now, "America/New_York");
+}
+
+test("a deadline reads as time from now", () => {
+  expect(dueOf(task, NOON, "UTC")).toBeNull();
+  expect(due(today)).toMatchObject({ text: "Due today", near: true, urgent: false });
+  expect(due("2027-03-04")).toMatchObject({ text: "Due tomorrow", near: false });
+  expect(due("2027-03-05")?.text).toBe("Due Friday");
+  expect(due("2027-03-09")?.text).toBe("Due Tuesday");
+  expect(due("2027-03-10")?.text).toBe("Due Mar 10");
+  expect(due("2028-01-02")?.text).toBe("Due Jan 2, 2028");
+});
+
+test("a deadline with a time counts down once it is near", () => {
+  expect(due(today, "2027-03-03T23:00:00Z")).toMatchObject({ text: "Due in 6h", near: true, urgent: false });
+  expect(due(today, "2027-03-03T18:20:00Z")?.text).toBe("Due in 1h 20m");
+  expect(due(today, "2027-03-03T17:00:20Z")?.text).toBe("Due now");
+  expect(due("2027-03-04", "2027-03-04T14:00:00Z")).toMatchObject({ text: "Due tomorrow", near: false });
+  // Shortly before midnight, an hour just after it is close too.
+  const late = Date.parse("2027-03-04T04:00:00Z");
+  expect(due("2027-03-04", "2027-03-04T06:00:00Z", late)).toMatchObject({ text: "Due in 2h", near: true });
+});
+
+test("a passed deadline is overdue, by the planning time zone", () => {
+  expect(due(today, "2027-03-03T17:00:00Z")?.text).toBe("Due now");
+  expect(due(today, "2027-03-03T16:15:00Z")).toMatchObject({ text: "Overdue by 45m", near: true, urgent: true });
+  expect(due("2027-03-02")).toMatchObject({ text: "Overdue since yesterday", near: true, urgent: true });
+  expect(due("2027-03-01")?.text).toBe("Overdue since Monday");
+  // 02:00 in London is still the evening before in New York.
+  expect(due(today, undefined, Date.parse("2027-03-04T02:00:00Z"))?.text).toBe("Due today");
+});
+
+test("a week names its days briefly", () => {
+  expect(briefCardLabel({ kind: "day", period: "2027-03-04" }, today)).toBe("Tomorrow");
+  expect(briefCardLabel({ kind: "day", period: "2027-03-06" }, today)).toBe("Sat");
+  expect(briefCardLabel({ kind: "day", period: "2027-03-12" }, today)).toBe("Fri, Mar 12");
 });

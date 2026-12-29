@@ -1,4 +1,4 @@
-import { card, details, expect, list, menu, test } from "./horizon.ts";
+import { card, details, expect, list, menu, queue, test } from "./horizon.ts";
 
 // These run the real program on the real clock.
 test.use({ at: "" });
@@ -8,17 +8,16 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
   await onPhone.getByLabel("Add a task to Today").fill("Measure the office");
   await onPhone.keyboard.press("Enter");
   await expect(list(onPhone, "Today", "To do")).toHaveText([/Measure the office/]);
-  await menu(onPhone, "Measure the office", "Circle as must do");
-  await expect(card(onPhone, "Today").getByText("(must do)")).toBeAttached();
+  await menu(onPhone, "Measure the office", "Highlight");
+  await expect(card(onPhone, "Today").getByText("(high priority)")).toBeAttached();
 
   const onDesktop = await desktop();
-  await menu(onDesktop, "Measure the office", "Number");
-  await expect(list(onDesktop, "Today", "To do")).toHaveText([/1\. Measure the office \(must do\)/]);
+  await expect(list(onDesktop, "Today", "To do")).toHaveText([/Measure the office \(high priority\)/]);
   await menu(onDesktop, "Measure the office", "Add a follow-up task…");
   await onDesktop.getByLabel("Follow-up task").fill("Order a desk");
   await expect(onDesktop.getByText("“Order a desk” waits for “Measure the office”")).toBeVisible();
   await onDesktop.getByRole("button", { name: "Add follow-up" }).click();
-  await expect(list(onDesktop, "Today", "Waiting")).toHaveText([/Order a desk/]);
+  await expect(await queue(onDesktop, "Today", "Measure the office")).toHaveText([/Order a desk/]);
 
   await onPhone.reload();
   await expect(list(onPhone, "Today", "To do")).toHaveCount(1);
@@ -29,8 +28,8 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
 
   await onDesktop.reload();
   await onDesktop.getByRole("checkbox", { name: "Reopen Measure the office" }).click();
-  await expect(list(onDesktop, "Today", "Waiting")).toHaveText([/Order a desk/]);
-  await expect(list(onDesktop, "Today", "To do")).toHaveText([/Measure the office/]);
+  await expect(await queue(onDesktop, "Today", "Measure the office")).toHaveText([/Order a desk/]);
+  await expect(onDesktop.getByRole("checkbox", { name: "Complete Order a desk" })).toHaveCount(0);
 
   const dialog = await details(onDesktop, "Measure the office");
   await expect(dialog.getByText(/^Completed/)).toHaveCount(1);

@@ -1,20 +1,50 @@
 :root {
   color-scheme: light dark;
-  --desk: light-dark(#f1ede4, #1c1b19);
-  --card: light-dark(#fffdf7, #292724);
-  --ink: light-dark(#26241f, #ece7dc);
-  --faint: light-dark(#6a655a, #aaa395);
-  --rule: light-dark(#d9e2ea, #3b3a37);
-  --margin: light-dark(#c8443a, #e2776c);
-  --edge: light-dark(#d8d1c2, #45413b);
-  --field: light-dark(#8c8575, #857e72);
-  --accent: light-dark(#1f5f8b, #86bfe6);
-  --target: light-dark(#dcebf6, #2c4152);
+  --desk: light-dark(#e3e9f0, #141a21);
+  --card: light-dark(#fcfdff, #1e262f);
+  --panel: light-dark(#f0f4f8, #26303b);
+  --button: light-dark(#e2e9f1, #33404e);
+  --ink: light-dark(#1c2632, #e3eaf2);
+  --faint: light-dark(#526071, #a3b1c0);
+  --rule: light-dark(#d5dee7, #33404d);
+  --edge: light-dark(#b9c6d3, #45566a);
+  --field: light-dark(#78879a, #7d8ea1);
+  --accent: light-dark(#1b6e45, #7ed3a3);
+  --highlight: light-dark(#cdeed9, #1f4d36);
+  --danger: light-dark(#a8261c, #ff9d92);
+  --target: light-dark(#d6e6f7, #2a435c);
+  --today: light-dark(#1b8050, #5cc48c);
+  --tomorrow: light-dark(#2468ad, #82b8ee);
+  --week: light-dark(#6a4fb3, #b7a3ee);
+  --month: light-dark(#0d7480, #67c6d1);
+  --someday: light-dark(#5a6878, #a3b1c0);
   --tap: 2.75rem;
   --tabs: calc(3.4rem + env(safe-area-inset-bottom));
   font: 1rem/1.4 system-ui, sans-serif;
   color: var(--ink);
   background: var(--desk);
+}
+
+/* Each card keeps one color, wherever it is named. */
+[data-kind="today"] {
+  --hue: var(--today);
+}
+
+[data-kind="tomorrow"],
+[data-kind="day"] {
+  --hue: var(--tomorrow);
+}
+
+[data-kind="week"] {
+  --hue: var(--week);
+}
+
+[data-kind="month"] {
+  --hue: var(--month);
+}
+
+[data-kind="someday"] {
+  --hue: var(--someday);
 }
 
 *,
@@ -59,11 +89,6 @@ h3 {
   font-size: 0.95rem;
 }
 
-h4 {
-  margin-top: 0.75rem;
-  font-size: 0.9rem;
-}
-
 small,
 .meta,
 .muted {
@@ -76,7 +101,12 @@ small,
 }
 
 .urgent {
-  color: var(--margin);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.near {
+  color: inherit;
   font-weight: 600;
 }
 
@@ -105,7 +135,7 @@ button,
   padding: 0.3rem 0.8rem;
   border: 1px solid var(--edge);
   border-radius: 0.5rem;
-  background: var(--card);
+  background: var(--button);
   text-decoration: none;
   cursor: pointer;
   touch-action: manipulation;
@@ -148,7 +178,7 @@ button.text {
 }
 
 .danger {
-  color: var(--margin);
+  color: var(--danger);
 }
 
 :focus-visible {
@@ -225,6 +255,36 @@ form {
   flex: 1 1 8rem;
 }
 
+.inline > .short {
+  flex: 0 0 4.5rem;
+}
+
+.inline > .medium {
+  flex: 0 1 9.5rem;
+}
+
+.inline > .month {
+  flex: 0 1 8rem;
+}
+
+/* A short value beside its label instead of below it. */
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.field input:not([type="checkbox"], [type="radio"]) {
+  flex: none;
+  width: 4.5rem;
+}
+
+.field input.zone {
+  flex: 0 1 15rem;
+  min-width: 0;
+}
+
 .choices {
   display: flex;
   flex-wrap: wrap;
@@ -258,10 +318,14 @@ form {
 .top {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.5rem;
   max-width: 100rem;
   margin: 0 auto;
-  padding: 0.5rem 1rem;
+  padding: 0.4rem 1rem;
+}
+
+.top button {
+  background: var(--card);
 }
 
 .top h1 {
@@ -273,7 +337,7 @@ form {
   top: 0;
   z-index: 2;
   padding: 0.6rem 1rem;
-  border-block: 1px solid var(--margin);
+  border-block: 1px solid var(--danger);
   background: var(--card);
 }
 
@@ -345,7 +409,7 @@ dialog .toast {
   display: none;
   align-content: start;
   padding: 0.75rem 1rem 1rem;
-  border-top: 3px solid var(--margin);
+  border-top: 4px solid var(--hue);
   background: var(--card);
 }
 
@@ -360,9 +424,24 @@ dialog .toast {
   gap: 0.5rem;
 }
 
+.card .title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  min-width: 0;
+  /* Beside one row of buttons, a single line sits in their middle. */
+  padding-block: 0.5rem;
+}
+
+.card h2 {
+  color: var(--hue);
+}
+
 .card nav {
   display: flex;
   align-items: center;
+  flex: none;
 }
 
 .card nav button {
@@ -403,16 +482,8 @@ dialog .toast {
   height: 100%;
 }
 
-.person {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.card > .quiet {
-  padding-inline: 0;
-  border-inline-width: 0;
+.card > button {
+  margin-top: 0.75rem;
 }
 
 .card > .muted {
@@ -432,22 +503,79 @@ dialog .toast {
   align-items: start;
   gap: 0.25rem;
   position: relative;
+  padding-inline-start: 0.35rem;
   border-bottom: 1px solid var(--rule);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
 
+/* Everything about a task shares its line until there is no more room. */
 .task .body {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: 0 0.6rem;
   min-width: 0;
-  padding-bottom: 0.3rem;
+  /* As tall as the checkbox beside it, so their middles line up. */
+  min-height: 2.75rem;
 }
 
 .task .text {
-  width: 100%;
-  /* As tall as the checkbox beside it, so their middles line up. */
+  flex: 1 1 auto;
   min-height: 2.75rem;
+}
+
+.task small {
+  /* On a line of its own, it sits close under the text. */
+  margin-block: -0.3rem 0.1rem;
+  overflow-wrap: anywhere;
+}
+
+.task .place {
+  padding: 0 0.45rem;
+  border: 1px solid var(--hue);
+  border-radius: 0.6rem;
+  color: var(--hue);
+}
+
+.task .waits {
+  flex-basis: 100%;
+  margin-bottom: 0.4rem;
+}
+
+.queue-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  /* The part to press is taller than the part to see. */
+  margin-block: -0.5rem;
+  margin-inline-start: -0.3rem;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.queue-toggle::after {
+  content: "›";
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.queue-toggle[aria-expanded="true"]::after {
+  rotate: 90deg;
+}
+
+.queue {
+  margin-inline-start: 1.3rem;
+  border-inline-start: 3px solid var(--edge);
+  background: var(--panel);
 }
 
 .check,
@@ -461,18 +589,18 @@ dialog .toast {
   cursor: pointer;
 }
 
-.circled .text {
-  width: auto;
-  padding: 0.15rem 0.9rem;
-  margin-inline-start: -0.5rem;
-  border: 2px solid var(--margin);
-  margin-bottom: 0.2rem;
-  border-radius: 1.4rem / 1.1rem;
+.highlighted {
+  background: var(--highlight);
+  box-shadow: inset 4px 0 var(--accent);
+}
+
+.highlighted .text {
   font-weight: 600;
 }
 
-.number {
-  font-weight: 700;
+/* Small print is too faint on the fill. */
+.highlighted small:not(.urgent, .place) {
+  color: inherit;
 }
 
 .done .text,
@@ -508,7 +636,7 @@ dialog .toast {
   opacity: 0.45;
 }
 
-.drop-link {
+.task.drop-link {
   background: var(--target);
   outline: 2px solid var(--accent);
 }
@@ -538,24 +666,24 @@ summary {
   cursor: pointer;
 }
 
+.waiting > summary {
+  color: var(--faint);
+}
+
 .notes {
   margin-top: 0.75rem;
 }
 
 .notes button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
   width: 100%;
   padding-inline: 0;
   border-inline-width: 0;
   color: var(--faint);
   text-align: start;
-}
-
-.notes small {
-  display: block;
-}
-
-.attention {
-  margin-block: 0.5rem 0.75rem;
 }
 
 .attention .reminder {
@@ -615,11 +743,15 @@ summary {
   display: none;
 }
 
-.attention li,
+.attention li:not(:has(> .task)),
 .review li,
-dialog section li {
+dialog .panel li {
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--rule);
+}
+
+dialog .panel li:last-child {
+  border-bottom: 0;
 }
 
 .capture {
@@ -650,6 +782,10 @@ dialog section li {
   background: var(--desk);
 }
 
+.tabs small {
+  color: inherit;
+}
+
 .tabs button {
   /* Longer names get more room, so a two-digit count still fits. */
   flex: 1 1 auto;
@@ -663,7 +799,8 @@ dialog section li {
 }
 
 .tabs [aria-current] {
-  border-top-color: var(--margin);
+  border-top-color: var(--hue);
+  color: var(--hue);
   font-weight: 700;
 }
 
@@ -678,7 +815,7 @@ dialog {
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 0;
-  border-top: 3px solid var(--margin);
+  border-top: 4px solid var(--accent);
   border-radius: 0.75rem 0.75rem 0 0;
   color: var(--ink);
   background: var(--card);
@@ -707,6 +844,79 @@ dialog > header h2 {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow-wrap: anywhere;
+}
+
+/* One subject of a dialog, set apart from the next. */
+.panel {
+  padding: 0.6rem 0.75rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  background: var(--panel);
+}
+
+dialog > * + .panel {
+  margin-top: 0.75rem;
+}
+
+/* The place for messages comes between them. */
+dialog > header + div + .panel {
+  margin-top: 0;
+}
+
+.panel > p + button {
+  margin-top: 0.5rem;
+}
+
+.panel h3 {
+  margin-top: 0;
+}
+
+.panel > ul + form {
+  margin-top: 0.6rem;
+}
+
+details.panel {
+  padding-block: 0;
+}
+
+.panel button[type="submit"] {
+  justify-self: start;
+}
+
+/* One entry on one line: what it is, a detail, then what can be done with it. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.6rem;
+}
+
+.line > :first-child {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+.line > .confirm {
+  flex-basis: 100%;
+}
+
+.line .choices {
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.line .option {
+  gap: 0.4rem;
+  margin-inline-end: 0.25rem;
+}
+
+.line button:not(.text) {
+  padding-inline: 0.6rem;
+}
+
+.icon {
+  min-width: var(--tap);
+  font-size: 1.15rem;
 }
 
 dialog footer {
@@ -740,6 +950,7 @@ dialog footer {
   border-width: 0 0 1px;
   border-color: var(--rule);
   border-radius: 0;
+  background: var(--panel);
   text-align: start;
 }
 
@@ -769,7 +980,7 @@ dialog footer {
 .confirm {
   margin-top: 0.5rem;
   padding: 0.75rem;
-  border: 1px solid var(--margin);
+  border: 1px solid var(--danger);
   border-radius: 0.5rem;
 }
 
@@ -852,6 +1063,28 @@ dd {
 @media (min-width: 900px) and (pointer: fine) {
   :root {
     --tap: 2.5rem;
+  }
+
+  .card {
+    padding-inline: 0.75rem;
+  }
+
+  .check,
+  .blocked-mark {
+    width: 2.1rem;
+    margin-inline-start: -0.2rem;
+  }
+
+  .task {
+    column-gap: 0.1rem;
+  }
+
+  .task .body {
+    column-gap: 0.4rem;
+  }
+
+  .more {
+    min-width: 1.75rem;
   }
 }
 

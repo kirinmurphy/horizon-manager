@@ -135,7 +135,7 @@ test("work released after its day asks for a new one", async ({ horizon, desktop
   await expect(available).toContainText("Compare quotes");
   await available.getByText("Compare quotes").click();
   await expect(available).toContainText("Was planned for Mon, Mar 1");
-  await expect(available).toContainText("Overdue: Yesterday");
+  await expect(available).toContainText("Overdue since yesterday");
   await available.getByRole("button", { name: "Tomorrow" }).click();
   await page.getByRole("button", { name: "Move anyway" }).click();
   await expect(list(page, "Tomorrow", "To do")).toHaveText([/Compare quotes/]);
@@ -178,7 +178,7 @@ test("a birthday shows two days before and on the day only", async ({ horizon, p
   horizon.setClock("2027-03-03T09:00:00Z");
   await page.reload();
   await expect(reminder).toContainText("Robin Example’s birthday is today");
-  await reminder.getByRole("button", { name: "Contacted" }).tap();
+  await reminder.getByRole("checkbox", { name: "Contacted: Robin Example" }).tap();
   await expect(reminder).toHaveCount(0);
 });
 
@@ -190,7 +190,7 @@ test("a check-in reminds without ending the wait", async ({ horizon, desktop }) 
   await page.getByLabel("Remind me to check in").check();
   await expect(page.getByLabel("Check in on")).toHaveValue("2027-03-05");
   await page.getByRole("button", { name: "Start waiting" }).click();
-  await expect(list(page, "Today", "Waiting")).toHaveCount(1);
+  await expect(page.getByText("1 waiting on something else")).toBeVisible();
 
   horizon.setClock("2027-03-05T09:00:00Z");
   await page.reload();
@@ -244,13 +244,13 @@ test("Today keeps each reminder to one line until it is opened", async ({ horizo
   // A person has only one answer, so it needs no opening.
   const people = now.getByRole("region", { name: "Get in touch" });
   await expect(people).toContainText("Get in touch with Kim Example");
-  await people.getByRole("button", { name: "Contacted" }).tap();
+  await people.getByRole("checkbox", { name: "Contacted: Get in touch with Kim Example" }).tap();
   await expect(people).toHaveCount(0);
 
   await reminder(page, "File the form").tap();
   await deadlines.getByRole("button", { name: "Change deadline" }).tap();
   const task = page.getByRole("dialog", { name: "Task" });
-  await task.getByLabel("Deadline (optional)").fill("");
+  await task.getByLabel("Deadline").fill("");
   await task.getByRole("button", { name: "Save" }).tap();
   await expect(deadlines).toHaveCount(0);
 });
@@ -277,9 +277,9 @@ test("a deadline set in the details brings the task to Today", async ({ horizon,
   await horizon.act({ type: "create", text: "Renew the lease", card: { kind: "month", period: "2027-03-01" } });
   const page = await desktop();
   const dialog = await details(page, "Renew the lease");
-  await dialog.getByLabel("Deadline (optional)").fill("2027-03-03");
-  await dialog.getByLabel("Time (optional)").fill("14:30");
+  await dialog.getByLabel("Deadline").fill("2027-03-03");
+  await dialog.getByLabel("Time").fill("14:30");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(list(page, "Today", "To do")).toContainText(["Due Wed, Mar 3 14:30Brought to Today because of its deadline"]);
+  await expect(list(page, "Today", "To do")).toContainText(["Due Wednesday"]);
   await expect(card(page, "This Month").getByRole("list", { name: "Moved from here" })).toContainText("Brought to Today");
 });

@@ -147,7 +147,8 @@ export function list(page: Page, cardName: string, name: "To do" | "Waiting" | "
 }
 
 export async function menu(page: Page, task: string, ...path: string[]) {
-  await page.getByRole("button", { name: `Actions for ${task}` }).click();
+  // A week repeats the tasks of its days.
+  await page.getByRole("button", { name: `Actions for ${task}` }).first().click();
   for (const name of path) await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
 }
 
@@ -172,6 +173,18 @@ export async function typeDate(page: Page, month: string, day: string, year: str
 export function reminder(page: Page, text: string): Locator {
   // Browsers give the line of a details element no role to find it by.
   return card(page, "Today").locator("summary", { hasText: text });
+}
+
+/** Opens the queue of tasks behind one, and returns its rows. */
+export async function queue(page: Page, cardName: string, task: string): Promise<Locator> {
+  const toggle = card(page, cardName).getByRole("button", { name: `waiting for ${task}` });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  return card(page, cardName).getByRole("list", { name: `Waiting for ${task}` }).getByRole("listitem");
+}
+
+/** Opens a card's line of tasks that wait for something it does not show. */
+export async function openWaiting(page: Page, cardName: string) {
+  await card(page, cardName).locator("summary", { hasText: "waiting on something else" }).click();
 }
 
 /** The handle that a finger drags a task by. Screen readers do not see it. */

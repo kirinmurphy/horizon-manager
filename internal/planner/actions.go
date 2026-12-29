@@ -24,7 +24,6 @@ type Command struct {
 	Deadline     *string `json:"deadline,omitempty"`
 	DeadlineTime *string `json:"deadlineTime,omitempty"`
 	Circled      *bool   `json:"circled,omitempty"`
-	Numbered     *bool   `json:"numbered,omitempty"`
 
 	Card     *Card  `json:"card,omitempty"`
 	BeforeID string `json:"beforeId,omitempty"`
@@ -480,10 +479,6 @@ func (p *Planner) mark(c Command) (string, error) {
 	if c.Circled != nil && *c.Circled != t.Circled {
 		t.Circled = *c.Circled
 		data["circled"] = t.Circled
-	}
-	if c.Numbered != nil && *c.Numbered != t.Numbered {
-		t.Numbered = *c.Numbered
-		data["numbered"] = t.Numbered
 	}
 	if len(data) > 0 {
 		p.record(t.ID, "marked", Owner, Event{Data: data})

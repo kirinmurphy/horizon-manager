@@ -487,12 +487,16 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 - [x] An accepted unreadable timestamp was stored as no time — fixed (fa5b3d5)
 - [x] A dropped mark on an imported birthday was not reported — fixed (fa5b3d5)
 - [x] The deletion notes left out the import report — fixed (fa5b3d5)
+- [x] A late "Contacted" answer silenced next year's birthday reminder — fixed (04f75b5)
+- [x] A task moved past This Week showed no warning for a deadline three to seven days away — fixed (04f75b5)
+- [x] Undoing a removal moved waiting and newly available tasks to Today — fixed (04f75b5)
 
 ### Verification
 
 - Validation pass 1 at 6b71a2a (fresh-context subagent): 1 blocking, 7 actionable, 6 notes. All were fixed, notes included.
 - Validation pass 2 at efca189 (fresh-context subagent): 4 blocking, 11 actionable, 5 notes. All were fixed, notes included.
-- `scripts/check.sh` at fa5b3d5: Python 85 tests, Go vet and tests, 4 unit tests and 43 browser tests passed. The repository has no CI.
+- Validation pass 3 at fa5b3d5 (fresh-context subagent): 1 blocking, 2 actionable, 4 notes. All were fixed, notes included.
+- `scripts/check.sh` at 04f75b5: Python 85 tests, Go vet and tests, 4 unit tests and 44 browser tests passed. The repository has no CI.
 
 ## Follow-up discussion after using v1
 

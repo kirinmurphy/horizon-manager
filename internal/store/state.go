@@ -344,7 +344,8 @@ func saveHistory(tx *sql.Tx, p *planner.Planner) error {
 		if _, err := tx.Exec("UPDATE events SET other_id='' WHERE other_id=?", id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("DELETE FROM legacy_records WHERE record_id=?", id); err != nil {
+		// Found by the ID inside it: what record_id holds has changed over time.
+		if _, err := tx.Exec("DELETE FROM legacy_records WHERE kind='item' AND payload->>'$.id'=?", id); err != nil {
 			return err
 		}
 	}

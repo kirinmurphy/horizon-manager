@@ -84,10 +84,8 @@ type source struct {
 	config config
 }
 
-// takeSource copies the Python store and its configuration into keep, then
-// reads the copy. The original database is only ever opened for reading, though
-// SQLite may leave its empty -wal and -shm helper files next to it.
-func takeSource(from, keep string) (source, error) {
+// findSource reads the configuration, and checks that there is a store with it.
+func findSource(from string) (source, error) {
 	var s source
 	raw, err := os.ReadFile(filepath.Join(from, sourceConfig))
 	if err != nil {
@@ -97,47 +95,52 @@ func takeSource(from, keep string) (source, error) {
 		return s, fmt.Errorf("%s: %w", sourceConfig, err)
 	}
 	s.config.text = string(raw)
-	if _, err := os.Stat(filepath.Join(from, sourceDB)); err != nil {
-		return s, err
-	}
+	_, err = os.Stat(filepath.Join(from, sourceDB))
+	return s, err
+}
+
+// take copies the Python store and its configuration into keep, then reads the
+// copy. The original database is only ever opened for reading, though SQLite may
+// leave its empty -wal and -shm helper files next to it.
+func (s *source) take(from, keep string) error {
 	if err := os.MkdirAll(keep, 0o700); err != nil {
-		return s, err
+		return err
 	}
 	// The copy replaces an earlier one, which must never be the original itself.
 	original, err := os.Stat(from)
 	if err != nil {
-		return s, err
+		return err
 	}
 	kept, err := os.Stat(keep)
 	if err != nil {
-		return s, err
+		return err
 	}
 	if os.SameFile(original, kept) {
-		return s, fmt.Errorf("%s is the original planner's own directory; import into an unused directory", keep)
+		return fmt.Errorf("%s is the original planner's own directory; import into an unused directory", keep)
 	}
 	copied := filepath.Join(keep, sourceDB)
 	if err := os.Remove(copied); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return s, err
+		return err
 	}
-	if err := os.WriteFile(filepath.Join(keep, sourceConfig), raw, 0o600); err != nil {
-		return s, err
+	if err := os.WriteFile(filepath.Join(keep, sourceConfig), []byte(s.config.text), 0o600); err != nil {
+		return err
 	}
 	live, err := store.OpenReadOnly(filepath.Join(from, sourceDB))
 	if err != nil {
-		return s, err
+		return err
 	}
 	if err := errors.Join(store.SnapshotDB(live, copied), live.Close()); err != nil {
-		return s, fmt.Errorf("snapshot of the original store: %w", err)
+		return fmt.Errorf("snapshot of the original store: %w", err)
 	}
 	db, err := store.OpenReadOnly(copied)
 	if err != nil {
-		return s, err
+		return err
 	}
 	defer db.Close()
 	if err := checkShape(db); err != nil {
-		return s, err
+		return err
 	}
-	return s, s.read(db)
+	return s.read(db)
 }
 
 var knownColumns = map[string][]string{

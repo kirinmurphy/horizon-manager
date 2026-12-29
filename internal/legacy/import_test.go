@@ -269,8 +269,11 @@ func TestSavedRecordsAreCheckedAgainstTheSource(t *testing.T) {
 		"date":    func(s *planner.State) { s.Birthdays["b1"].Day = 28 },
 		"flag":    func(s *planner.State) { s.Contacts["c1"].Flagged = false },
 	} {
-		src, err := takeSource(o.dir, filepath.Join(t.TempDir(), "copy"))
+		src, err := findSource(o.dir)
 		if err != nil {
+			t.Fatal(err)
+		}
+		if err := src.take(o.dir, filepath.Join(t.TempDir(), "copy")); err != nil {
 			t.Fatal(err)
 		}
 		m := newMapper(options(o, ""), loc, src)
@@ -460,5 +463,62 @@ func TestImportAsksBeforeShorteningAReminderWindow(t *testing.T) {
 	}
 	if lead := readBack(t, opt.To).Settings.BirthdayLead; lead != 60 {
 		t.Fatalf("lead = %d", lead)
+	}
+}
+
+func TestErasingAnImportedRecordErasesItsOriginal(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	o.add(item{ID: "config", ListID: "today", Text: "Set up the printer", SortOrder: 20})
+	for name, key := range map[string]string{"as imported now": "item:config", "as imported before": "earlier-key"} {
+		t.Run(name, func(t *testing.T) {
+			to := filepath.Join(t.TempDir(), "v1")
+			if _, err := Import(options(o, to)); err != nil {
+				t.Fatal(err)
+			}
+			db, err := sql.Open("sqlite", filepath.Join(to, "planner.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = db.Exec("UPDATE legacy_records SET record_id=? WHERE record_id='item:config'", key)
+			if err := errors.Join(err, db.Close()); err != nil {
+				t.Fatal(err)
+			}
+			before := readBack(t, to)
+			s, err := store.Open(store.Options{Dir: to, Zone: zone, Now: func() time.Time { return now }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = s.Do(planner.Command{ID: "00000000-0000-4000-8000-000000000001", Type: "erase", TaskID: "config", Rev: &before.Tasks["config"].Rev, Confirm: true})
+			if err := errors.Join(err, s.Close()); err != nil {
+				t.Fatal(err)
+			}
+			after := readBack(t, to)
+			if len(after.Legacy) != len(before.Legacy)-1 {
+				t.Fatalf("%d originals became %d", len(before.Legacy), len(after.Legacy))
+			}
+			for _, r := range after.Legacy {
+				if strings.Contains(string(r.Payload), "Set up the printer") {
+					t.Fatalf("%s still holds the erased text", r.RecordID)
+				}
+			}
+		})
+	}
+}
+
+func TestImportLeavesADirectoryInUseAlone(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	to := t.TempDir()
+	claim, err := store.ClaimUnused(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer claim.Close()
+	if _, err := Import(options(o, to)); err == nil {
+		t.Fatal("imported into a directory another import is filling")
+	}
+	if _, err := os.Stat(filepath.Join(to, keepDir)); err == nil {
+		t.Fatal("replaced the other import's copy")
 	}
 }

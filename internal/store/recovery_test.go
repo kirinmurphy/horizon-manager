@@ -411,7 +411,7 @@ func TestRecoveryRefusesPartOfAnotherPlanner(t *testing.T) {
 		if err := RestoreTo(r.s.backupPath(b.Name), dir); err == nil {
 			t.Fatalf("restored beside %s", suffix)
 		}
-		if err := CreateImported(dir, nil, nil, nil, r.now, nil); err == nil {
+		if _, err := ClaimUnused(dir); err == nil {
 			t.Fatalf("imported beside %s", suffix)
 		}
 		if raw, err := os.ReadFile(left); err != nil || string(raw) != "from another planner" {
@@ -585,7 +585,12 @@ func TestAnImportHasItsDirectoryToItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := planner.NewState(planner.DefaultSettings(testZone))
-	err := CreateImported(dir, state, nil, nil, time.Now(), func(*planner.State) error {
+	claim, err := ClaimUnused(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer claim.Close()
+	err = claim.CreateImported(state, nil, nil, time.Now(), func(*planner.State) error {
 		if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
 			t.Errorf("others can read the directory: %v, %v", info.Mode(), err)
 		}
@@ -597,5 +602,35 @@ func TestAnImportHasItsDirectoryToItself(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestARecoveryHasItsDirectoryToItself(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	r.add(day("2027-03-01"), "Kept")
+	backup, err := r.s.BackUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other, err := ClaimUnused(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RestoreTo(r.s.backupPath(backup.Name), dir); err == nil || HasPlanner(dir) {
+		t.Fatalf("recovered into a directory being filled: %v", err)
+	}
+	other.Close()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := RestoreTo(r.s.backupPath(backup.Name), dir); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("others can read the directory: %v, %v", info.Mode(), err)
 	}
 }

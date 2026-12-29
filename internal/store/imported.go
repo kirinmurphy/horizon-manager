@@ -38,9 +38,17 @@ func OpenReadOnly(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// claimUnused locks dir for filling with a new planner, so that no service can
-// start one there meanwhile, and makes it private before any data arrives.
-func claimUnused(dir string) (*os.File, error) {
+// Claim holds an unused directory while it is filled with a new planner, so that
+// nothing else can start or fill one there meanwhile.
+type Claim struct {
+	dir  string
+	lock *os.File
+}
+
+func (c *Claim) Close() error { return c.lock.Close() }
+
+// ClaimUnused claims dir, and makes it private before any data arrives.
+func ClaimUnused(dir string) (*Claim, error) {
 	taken := fmt.Errorf("%s already holds a planner, or part of one; use an unused directory", dir)
 	if HasPlanner(dir) {
 		return nil, taken
@@ -59,20 +67,15 @@ func claimUnused(dir string) (*os.File, error) {
 		lock.Close()
 		return nil, taken
 	}
-	return lock, nil
+	return &Claim{dir, lock}, nil
 }
 
-// CreateImported builds a new store in dir from records another planner held.
-// The store becomes active only after check accepts what was read back from
-// disk; until then dir has no planner to open.
-func CreateImported(dir string, state *planner.State, events []planner.Event, originals []LegacyRecord,
+// CreateImported builds a new store from records another planner held. The store
+// becomes active only after check accepts what was read back from disk; until
+// then the directory has no planner to open.
+func (c *Claim) CreateImported(state *planner.State, events []planner.Event, originals []LegacyRecord,
 	now time.Time, check func(*planner.State) error) (err error) {
-	lock, err := claimUnused(dir)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	pending := filepath.Join(dir, dbFile+".importing")
+	pending := filepath.Join(c.dir, dbFile+".importing")
 	removeDB(pending)
 	defer func() {
 		if err != nil {
@@ -90,7 +93,7 @@ func CreateImported(dir string, state *planner.State, events []planner.Event, or
 	if err := os.Chmod(pending, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(pending, filepath.Join(dir, dbFile))
+	return os.Rename(pending, filepath.Join(c.dir, dbFile))
 }
 
 func fillImported(db *sql.DB, state *planner.State, events []planner.Event, originals []LegacyRecord,

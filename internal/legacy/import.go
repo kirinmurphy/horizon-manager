@@ -73,9 +73,6 @@ func Import(opt Options) (Report, error) {
 	if err := store.CheckDataDir(opt.To); err != nil {
 		return Report{}, err
 	}
-	if store.HasPlanner(opt.To) {
-		return Report{}, fmt.Errorf("%s already holds a planner; nothing was imported or changed", opt.To)
-	}
 	loc, err := planner.LoadZone(opt.Zone)
 	if err != nil {
 		return Report{}, err
@@ -83,8 +80,16 @@ func Import(opt Options) (Report, error) {
 	if opt.Date > planner.DateOf(opt.Now.In(loc)) {
 		return Report{}, errors.New("the migration date cannot be in the future")
 	}
-	src, err := takeSource(opt.From, filepath.Join(opt.To, keepDir))
+	src, err := findSource(opt.From)
 	if err != nil {
+		return Report{}, err
+	}
+	claim, err := store.ClaimUnused(opt.To)
+	if err != nil {
+		return Report{}, err
+	}
+	defer claim.Close()
+	if err := src.take(opt.From, filepath.Join(opt.To, keepDir)); err != nil {
 		return Report{}, err
 	}
 	m := newMapper(opt, loc, src)
@@ -96,7 +101,7 @@ func Import(opt Options) (Report, error) {
 	// The report comes before activation: failing to write it afterwards would
 	// leave a planner that a second try refuses to replace.
 	reported := false
-	err = store.CreateImported(opt.To, m.state, m.events, m.originals, opt.Now, func(saved *planner.State) error {
+	err = claim.CreateImported(m.state, m.events, m.originals, opt.Now, func(saved *planner.State) error {
 		if err := reconcile(src, m, saved); err != nil {
 			return err
 		}

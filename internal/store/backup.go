@@ -358,11 +358,11 @@ func RestoreTo(backupFile, dir string) error {
 	if err := CheckDataDir(dir); err != nil {
 		return err
 	}
-	lock, err := claimUnused(dir)
+	claim, err := ClaimUnused(dir)
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
+	defer claim.Close()
 	to := filepath.Join(dir, dbFile)
 	// Under another name until it is complete, so a stopped copy is never opened.
 	pending := to + incomingSuffix

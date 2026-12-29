@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: Run /plan-execute to start building the phone and desktop planner, beginning with a record of how the existing Python planner behaves on fictional data.
+next_action: Run /plan-execute to validate the finished phone and desktop planner in a fresh review pass, then hand its pull request over for review.
 blocked_by: []
 depends_on: []
 related: [xk8h19n5]
@@ -272,19 +272,19 @@ Build and verify v1 with disposable data in its own private directory. The imple
 
 ## Implementation plan
 
-- [ ] Record the consumer inventory and run the Python baseline. Mark which examples v1 keeps or replaces. Build fictional SQLite fixtures from code at test time, since `*.db` files are ignored. Prepare a controllable clock.
-- [ ] Update `.gitignore` for Go and frontend build output and dependencies. Name source folders to avoid the ignored names, or narrow those rules while still protecting private data at the repository root. Confirm with `git status --ignored` that no source file is ignored.
-- [ ] Set up the Go module, private data paths, schema versions, consistent snapshots and recovery tests. Verify failure leaves the original store usable.
-- [ ] Build the first end-to-end flow with Go, SQLite and a React and TypeScript client. Capture, list, edit, complete and undo on Today. Verify ordered history, duplicate requests, stale edits and transaction rollback over HTTP.
-- [ ] Bind the service to loopback only. Reject unexpected hosts and cross-origin writes, and keep personal responses out of browser caches. Test each over HTTP.
-- [ ] Implement the other cards, project labels, moves, former-card notes and past cards with Reopen. Add manual order, numbering, circles and deadline rules including overrides.
-- [ ] Implement planning-zone rollover, review choices, optional period reviews and catch-up after missed boundaries. Verify that simultaneous requests cannot repeat a transition.
-- [ ] Add task links, delays, external conditions, check-ins and late releases. Cover blocking, cancellation, removal and reopening. Finish the phone walkthrough with menu, keyboard and drag controls.
-- [ ] Add annual birthdays and separate contact follow-ups. Test the year boundary, leap days and contact confirmation.
-- [ ] Complete archive, restoration, permanent erasure, history inspection, clearing and export. Implement backup scheduling, expiry and confirmed restore. Verify privacy and recovery with populated records.
-- [ ] Rehearse the migration and rollback above. Compare the source and destination, including failed and repeated runs.
-- [ ] Finish the installable client with manifest, icons, standalone launch, draft recovery and connection warnings. Test the built app in two browser sessions, one at iPhone size. Then prepare the owner's device steps listed under Validation.
-- [ ] Document setup, daily use, recovery and any remaining consumer checks. Record evidence for the validation scenarios without personal data.
+- [x] Record the consumer inventory and run the Python baseline. Mark which examples v1 keeps or replaces. Build fictional SQLite fixtures from code at test time, since `*.db` files are ignored. Prepare a controllable clock.
+- [x] Update `.gitignore` for Go and frontend build output and dependencies. Name source folders to avoid the ignored names, or narrow those rules while still protecting private data at the repository root. Confirm with `git status --ignored` that no source file is ignored.
+- [x] Set up the Go module, private data paths, schema versions, consistent snapshots and recovery tests. Verify failure leaves the original store usable.
+- [x] Build the first end-to-end flow with Go, SQLite and a React and TypeScript client. Capture, list, edit, complete and undo on Today. Verify ordered history, duplicate requests, stale edits and transaction rollback over HTTP.
+- [x] Bind the service to loopback only. Reject unexpected hosts and cross-origin writes, and keep personal responses out of browser caches. Test each over HTTP.
+- [x] Implement the other cards, project labels, moves, former-card notes and past cards with Reopen. Add manual order, numbering, circles and deadline rules including overrides.
+- [x] Implement planning-zone rollover, review choices, optional period reviews and catch-up after missed boundaries. Verify that simultaneous requests cannot repeat a transition.
+- [x] Add task links, delays, external conditions, check-ins and late releases. Cover blocking, cancellation, removal and reopening. Finish the phone walkthrough with menu, keyboard and drag controls.
+- [x] Add annual birthdays and separate contact follow-ups. Test the year boundary, leap days and contact confirmation.
+- [x] Complete archive, restoration, permanent erasure, history inspection, clearing and export. Implement backup scheduling, expiry and confirmed restore. Verify privacy and recovery with populated records.
+- [x] Rehearse the migration and rollback above. Compare the source and destination, including failed and repeated runs.
+- [x] Finish the installable client with manifest, icons, standalone launch, draft recovery and connection warnings. Test the built app in two browser sessions, one at iPhone size. Then prepare the owner's device steps listed under Validation.
+- [x] Document setup, daily use, recovery and any remaining consumer checks. Record evidence for the validation scenarios without personal data.
 
 ## Validation
 
@@ -415,6 +415,50 @@ An agent can complete everything except these checks, which need the owner. List
 | `README.md` setup and recovery | Distinguish the current Python setup from v1. Cover the single writer, status of legacy readers, Go and React builds and checks, reversible SQLite migration, private Mac hosting, the public machine name that Tailscale HTTPS creates, Tailscale policy checks and installation on both devices. |
 | `README.md` daily use and privacy | Explain card controls, the planning zone, rollover, reminders, dependency delays, external check-ins, connection failures, manual retry, conflicts, history retention, erasure and backup recovery. |
 | `config.example.yaml` | Keep supported settings and fictional examples in sync while YAML remains in use. Identify any settings that apply only to the original Python installation. |
+
+## Consumer inventory
+
+Searched the owner's project folders, LaunchAgents and user crontab for the planner's file and command names. No live list was read.
+
+| Consumer | Uses | State |
+| --- | --- | --- |
+| Generated dashboard and its live refresh script | Rendered `.md` lists | Code found; current use not confirmed |
+| Morning and evening briefing agents | Rendered lists to read, the command line to write | Described in their instructions; no crontab or LaunchAgent entry found, so their schedule is unknown |
+| Other callers of the command line or HTTP API | Commands or port 8765 | None found |
+
+V1 renders no Markdown. Each of these must be settled with the owner before a switch; none blocks v1.
+
+| Python example | V1 |
+| --- | --- |
+| Stable identity through edits and moves; validation and persistence over HTTP | Kept |
+| Completion moves an item to Today; removal deletes the row | Replaced: completion stays on the intended card, removal archives |
+| One deadline window into Today | Replaced: seven days to This Week, two days to Today, with an override |
+| Birthday tiers and unhandled February 29 | Replaced: two reminders, February 28 in other years |
+| Contact flags, list metadata, timed deadlines | Kept; metadata is retained as original material |
+
+## Decision Log
+
+| Decision | Alternatives | Why |
+| --- | --- | --- |
+| Planning rules run on an in-memory copy of the state and the store saves the difference in one transaction | Rules as SQL updates | Rules stay independent of SQLite and test with a controlled clock. The data is small enough to load per action |
+| A card's revision is a fingerprint of its visible order | A counter per card | Automatic moves and releases change it without extra bookkeeping |
+| No service worker | Cache the app shell | Nothing personal can persist, and offline use is a separate plan |
+| Deadline rules run before rollover at midnight | Rollover first | A task moved by a deadline starts its new card without inheriting a count |
+| Carried work goes above work already planned for the new day | Append it | It keeps the owner's priority order |
+| Blocked tasks on ended cards appear in a collapsed list on Today | Leave them only on the past card | Otherwise no current card would show them |
+| Moving dated work against the rules holds it there until it is rescheduled or its deadline changes | Hold it for one day | Matches the rule for Week, Month and Someday |
+| Imported completed items sit on the card of the day they were completed | Reconstruct intended dates | Never invents history |
+| The import stops for unplaced lists and incomplete records, answered with `--place` and `--accept` | Guess a card | The plan forbids guessing |
+| A review prompt turns quiet the day after it was first shown | Turn quiet at the next midnight regardless | A prompt nobody saw is not used up |
+| Port 8790 and `HORIZON_V1_*` names | Reuse the Python names | The two planners can run side by side |
+| Browser tests for dates use a separate test server with a movable clock | A hidden clock option in the real service | The delivered program has no test control |
+
+## Not tested
+
+- [ ] Private access is set up safely. Follow "Reach it from your phone" in `README.md`, steps 1 to 6: check the Mac's name, enable HTTPS, limit access, start Horizon with its Tailscale name, then run `tailscale serve --bg 8790`. Expected: `tailscale serve status` shows the address going to `http://127.0.0.1:8790`, `tailscale funnel status` lists nothing, and the address opens Horizon. If Horizon answers "does not answer to this address", the name in `HORIZON_V1_HOSTS` does not match. Needs a person: it changes the owner's Tailscale account and publishes a machine name, which the owner reserved.
+- [ ] Horizon installs and works one-handed on the real devices. Open the address in Safari, choose Share, then Add to Home Screen, and open it from there; install it from the desktop browser too. On the phone add "Measure the office" to Today and circle it. On the desktop number it and add the follow-up "Order a desk". On the phone complete the measurement. On the desktop undo it. Expected: both open without browser controls or a login, only the measurement counts as work to do until it is completed, and its history shows one completion and one undo. Needs a person: it needs the physical iPhone.
+- [ ] Other devices are refused. With Serve running, open the address and `/api/health` from a device the policy does not allow, and from the phone with Tailscale off. Expected: neither loads from either device. Needs a person: it needs a second physical device and another network.
+- [ ] The planner is comfortable to use through a real day, with made-up or copied tasks. Expected: adding, checking off and reordering feel quick, text is easy to read in light and dark, and nothing needed daily is hard to find. Needs a person: it is a human judgment of feel.
 
 ## Follow-up discussion after using v1
 

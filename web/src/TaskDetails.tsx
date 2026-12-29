@@ -43,13 +43,16 @@ function Placement({ task }: { task: Task }) {
   const status = {
     open: `To do on ${card}`,
     waiting: `Waiting on ${card}`,
-    done: `Completed ${dateLabel(task.completedOn ?? today, today)}, planned for ${card}`,
+    done: `Completed${task.completedOn ? ` ${dateLabel(task.completedOn, today)}` : ", with no date recorded"}, planned for ${card}`,
     archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was on ${card}`,
   }[task.status];
   return (
     <>
       {task.status === "archived" && <h3>{task.text}</h3>}
       <p>{status}</p>
+      {task.status === "archived" && (
+        <p className="muted">Restoring it does not bring back waits between tasks that were dropped when it was removed.</p>
+      )}
       <div className="choices">
         {task.status !== "archived" && (
           <button

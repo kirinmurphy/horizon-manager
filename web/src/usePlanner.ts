@@ -39,6 +39,8 @@ export interface Planner {
   version: number;
   offline: boolean;
   busy: boolean;
+  /** Whether a change to this task or person is on its way. */
+  busyWith: (id: string) => boolean;
   /** Changes on their way to the service, except one that waits for an answer. */
   saving: Unsaved[];
   unsaved: Unsaved[];
@@ -149,8 +151,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       for (;;) {
         try {
           const ack = await api.act(id, command);
-          if (ack.rev && command.rev !== undefined && ack.rev > command.rev) {
-            ownChanges.current.set(`${ack.subjectId}:${command.rev}`, ack.rev);
+          for (const [record, { from, to }] of Object.entries(ack.changed ?? {})) {
+            ownChanges.current.set(`${record}:${from}`, to);
           }
           forget(id);
           await refresh();
@@ -207,6 +209,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       version,
       offline,
       busy: running.length > 0,
+      busyWith: (id) => running.some(({ command }) => (command.taskId ?? command.personId) === id),
       saving: running.filter((item) => item.id !== question?.id),
       unsaved,
       question,

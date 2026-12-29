@@ -22,8 +22,10 @@ function DeadlineQuestion({ question }: { question: Question }) {
   const { card, deadline } = question.refusal.details as { card: CardRef; deadline: string };
   const [changed, setChanged] = useState("");
   const today = board.planningDate;
+  // No deadline fits Someday, so there it can only be dropped.
+  const undated = card.kind === "someday";
   return (
-    <Dialog title="That is after the deadline" onClose={() => question.answer(null)}>
+    <Dialog title={undated ? "Someday has no date" : "That is after the deadline"} onClose={() => question.answer(null)}>
       <dl>
         <dt>Deadline</dt>
         <dd>{dateLabel(deadline, today)}</dd>
@@ -36,14 +38,16 @@ function DeadlineQuestion({ question }: { question: Question }) {
         className="inline"
         onSubmit={(event) => {
           event.preventDefault();
-          question.answer({ ...question.command, deadline: changed });
+          question.answer({ ...question.command, deadline: undated ? "" : changed });
         }}
       >
-        <label>
-          New deadline
-          <input type="date" value={changed} onChange={(event) => setChanged(event.target.value)} required />
-        </label>
-        <button type="submit">Change deadline</button>
+        {!undated && (
+          <label>
+            New deadline
+            <input type="date" value={changed} onChange={(event) => setChanged(event.target.value)} required />
+          </label>
+        )}
+        <button type="submit">{undated ? "Remove deadline" : "Change deadline"}</button>
       </form>
       <footer>
         <button type="button" onClick={() => question.answer({ ...question.command, confirm: true })}>

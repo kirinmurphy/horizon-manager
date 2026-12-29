@@ -128,18 +128,19 @@ type State struct {
 	LastDate Date
 }
 
-// Rev returns the revision of a task, birthday or contact, or 0 without one.
-func (s *State) Rev(id string) int64 {
-	if t := s.Tasks[id]; t != nil {
-		return t.Rev
+// Revs returns the revision of every task, birthday and contact by ID.
+func (s *State) Revs() map[string]int64 {
+	revs := map[string]int64{}
+	for id, t := range s.Tasks {
+		revs[id] = t.Rev
 	}
-	if b := s.Birthdays[id]; b != nil {
-		return b.Rev
+	for id, b := range s.Birthdays {
+		revs[id] = b.Rev
 	}
-	if c := s.Contacts[id]; c != nil {
-		return c.Rev
+	for id, c := range s.Contacts {
+		revs[id] = c.Rev
 	}
-	return 0
+	return revs
 }
 
 func NewState(s Settings) *State {

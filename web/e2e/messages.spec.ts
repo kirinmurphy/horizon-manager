@@ -1,4 +1,4 @@
-import { details, expect, list, menu, test } from "./horizon.ts";
+import { card, details, expect, list, menu, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
@@ -87,7 +87,8 @@ test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) 
   await horizon.addToday("Alpha", "Bravo");
   const page = await desktop();
   await menu(page, "Alpha", "Remove");
-  await expect(list(page, "Today", "To do")).toHaveCount(1);
+  // The removal moves focus first. No person reaches Undo before it has.
+  await expect(card(page, "Today").getByRole("heading", { name: "Today" })).toBeFocused();
   await page.getByRole("button", { name: "Undo" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeFocused();
@@ -106,4 +107,29 @@ test("an own change beside an open edit is not reported as someone else's", asyn
   await expect(dialog.getByText("This task changed since you started editing.")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(list(page, "Today", "To do")).toHaveText([/Alpha, reworded/]);
+});
+
+test("dated work can go to Someday without its deadline", async ({ horizon, desktop }) => {
+  const { cards, planningDate } = await horizon.board();
+  await horizon.act({ type: "create", text: "Alpha", card: cards[0].card, deadline: planningDate });
+  const page = await desktop();
+  await menu(page, "Alpha", "Move to another card…", "Someday");
+  const question = page.getByRole("dialog", { name: "Someday has no date" });
+  await question.getByRole("button", { name: "Remove deadline" }).click();
+  await expect(list(page, "Someday", "To do")).toHaveText([/Alpha/]);
+  await expect(card(page, "Someday")).not.toContainText("Due");
+});
+
+test("a completion without a recorded date says so", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  await horizon.act({ type: "complete", taskId: id, rev: (await horizon.task(id)).task.rev });
+  const page = await desktop();
+  await page.route(`**/api/tasks/${id}`, async (route) => {
+    const response = await route.fetch();
+    const detail = await response.json();
+    delete detail.task.completedOn;
+    await route.fulfill({ response, json: detail });
+  });
+  const dialog = await details(page, "Alpha");
+  await expect(dialog).toContainText("Completed, with no date recorded, planned for Today");
 });

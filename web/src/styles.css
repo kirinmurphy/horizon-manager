@@ -115,7 +115,8 @@ button,
 }
 
 button:disabled,
-button[aria-disabled="true"] {
+button[aria-disabled="true"],
+input[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }

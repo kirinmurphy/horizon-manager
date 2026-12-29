@@ -123,6 +123,7 @@ export function ReviewItem({ task, onKept }: { task: Task; onKept?: () => void }
       <TaskLink task={task} />
       <div className="choices">
         <ActionButton
+          subject={task.id}
           type="button"
           onClick={async () => {
             const outcome = await on(task, { type: "review", choice: "keep" }, `${KEEP[kind]}: “${task.text}”`);
@@ -132,6 +133,7 @@ export function ReviewItem({ task, onKept }: { task: Task; onKept?: () => void }
           {KEEP[kind]}
         </ActionButton>
         <ActionButton
+          subject={task.id}
           type="button"
           onClick={() => void on(task, { type: "review", choice: "defer" }, `${DEFER[kind]}: “${task.text}”`)}
         >
@@ -140,7 +142,7 @@ export function ReviewItem({ task, onKept }: { task: Task; onKept?: () => void }
         <button type="button" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
           Choose another card
         </button>
-        <ActionButton type="button" onClick={() => void remove(task, true)}>
+        <ActionButton subject={task.id} type="button" onClick={() => void remove(task, true)}>
           Remove
         </ActionButton>
       </div>
@@ -177,6 +179,7 @@ function WarningItem({ task }: { task: Task }) {
         {waiting.map((blocker) =>
           blocker.kind === "external" ? (
             <ActionButton
+              subject={task.id}
               key={blocker.conditionId}
               type="button"
               onClick={() =>
@@ -232,7 +235,7 @@ function AvailableItem({ task }: { task: Task }) {
       </span>
       <div className="choices">
         {choices.map((card) => (
-          <ActionButton key={cardLabel(card, today)} type="button" onClick={() => void move(task, card)}>
+          <ActionButton subject={task.id} key={cardLabel(card, today)} type="button" onClick={() => void move(task, card)}>
             {cardLabel(card, today)}
           </ActionButton>
         ))}
@@ -241,6 +244,7 @@ function AvailableItem({ task }: { task: Task }) {
         </button>
         {undated && (
           <ActionButton
+            subject={task.id}
             type="button"
             onClick={() => void on(task, { type: "dismiss_available" }, `Leave “${task.text}” on Someday`)}
           >
@@ -265,15 +269,16 @@ function CheckinItem({ checkin }: { checkin: Checkin }) {
       <TaskLink task={task} />
       <div className="choices">
         <ActionButton
+          subject={task.id}
           type="button"
           onClick={() => void on(task, { type: "resolve_condition", conditionId }, `Stop waiting for ${text}`)}
         >
           Got {text}
         </ActionButton>
-        <ActionButton type="button" onClick={() => setCheckin(again, `Ask about ${text} again`)}>
+        <ActionButton subject={task.id} type="button" onClick={() => setCheckin(again, `Ask about ${text} again`)}>
           Ask again {dateLabel(again, board.planningDate)}
         </ActionButton>
-        <ActionButton type="button" onClick={() => setCheckin("", `Stop asking about ${text}`)}>
+        <ActionButton subject={task.id} type="button" onClick={() => setCheckin("", `Stop asking about ${text}`)}>
           Stop asking
         </ActionButton>
       </div>
@@ -307,7 +312,7 @@ function PersonItem({
   return (
     <li ref={item} className="person">
       <span>{name}</span>
-      <ActionButton type="button" onClick={() => void act({ type, personId: id, rev, on }, `Mark as contacted: ${name}`)}>
+      <ActionButton subject={id} type="button" onClick={() => void act({ type, personId: id, rev, on }, `Mark as contacted: ${name}`)}>
         Contacted
       </ActionButton>
     </li>

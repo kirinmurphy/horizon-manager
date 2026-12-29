@@ -195,6 +195,9 @@ func parsePlace(v string, date planner.Date) (string, planner.Card, error) {
 	if err != nil {
 		return "", c, fmt.Errorf("--place %q: use today, this-week, this-month, someday or a date", v)
 	}
+	if c.Period < date {
+		return "", c, fmt.Errorf("--place %q: that date is before %s, so active work would be out of sight", v, date)
+	}
 	return list, c, nil
 }
 

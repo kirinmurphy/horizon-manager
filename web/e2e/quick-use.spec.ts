@@ -147,3 +147,19 @@ test("saving one setting keeps another device's change to a different one", asyn
   await expect(page.getByRole("status")).toContainText("Settings saved");
   expect((await horizon.board()).settings).toMatchObject({ weekDays: 10, birthdayLead: 5 });
 });
+
+test("tasks ticked off in quick succession are all completed", async ({ horizon, phone }) => {
+  const [alpha = ""] = await horizon.addToday("Alpha", "Bravo");
+  await horizon.act({ type: "create", text: "Charlie", card: (await horizon.board()).cards[0].card, prereqId: alpha });
+  const page = await phone();
+  await slow(page, "**/api/actions");
+  await slow(page, "**/api/board");
+  await page.getByRole("checkbox", { name: "Complete Alpha" }).tap();
+  await page.getByRole("checkbox", { name: "Complete Bravo" }).tap();
+  // Completing Alpha changes Charlie too, which is still this page's own doing.
+  await page.getByRole("button", { name: "Actions for Charlie" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Circle as must do" }).tap();
+  await expect(list(page, "Today", "Completed")).toHaveCount(2);
+  await expect(page.locator(".task.circled")).toHaveText(/Charlie/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

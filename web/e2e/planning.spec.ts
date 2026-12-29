@@ -110,7 +110,7 @@ test("planning past a deadline asks first", async ({ horizon, desktop }) => {
   await expect(list(page, "Tomorrow", "To do")).toHaveText([/File the form/]);
 
   await menu(page, "File the form", "Move to another card…", "Someday");
-  await question.getByRole("button", { name: "Move anyway" }).click();
+  await page.getByRole("dialog", { name: "Someday has no date" }).getByRole("button", { name: "Move anyway" }).click();
   await expect(list(page, "Someday", "To do")).toHaveText([/File the form/]);
   await expect(page.getByRole("region", { name: "Deadlines" })).toContainText("Due Tomorrow, with no day planned");
 });

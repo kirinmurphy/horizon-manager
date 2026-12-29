@@ -204,8 +204,8 @@ export interface Command {
 export interface Ack {
   id: string;
   subjectId?: string;
-  /** The subject's revision right after this action. */
-  rev?: number;
+  /** The records this action gave a new revision. */
+  changed?: Record<string, { from: number; to: number }>;
   duplicate: boolean;
 }
 

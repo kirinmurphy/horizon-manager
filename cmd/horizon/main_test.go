@@ -77,7 +77,7 @@ func TestParsePlace(t *testing.T) {
 			t.Errorf("%s: %q, %+v, %v", given, list, card, err)
 		}
 	}
-	for _, bad := range []string{"errands", "=today", "errands=soon", "errands=2027-02-30"} {
+	for _, bad := range []string{"errands", "=today", "errands=soon", "errands=2027-02-30", "errands=2027-03-02"} {
 		if _, _, err := parsePlace(bad, wednesday); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}

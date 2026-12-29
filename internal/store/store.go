@@ -143,10 +143,16 @@ func newID() string { return uuid.Must(uuid.NewV7()).String() }
 type Ack struct {
 	ID        string `json:"id"`
 	SubjectID string `json:"subjectId,omitempty"`
-	// Rev is the subject's revision right after this action, so its sender can
-	// follow with another. A duplicate has none: others may have changed it since.
-	Rev       int64 `json:"rev,omitempty"`
-	Duplicate bool  `json:"duplicate"`
+	// Changed holds each record this action gave a new revision, so its sender can
+	// follow with another action. A duplicate has none: others may have changed
+	// them since.
+	Changed   map[string]RevChange `json:"changed,omitempty"`
+	Duplicate bool                 `json:"duplicate"`
+}
+
+type RevChange struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
 }
 
 func (s *Store) planner(tx *sql.Tx) (*planner.Planner, error) {
@@ -219,8 +225,9 @@ func (s *Store) Do(c planner.Command) (Ack, error) {
 	}
 	deleted := false
 	var after *planner.State
+	var before map[string]int64
 	err = s.transact(func(tx *sql.Tx, p *planner.Planner) error {
-		after = p.State
+		after, before = p.State, p.State.Revs()
 		subject, err := p.Apply(c)
 		if err != nil {
 			return err
@@ -233,7 +240,12 @@ func (s *Store) Do(c planner.Command) (Ack, error) {
 	if err != nil {
 		return Ack{}, err
 	}
-	ack.Rev = after.Rev(ack.SubjectID)
+	ack.Changed = map[string]RevChange{}
+	for id, rev := range after.Revs() {
+		if from := before[id]; from != 0 && from != rev {
+			ack.Changed[id] = RevChange{from, rev}
+		}
+	}
 	if deleted {
 		// The write-ahead log can still hold the deleted content, so empty it. The
 		// action is already saved; a failure here only delays that to the next checkpoint.

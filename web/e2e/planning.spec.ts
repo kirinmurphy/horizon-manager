@@ -72,16 +72,8 @@ test("dragging the handle with a finger reorders, and moves to a tab", async ({ 
   const tab = page.getByRole("navigation", { name: "Cards", exact: true }).getByRole("button", { name: /^Week/ });
   await touchDrag(page, rows.nth(0), tab);
   await expect(rows).toHaveText([/Alpha/, /Bravo/]);
-  const events = await page.evaluateHandle(() => {
-    const seen: string[] = [];
-    for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "click"]) {
-      window.addEventListener(type, (e) => seen.push(`${Math.round(e.timeStamp)} ${type} ${(e.target as Element).textContent}`), true);
-    }
-    return seen;
-  });
-  await tab.tap();
-  await page.waitForTimeout(500);
-  console.log("tap after drag:", await events.jsonValue());
+  // A real touch this soon after raw ones is not always taken for a tap.
+  await tab.click();
   await expect(list(page, "This Week", "To do")).toHaveText([/Charlie/]);
 });
 

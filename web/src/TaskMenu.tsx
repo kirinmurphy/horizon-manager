@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { CardRef, CardView, Delay, Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
-import { DateInput } from "./DateInput.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { nextFriday } from "./labels.ts";
 import { useNavigation, type MenuStep } from "./navigation.ts";
@@ -204,10 +203,11 @@ function WaitForOther({ task }: { task: Task }) {
       {remind && (
         <label>
           Check in on
-          <DateInput
+          <input
+            type="date"
             min={board.planningDate}
             value={checkin}
-            onChange={setCheckin}
+            onChange={(event) => setCheckin(event.target.value)}
             required
           />
         </label>

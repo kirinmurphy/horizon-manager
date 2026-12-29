@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
-import { DateInput } from "./DateInput.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
 import { blockerLabel, cardLabel, dateLabel, historyLabel, instantLabel } from "./labels.ts";
@@ -155,15 +154,15 @@ function EditForm({ task, gone }: { task: Task; gone: boolean }) {
       <div className="inline">
         <label>
           Deadline (optional)
-          <DateInput value={draft.deadline} onChange={(value) => change({ deadline: value })} />
+          <input type="date" value={draft.deadline} onChange={(event) => change({ deadline: event.target.value })} />
         </label>
         <label>
           Time (optional)
-          <DateInput
+          <input
             type="time"
             value={draft.deadlineTime}
             disabled={!draft.deadline}
-            onChange={(value) => change({ deadlineTime: value })}
+            onChange={(event) => change({ deadlineTime: event.target.value })}
           />
         </label>
       </div>
@@ -257,7 +256,7 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
             >
               <label>
                 Check in on
-                <DateInput value={checkin ?? blocker.checkin ?? ""} onChange={setCheckin} />
+                <input type="date" value={checkin ?? blocker.checkin ?? ""} onChange={(event) => setCheckin(event.target.value)} />
               </label>
               <ActionButton type="submit" disabled={checkin === null || checkin === (blocker.checkin ?? "")}>
                 Save date

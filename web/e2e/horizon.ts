@@ -158,6 +158,16 @@ export async function details(page: Page, task: string): Promise<Locator> {
   return dialog;
 }
 
+/** Types a date into the field that has focus. Chromium goes on to the next part
+ * by itself; WebKit waits for an arrow key. */
+export async function typeDate(page: Page, month: string, day: string, year: string) {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  for (const part of [month, day, year]) {
+    await page.keyboard.type(part, { delay: 30 });
+    if (webkit && part !== year) await page.keyboard.press("ArrowRight");
+  }
+}
+
 /** One of Today's folded reminders, by the text on its line. */
 export function reminder(page: Page, text: string): Locator {
   // Browsers give the line of a details element no role to find it by.

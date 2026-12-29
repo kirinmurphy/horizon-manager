@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, test } from "./horizon.ts";
+import { card, details, expect, list, menu, test, typeDate } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -101,7 +101,7 @@ test("a typed check-in date is saved once, when it is complete", async ({ horizo
   const page = await desktop();
   const dialog = await details(page, "Alpha");
   await dialog.getByLabel("Check in on").focus();
-  await page.keyboard.type("12242098", { delay: 30 });
+  await typeDate(page, "12", "24", "2098");
   await page.keyboard.press("Enter");
   await expect(dialog.getByText("Changed a check-in")).toHaveCount(1);
   expect((await horizon.task(id)).task.blockers?.[0]?.checkin).toBe("2098-12-24");
@@ -111,7 +111,7 @@ test("a typed date opens the week that holds it", async ({ desktop }) => {
   const page = await desktop();
   const input = page.getByLabel("Go to date from Week");
   await input.focus();
-  await page.keyboard.type("12242098", { delay: 30 });
+  await typeDate(page, "12", "24", "2098");
   await page.keyboard.press("Enter");
   await expect(input).toHaveValue("2098-12-22");
   await expect(card(page, "Week of Dec 22")).toBeVisible();

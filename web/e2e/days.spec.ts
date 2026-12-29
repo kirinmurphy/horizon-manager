@@ -1,0 +1,156 @@
+import { card, details, expect, list, menu, test } from "./horizon.ts";
+
+// 1 March 2027 is a Monday.
+test.use({ at: "2027-03-01T09:00:00Z" });
+
+const TOUR = "Research a laptop";
+
+test("the third carryover asks once, then waits quietly", async ({ horizon, desktop }) => {
+  await horizon.addToday(TOUR);
+  const page = await desktop();
+  const prompt = page.getByRole("region", { name: "Is this still a priority?" });
+  for (const day of ["02", "03"]) {
+    horizon.setClock(`2027-03-${day}T09:00:00Z`);
+    await page.reload();
+    await expect(list(page, "Today", "To do")).toHaveText([new RegExp(TOUR)]);
+    await expect(prompt).toHaveCount(0);
+  }
+  horizon.setClock("2027-03-04T09:00:00Z");
+  await page.reload();
+  await expect(prompt).toContainText(TOUR);
+
+  horizon.setClock("2027-03-05T09:00:00Z");
+  await page.reload();
+  await expect(page.getByText("Reviews you skipped (1)")).toBeVisible();
+  await expect(prompt).toHaveCount(0);
+  await page.getByText("Reviews you skipped (1)").click();
+  await page.getByRole("button", { name: "Defer to This Week" }).click();
+  await expect(list(page, "This Week", "To do")).toHaveText([new RegExp(TOUR)]);
+  await expect(page.getByText("Reviews you skipped")).toHaveCount(0);
+});
+
+test("Tomorrow becomes Today by itself", async ({ horizon, phone }) => {
+  await horizon.act({ type: "create", text: "Take the bus", card: { kind: "day", period: "2027-03-02" } });
+  const page = await phone();
+  await expect(list(page, "Today", "To do")).toHaveCount(0);
+  horizon.setClock("2027-03-02T00:00:01Z");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(list(page, "Today", "To do")).toHaveText([/Take the bus/]);
+  await expect(card(page, "Today").getByRole("list", { name: "Moved from here" })).toHaveCount(0);
+});
+
+test("a completed task from a past day reopens on Today", async ({ horizon, phone }) => {
+  await horizon.addToday("Send the parcel");
+  const page = await phone();
+  await page.getByRole("checkbox", { name: "Complete Send the parcel" }).tap();
+  await expect(list(page, "Today", "Completed")).toHaveCount(1);
+  horizon.setClock("2027-03-03T09:00:00Z");
+  await page.reload();
+  await expect(list(page, "Today", "Completed")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Earlier than Today" }).tap();
+  await page.getByRole("button", { name: "Earlier than Yesterday" }).tap();
+  await expect(list(page, "Mon, Mar 1", "Completed")).toHaveText([/Send the parcel/]);
+  await expect(page.getByLabel(/^Add a task/).filter({ visible: true })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Reopen Send the parcel" }).tap();
+  await page.getByRole("button", { name: "Back to Today" }).tap();
+  await expect(list(page, "Today", "To do")).toHaveText([/Send the parcel/]);
+});
+
+test("work released after its day asks for a new one", async ({ horizon, desktop }) => {
+  const [visit = ""] = await horizon.addToday("Visit the site");
+  await horizon.act({ type: "create", text: "Compare quotes", card: { kind: "day", period: "2027-03-01" }, prereqId: visit });
+  horizon.setClock("2027-03-03T09:00:00Z");
+  const page = await desktop();
+  await page.getByRole("checkbox", { name: "Complete Visit the site" }).click();
+  const available = page.getByRole("region", { name: "Newly available" });
+  await expect(available).toContainText("Compare quotes");
+  await expect(available).toContainText("Was planned for Mon, Mar 1");
+  await available.getByRole("button", { name: "Tomorrow" }).click();
+  await expect(list(page, "Tomorrow", "To do")).toHaveText([/Compare quotes/]);
+  await expect(available).toHaveCount(0);
+});
+
+test("the owner can review a whole month at any time", async ({ horizon, desktop }) => {
+  for (const text of ["Paint the fence", "Clean the gutters"]) {
+    await horizon.act({ type: "create", text, card: { kind: "month", period: "2027-03-01" } });
+  }
+  const page = await desktop();
+  await page.getByRole("button", { name: "Review this month" }).click();
+  const review = page.getByRole("dialog", { name: "Review this month" });
+  await review.getByRole("button", { name: "Keep this month" }).first().click();
+  await expect(review.getByText("Paint the fence")).toHaveCount(0);
+  await review.getByRole("button", { name: "Defer to Someday" }).click();
+  await expect(review).toContainText("That is everything on this card.");
+  await review.getByRole("button", { name: "Close" }).click();
+  await expect(list(page, "This Month", "To do")).toHaveText([/Paint the fence/]);
+  await expect(list(page, "Someday", "To do")).toHaveText([/Clean the gutters/]);
+});
+
+test("a birthday shows two days before and on the day only", async ({ horizon, phone }) => {
+  const page = await phone();
+  await page.getByRole("button", { name: "People" }).tap();
+  const people = page.getByRole("dialog", { name: "People" }).getByRole("region", { name: "Birthdays" });
+  await people.getByLabel("Name").fill("Robin Example");
+  await people.getByLabel("Month").selectOption("3");
+  await people.getByLabel("Day").fill("3");
+  await people.getByRole("button", { name: "Add birthday" }).tap();
+  await expect(people.getByRole("listitem")).toContainText(["Robin Example, March 3"]);
+
+  const reminder = card(page, "Today").getByRole("region", { name: "Birthdays" });
+  await page.reload();
+  await expect(reminder).toContainText("Robin Example’s birthday is Wed, Mar 3");
+  horizon.setClock("2027-03-02T09:00:00Z");
+  await page.reload();
+  await expect(card(page, "Today")).toBeVisible();
+  await expect(reminder).toHaveCount(0);
+  horizon.setClock("2027-03-03T09:00:00Z");
+  await page.reload();
+  await expect(reminder).toContainText("Robin Example’s birthday is today");
+  await reminder.getByRole("button", { name: "Contacted" }).tap();
+  await expect(reminder).toHaveCount(0);
+});
+
+test("a check-in reminds without ending the wait", async ({ horizon, desktop }) => {
+  await horizon.addToday("Compare quotes");
+  const page = await desktop();
+  await menu(page, "Compare quotes", "Wait for something else…");
+  await page.getByLabel("Waiting for").fill("the estimate");
+  await page.getByLabel("Remind me to check in").check();
+  await expect(page.getByLabel("Check in on")).toHaveValue("2027-03-05");
+  await page.getByRole("button", { name: "Start waiting" }).click();
+  await expect(list(page, "Today", "Waiting")).toHaveCount(1);
+
+  horizon.setClock("2027-03-05T09:00:00Z");
+  await page.reload();
+  const checkin = page.getByRole("region", { name: "Check in" });
+  await expect(checkin).toContainText("Any news on the estimate?");
+  await checkin.getByRole("button", { name: "Ask again Fri, Mar 12" }).click();
+  await expect(checkin).toHaveCount(0);
+  await expect(page.getByText("Still waiting from earlier cards (1)")).toBeVisible();
+});
+
+test("restoring an older backup brings back an erased task", async ({ horizon, desktop }) => {
+  await horizon.addToday("Old secret plan");
+  const page = await desktop();
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Back up now" }).click();
+  await expect(page.getByRole("status").getByText("Backup saved")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+
+  const dialog = await details(page, "Old secret plan");
+  await dialog.getByRole("button", { name: "Delete permanently…" }).click();
+  await expect(dialog.getByText(/Backups that still contain it are kept until Mar 31, 2027/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete permanently", exact: true }).click();
+  await expect(list(page, "Today", "To do")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  const backups = page.getByRole("region", { name: "Backups" });
+  await backups.getByRole("listitem").filter({ hasText: "Made by you" }).getByRole("button", { name: /^Restore the backup/ }).click();
+  await expect(backups).toContainText("tasks you deleted permanently since then come back");
+  await backups.getByRole("button", { name: "Restore this backup" }).click();
+  await expect(page.getByRole("status").getByText("Backup restored")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(list(page, "Today", "To do")).toHaveText([/Old secret plan/]);
+});

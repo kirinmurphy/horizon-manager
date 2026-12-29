@@ -1,0 +1,172 @@
+import { useState, type ReactNode } from "react";
+import { api, type CardRef, type CardView, type Task } from "./api.ts";
+import { cardDates, cardKey, cardLabel, cardOn, stepCard } from "./labels.ts";
+import { useNavigation } from "./navigation.ts";
+import { TaskRow } from "./TaskRow.tsx";
+import { useLoaded, usePlanner } from "./usePlanner.ts";
+
+/** One notecard, with controls to step to earlier and later ones of its kind. */
+export function CardPanel({
+  name,
+  current,
+  viewing,
+  active,
+  onView,
+  children,
+}: {
+  /** The column's lasting name, such as Tomorrow. */
+  name: string;
+  current: CardView;
+  /** The card shown instead of the current one, after stepping. */
+  viewing: CardRef | null;
+  /** Whether a phone shows this column. */
+  active: boolean;
+  onView: (card: CardRef | null) => void;
+  children?: ReactNode;
+}) {
+  const { board } = usePlanner();
+  const { drag, open } = useNavigation();
+  const shown = viewing ?? current.card;
+  const known = board.cards.find((c) => cardKey(c.card) === cardKey(shown));
+  const loaded = useLoaded(() => (known ? Promise.resolve(known) : api.card(shown)), cardKey(shown)).value;
+  const card = known ?? loaded;
+  const today = board.planningDate;
+  const label = cardLabel(shown, today);
+  const dated = shown.kind !== "someday";
+  const view = (next: CardRef) => onView(cardKey(next) === cardKey(current.card) ? null : next);
+  const droppable = card !== null && !card.past;
+  const dropHere = drag?.target?.kind === "card" && drag.target.key === cardKey(shown);
+  const reviewable = !viewing && (shown.kind === "week" || shown.kind === "month");
+
+  return (
+    <section
+      className={["card", active && "active", dropHere && "drop-here", card?.past && "past"].filter(Boolean).join(" ")}
+      aria-label={label}
+      data-card-key={droppable ? cardKey(shown) : undefined}
+    >
+      <header>
+        <div>
+          <h2>{label}</h2>
+          <p className="muted">{cardDates(shown)}</p>
+        </div>
+        {dated && (
+          <nav aria-label={`Other cards like ${name}`}>
+            <button type="button" className="quiet" aria-label={`Earlier than ${label}`} onClick={() => view(stepCard(shown, -1))}>
+              ‹
+            </button>
+            <button type="button" className="quiet" aria-label={`Later than ${label}`} onClick={() => view(stepCard(shown, 1))}>
+              ›
+            </button>
+            <label className="go-to">
+              <span className="hidden">Go to date from {name}</span>
+              <input
+                type="date"
+                value={shown.period}
+                onChange={(event) => event.target.value && view(cardOn(shown.kind, event.target.value))}
+              />
+            </label>
+          </nav>
+        )}
+      </header>
+      {viewing && (
+        <button type="button" className="quiet" onClick={() => onView(null)}>
+          Back to {cardLabel(current.card, today)}
+        </button>
+      )}
+      {!viewing && children}
+      {card ? <CardLists card={card} /> : <p className="muted">Loading…</p>}
+      {reviewable && card && card.open.length > 0 && (
+        <button type="button" className="quiet" onClick={() => open({ kind: "review", card: shown })}>
+          Review {label.toLowerCase()}
+        </button>
+      )}
+      {card && !card.past && <Capture card={shown} label={label} />}
+    </section>
+  );
+}
+
+function CardLists({ card }: { card: CardView }) {
+  const { board } = usePlanner();
+  const { open } = useNavigation();
+  const today = board.planningDate;
+  const rows = (tasks: Task[]) => tasks.map((task) => <TaskRow key={task.id} task={task} card={card} />);
+  const empty = card.open.length + card.waiting.length + card.completed.length === 0;
+  return (
+    <>
+      {empty && <p className="muted">{card.past ? "Nothing was completed here." : "Nothing here yet."}</p>}
+      <ul className="tasks" aria-label="To do">
+        {rows(card.open)}
+      </ul>
+      {card.waiting.length > 0 && (
+        <details open className="waiting">
+          <summary>Waiting ({card.waiting.length})</summary>
+          <ul className="tasks" aria-label="Waiting">
+            {rows(card.waiting)}
+          </ul>
+        </details>
+      )}
+      {card.completed.length > 0 && (
+        <>
+          <h3>Completed</h3>
+          <ul className="tasks" aria-label="Completed">
+            {rows(card.completed)}
+          </ul>
+        </>
+      )}
+      {card.notes.length > 0 && (
+        <ul className="notes" aria-label="Moved from here">
+          {card.notes.map((note) => (
+            <li key={note.taskId}>
+              <button type="button" className="quiet" onClick={() => open({ kind: "task", taskId: note.taskId })}>
+                <s>{note.text}</s>
+                <small>
+                  {note.source === "rule" ? "Brought to" : isSooner(note.to, card.card) ? "Prioritized to" : "Moved to"}{" "}
+                  {cardLabel(note.to, today)}
+                </small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const REACH = { day: 0, week: 1, month: 2, someday: 3 } as const;
+
+/** Moving to a shorter-term card is a priority; anything else is just a move. */
+function isSooner(to: CardRef, from: CardRef): boolean {
+  return REACH[to.kind] < REACH[from.kind];
+}
+
+function Capture({ card, label }: { card: CardRef; label: string }) {
+  const { act } = usePlanner();
+  const [text, setText] = useState("");
+  return (
+    <form
+      className="capture"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const typed = text.trim();
+        if (!typed) return;
+        setText("");
+        void act({ type: "create", text: typed, card }, `Add “${typed}” to ${label}`).then((outcome) => {
+          // A refused capture goes back in the box unless something new is there.
+          if (outcome.state === "dropped") setText((now) => now || typed);
+        });
+      }}
+    >
+      <input
+        aria-label={`Add a task to ${label}`}
+        placeholder={`Add to ${label}`}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        enterKeyHint="done"
+        maxLength={2000}
+      />
+      <button type="submit" disabled={!text.trim()}>
+        Add
+      </button>
+    </form>
+  );
+}

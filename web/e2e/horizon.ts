@@ -1,0 +1,139 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test as base, devices, expect, type Browser, type Locator, type Page } from "@playwright/test";
+import type { Board, Command, TaskDetail } from "../src/api.ts";
+
+export { expect };
+
+const BIN = join(import.meta.dirname, "../../bin");
+
+/** One running service on its own disposable data directory. */
+export class Horizon {
+  url = "";
+  private readonly root = mkdtempSync(join(tmpdir(), "horizon-e2e-"));
+  private readonly clock = join(this.root, "clock");
+  private process: ChildProcess | null = null;
+
+  /** `at` fixes the time; without it the real service and clock run. */
+  constructor(private readonly at?: string) {
+    if (at) this.setClock(at);
+  }
+
+  setClock(at: string) {
+    writeFileSync(this.clock, at);
+  }
+
+  async start() {
+    const port = this.url ? new URL(this.url).port : "0";
+    const args = ["--data-dir", join(this.root, "store"), "--port", port, "--timezone", "UTC"];
+    const child = this.at
+      ? spawn(join(BIN, "clockserver"), [...args, "--clock", this.clock])
+      : spawn(join(BIN, "horizon"), ["serve", ...args]);
+    this.process = child;
+    this.url = await new Promise<string>((resolve, reject) => {
+      let log = "";
+      child.stderr.on("data", (chunk: Buffer) => {
+        log += chunk.toString();
+        const found = /running at (http:\/\/\S+)/.exec(log);
+        if (found?.[1]) resolve(found[1]);
+      });
+      child.on("exit", () => reject(new Error(`Horizon stopped: ${log}`)));
+    });
+  }
+
+  async stop() {
+    const child = this.process;
+    this.process = null;
+    if (!child || child.exitCode !== null) return;
+    const gone = new Promise((resolve) => child.on("exit", resolve));
+    child.kill();
+    await gone;
+  }
+
+  async destroy() {
+    await this.stop();
+    rmSync(this.root, { recursive: true, force: true });
+  }
+
+  async get<T>(path: string): Promise<T> {
+    return (await (await fetch(this.url + path)).json()) as T;
+  }
+
+  board = () => this.get<Board>("/api/board");
+  task = (id: string) => this.get<TaskDetail>(`/api/tasks/${id}`);
+
+  /** Sets a scene through the API. Returns the ID of the task or person. */
+  async act(command: Command): Promise<string> {
+    const response = await fetch(`${this.url}/api/actions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...command, id: crypto.randomUUID() }),
+    });
+    const body = (await response.json()) as { subjectId?: string };
+    if (!response.ok) throw new Error(JSON.stringify(body));
+    return body.subjectId ?? "";
+  }
+
+  async addToday(...texts: string[]): Promise<string[]> {
+    const { planningDate } = await this.board();
+    const ids: string[] = [];
+    for (const text of texts) ids.push(await this.act({ type: "create", text, card: { kind: "day", period: planningDate } }));
+    return ids;
+  }
+}
+
+async function open(browser: Browser, url: string, options: Parameters<Browser["newContext"]>[0]): Promise<Page> {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "Horizon", exact: true })).toBeVisible();
+  return page;
+}
+
+const { defaultBrowserType: _, ...iPhone } = devices["iPhone 15"];
+
+export const test = base.extend<{
+  /** The time the service believes it is, or empty for the real clock. */
+  at: string;
+  horizon: Horizon;
+  desktop: () => Promise<Page>;
+  phone: () => Promise<Page>;
+}>({
+  at: ["", { option: true }],
+  horizon: async ({ at }, use) => {
+    const horizon = new Horizon(at || undefined);
+    await horizon.start();
+    await use(horizon);
+    await horizon.destroy();
+  },
+  desktop: async ({ browser, horizon }, use) => {
+    await use(() => open(browser, horizon.url, { viewport: { width: 1360, height: 900 } }));
+  },
+  phone: async ({ browser, horizon }, use) => {
+    await use(() => open(browser, horizon.url, iPhone));
+  },
+});
+
+/** The notecard with this name. */
+export function card(page: Page, name: string): Locator {
+  return page.getByRole("region", { name, exact: true });
+}
+
+/** The tasks in one list of a card, in order. */
+export function list(page: Page, cardName: string, name: "To do" | "Waiting" | "Completed"): Locator {
+  return card(page, cardName).getByRole("list", { name, exact: true }).getByRole("listitem");
+}
+
+export async function menu(page: Page, task: string, ...path: string[]) {
+  await page.getByRole("button", { name: `Actions for ${task}` }).click();
+  for (const name of path) await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
+}
+
+export async function details(page: Page, task: string): Promise<Locator> {
+  await page.getByRole("button", { name: task }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Task" });
+  await expect(dialog.getByRole("list", { name: "History" })).toBeVisible();
+  return dialog;
+}

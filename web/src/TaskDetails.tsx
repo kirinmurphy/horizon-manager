@@ -1,0 +1,370 @@
+import { useState } from "react";
+import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api.ts";
+import { Dialog } from "./Dialog.tsx";
+import { blockerLabel, cardLabel, dateLabel, historyLabel, instantLabel } from "./labels.ts";
+import { useNavigation } from "./navigation.ts";
+import { DelayFields } from "./pickers.tsx";
+import { useLoaded, usePlanner } from "./usePlanner.ts";
+import { useTaskActions } from "./useTaskActions.ts";
+
+export function TaskDetails({ taskId }: { taskId: string }) {
+  const { open } = useNavigation();
+  const { value: detail, missing } = useLoaded(() => api.task(taskId), taskId);
+  return (
+    <Dialog title="Task" onClose={() => open(null)}>
+      {missing && <p>{missing}</p>}
+      {!detail && !missing && <p className="muted">Loading…</p>}
+      {detail && (
+        <>
+          <Placement task={detail.task} />
+          {detail.task.status !== "archived" && <EditForm task={detail.task} />}
+          <Waiting task={detail.task} />
+          <FollowUps task={detail.task} />
+          <History detail={detail} />
+          <Permanent detail={detail} />
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function Placement({ task }: { task: Task }) {
+  const { board, busy } = usePlanner();
+  const { open, showCard } = useNavigation();
+  const { on } = useTaskActions();
+  const today = board.planningDate;
+  const card = cardLabel(task.card, today);
+  const status = {
+    open: `To do on ${card}`,
+    waiting: `Waiting on ${card}`,
+    done: `Completed ${dateLabel(task.completedOn ?? today, today)}, planned for ${card}`,
+    archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was on ${card}`,
+  }[task.status];
+  return (
+    <>
+      {task.status === "archived" && <h3>{task.text}</h3>}
+      <p>{status}</p>
+      <div className="choices">
+        {task.status !== "archived" && (
+          <button
+            type="button"
+            onClick={() => {
+              open(null);
+              showCard(task.card);
+            }}
+          >
+            Show card
+          </button>
+        )}
+        {(task.status === "open" || task.status === "waiting") && (
+          <button type="button" onClick={() => open({ kind: "menu", task, card: null, start: "move" })}>
+            Move
+          </button>
+        )}
+        {task.status === "done" && (
+          <button type="button" disabled={busy} onClick={() => void on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
+            Reopen
+          </button>
+        )}
+        {task.status === "archived" && (
+          <button type="button" disabled={busy} onClick={() => void on(task, { type: "restore" }, `Restore “${task.text}”`)}>
+            Restore
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+interface Draft {
+  text: string;
+  project: string;
+  deadline: string;
+  deadlineTime: string;
+}
+
+function draftOf(task: Task): Draft {
+  return {
+    text: task.text,
+    project: task.project ?? "",
+    deadline: task.deadline ?? "",
+    deadlineTime: task.deadlineTime ?? "",
+  };
+}
+
+function EditForm({ task }: { task: Task }) {
+  const { busy } = usePlanner();
+  const { open } = useNavigation();
+  const { on } = useTaskActions();
+  // Once editing starts, the draft stays tied to the version it started from,
+  // so that a newer one is never overwritten unseen.
+  const [edit, setEdit] = useState<{ base: Task; draft: Draft } | null>(null);
+  const base = edit?.base ?? task;
+  const draft = edit?.draft ?? draftOf(task);
+  const change = (part: Partial<Draft>) => setEdit({ base, draft: { ...draft, ...part } });
+
+  const save = async () => {
+    const before = draftOf(base);
+    const next = { ...draft, deadlineTime: draft.deadline ? draft.deadlineTime : "" };
+    const changed = Object.entries(next).filter(([name, value]) => value !== before[name as keyof Draft]);
+    const outcome = await on(base, { type: "edit", ...Object.fromEntries(changed) }, `Edit “${base.text}”`);
+    if (outcome.state !== "dropped") open(null);
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      {task.rev !== base.rev && (
+        <p role="status">
+          This task changed since you started editing.{" "}
+          <button type="button" onClick={() => setEdit(null)}>
+            Load the latest version
+          </button>
+        </p>
+      )}
+      <label>
+        Task
+        <textarea value={draft.text} onChange={(event) => change({ text: event.target.value })} rows={2} required maxLength={2000} />
+      </label>
+      <label>
+        Project (optional)
+        <input value={draft.project} onChange={(event) => change({ project: event.target.value })} />
+      </label>
+      <div className="inline">
+        <label>
+          Deadline (optional)
+          <input type="date" value={draft.deadline} onChange={(event) => change({ deadline: event.target.value })} />
+        </label>
+        <label>
+          Time (optional)
+          <input
+            type="time"
+            value={draft.deadlineTime}
+            disabled={!draft.deadline}
+            onChange={(event) => change({ deadlineTime: event.target.value })}
+          />
+        </label>
+      </div>
+      <button type="submit" disabled={busy || !edit}>
+        Save
+      </button>
+    </form>
+  );
+}
+
+function Waiting({ task }: { task: Task }) {
+  if (!task.blockers?.length) return null;
+  return (
+    <section>
+      <h3>Waits for</h3>
+      <ul>
+        {task.blockers.map((blocker) => (
+          <BlockerItem key={blocker.linkId ?? blocker.conditionId} task={task} blocker={blocker} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
+  const { board, busy } = usePlanner();
+  const { open } = useNavigation();
+  const { on } = useTaskActions();
+  const [delay, setDelay] = useState<Delay | null>(null);
+  const active = task.status === "open" || task.status === "waiting";
+  const { linkId, conditionId, text } = blocker;
+  return (
+    <li>
+      <span className={blocker.satisfied ? "met" : ""}>
+        {blockerLabel(blocker, board.settings.timeZone)}
+        {blocker.satisfied && " (done)"}
+      </span>
+      {active && blocker.kind === "task" && (
+        <>
+          <div className="choices">
+            <button type="button" onClick={() => blocker.prereqId && open({ kind: "task", taskId: blocker.prereqId })}>
+              Open “{text}”
+            </button>
+            <button type="button" onClick={() => setDelay(delay ? null : (blocker.delay ?? { kind: "days", n: 0 }))}>
+              Change wait
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void on(task, { type: "unlink", linkId }, `Stop waiting for “${text}”`)}
+            >
+              Stop waiting
+            </button>
+          </div>
+          {delay && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setDelay(null);
+                void on(task, { type: "set_delay", linkId, delay }, `Change the wait after “${text}”`);
+              }}
+            >
+              <DelayFields value={delay} onChange={setDelay} />
+              <button type="submit">Save wait</button>
+            </form>
+          )}
+        </>
+      )}
+      {active && blocker.kind === "external" && (
+        <div className="choices">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void on(
+                task,
+                { type: blocker.satisfied ? "reopen_condition" : "resolve_condition", conditionId },
+                blocker.satisfied ? `Wait for ${text} again` : `Stop waiting for ${text}`,
+              )
+            }
+          >
+            {blocker.satisfied ? "Wait again" : `Got ${text}`}
+          </button>
+          {!blocker.satisfied && (
+            <label>
+              Check in on
+              <input
+                type="date"
+                value={blocker.checkin ?? ""}
+                disabled={busy}
+                onChange={(event) =>
+                  void on(task, { type: "set_checkin", conditionId, checkin: event.target.value }, `Change when to ask about ${text}`)
+                }
+              />
+            </label>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function FollowUps({ task }: { task: Task }) {
+  const { open } = useNavigation();
+  const { value: tasks } = useLoaded(api.tasks, "tasks");
+  const waiting = tasks?.filter((other) => task.dependents?.includes(other.id)) ?? [];
+  if (waiting.length === 0) return null;
+  return (
+    <section>
+      <h3>Waiting for this</h3>
+      <ul>
+        {waiting.map((other) => (
+          <li key={other.id}>
+            <button type="button" className="text" onClick={() => open({ kind: "task", taskId: other.id })}>
+              {other.text}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function History({ detail }: { detail: TaskDetail }) {
+  const { board } = usePlanner();
+  return (
+    <section>
+      <h3>History</h3>
+      {detail.history.length === 0 && <p className="muted">No history is kept for this task.</p>}
+      <ol className="history" aria-label="History">
+        {detail.history.map((event) => (
+          <li key={event.seq}>
+            {historyLabel(event, board.planningDate)}
+            <small>
+              {instantLabel(event.at, board.settings.timeZone)}
+              {event.source === "rule" && ", automatic"}
+            </small>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Permanent({ detail: { task, history, backupsUntil } }: { detail: TaskDetail }) {
+  const { board, busy, act } = usePlanner();
+  const { open } = useNavigation();
+  const { on } = useTaskActions();
+  const [asking, setAsking] = useState<"clear" | "erase" | null>(null);
+  return (
+    <section>
+      <h3>Permanent changes</h3>
+      <div className="choices">
+        <button type="button" disabled={history.length === 0} onClick={() => setAsking("clear")}>
+          Clear this history…
+        </button>
+        <button type="button" className="danger" onClick={() => setAsking("erase")}>
+          Delete permanently…
+        </button>
+      </div>
+      {asking === "clear" && (
+        <Confirm
+          action="Clear history"
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            void act({ type: "clear_history", taskId: task.id, confirm: true }, `Clear the history of “${task.text}”`);
+          }}
+          busy={busy}
+        >
+          This deletes {history.length} recorded {history.length === 1 ? "change" : "changes"} to this task. The task itself
+          stays as it is.
+        </Confirm>
+      )}
+      {asking === "erase" && (
+        <Confirm
+          action="Delete permanently"
+          onCancel={() => setAsking(null)}
+          onConfirm={async () => {
+            const outcome = await on(task, { type: "erase", confirm: true }, `Permanently delete “${task.text}”`);
+            if (outcome.state !== "dropped") open(null);
+          }}
+          busy={busy}
+        >
+          This deletes the task and its history from Horizon, and it cannot be undone.{" "}
+          {backupsUntil
+            ? `Backups that still contain it are kept until ${instantLabel(backupsUntil, board.settings.timeZone)}. `
+            : "No current backup contains it. "}
+          Files you exported and the planner you imported from may still contain it.
+        </Confirm>
+      )}
+    </section>
+  );
+}
+
+export function Confirm({
+  action,
+  busy,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  action: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="confirm" role="group" aria-label={action}>
+      <p>{children}</p>
+      <div className="choices">
+        <button type="button" className="danger" disabled={busy} onClick={onConfirm}>
+          {action}
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,701 @@
+:root {
+  color-scheme: light dark;
+  --desk: light-dark(#f1ede4, #1c1b19);
+  --card: light-dark(#fffdf7, #292724);
+  --ink: light-dark(#26241f, #ece7dc);
+  --faint: light-dark(#6a655a, #aaa395);
+  --rule: light-dark(#d9e2ea, #3b3a37);
+  --margin: light-dark(#c8443a, #e2776c);
+  --edge: light-dark(#d8d1c2, #45413b);
+  --accent: light-dark(#1f5f8b, #86bfe6);
+  --target: light-dark(#dcebf6, #2c4152);
+  --tabs: calc(3.4rem + env(safe-area-inset-bottom));
+  font: 1rem/1.4 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--desk);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font-size: 1.25rem;
+}
+
+h2 {
+  font-size: 1.2rem;
+}
+
+h3 {
+  margin-top: 1rem;
+  font-size: 0.95rem;
+}
+
+h4 {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+
+small,
+.meta,
+.muted {
+  color: var(--faint);
+  font-size: 0.85rem;
+}
+
+.meta {
+  display: block;
+}
+
+.urgent {
+  color: var(--margin);
+  font-weight: 600;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Controls stay at 16px or more so that iOS does not zoom into them. */
+button,
+input,
+select,
+textarea,
+.button {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+.button {
+  min-height: 2.5rem;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: var(--card);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.quiet,
+button.text {
+  border-color: transparent;
+  background: none;
+}
+
+button.quiet {
+  color: var(--accent);
+}
+
+button.text {
+  padding-inline: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.danger {
+  color: var(--margin);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:not([type="checkbox"], [type="radio"]),
+select,
+textarea {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+label {
+  display: block;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+}
+
+.option input,
+.check input {
+  width: 1.4rem;
+  height: 1.4rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+fieldset {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.inline > label {
+  flex: 1 1 8rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.35rem 0;
+}
+
+/* ---- frame ---- */
+
+.starting {
+  display: grid;
+  gap: 1rem;
+  max-width: 26rem;
+  margin: 20vh auto 0;
+  padding: 1rem;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem;
+}
+
+.top h1 {
+  margin-inline-end: auto;
+}
+
+.connection {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.6rem 1rem;
+  border-block: 1px solid var(--margin);
+  background: var(--card);
+}
+
+.connection li {
+  margin-top: 0.4rem;
+}
+
+.toast {
+  position: fixed;
+  inset-inline: 0.75rem;
+  bottom: calc(var(--tabs) + 4.2rem);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.toast > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0.4rem 0.4rem 0.4rem 1rem;
+  border-radius: 0.6rem;
+  color: var(--card);
+  background: var(--ink);
+  pointer-events: auto;
+}
+
+.toast span {
+  overflow-wrap: anywhere;
+}
+
+.toast button {
+  border-color: transparent;
+  color: inherit;
+  background: none;
+  font-weight: 600;
+}
+
+/* ---- notecards ---- */
+
+.card {
+  display: none;
+  align-content: start;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 3px solid var(--margin);
+  background: var(--card);
+}
+
+.card.active {
+  display: block;
+}
+
+.card > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.card nav {
+  display: flex;
+  align-items: center;
+}
+
+.card nav button {
+  min-width: 2.5rem;
+  font-size: 1.3rem;
+}
+
+/* Safari on iPhone draws no icon in a date field, so an icon sits behind an
+   invisible field that still opens the date picker. */
+.go-to {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+}
+
+.go-to::before {
+  content: "📅";
+}
+
+.go-to:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.go-to input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.go-to input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.card > .quiet {
+  padding-inline: 0;
+}
+
+.past {
+  border-top-color: var(--edge);
+}
+
+.drop-here {
+  background: var(--target);
+}
+
+.task {
+  display: flex;
+  align-items: start;
+  gap: 0.25rem;
+  position: relative;
+  border-bottom: 1px solid var(--rule);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.task .body {
+  flex: 1;
+  min-width: 0;
+  padding-block: 0.15rem 0.3rem;
+}
+
+.task .text {
+  width: 100%;
+}
+
+.check,
+.blocked-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline-start: -0.6rem;
+  cursor: pointer;
+}
+
+.circled .text {
+  width: auto;
+  padding: 0.15rem 0.9rem;
+  margin-inline-start: -0.5rem;
+  border: 2px solid var(--margin);
+  border-radius: 1.4rem / 1.1rem;
+  font-weight: 600;
+}
+
+.number {
+  font-weight: 700;
+}
+
+.done .text,
+.met {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+
+.more {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  font-size: 1.3rem;
+}
+
+.grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  min-height: 2.75rem;
+  color: var(--faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+.is-dragging * {
+  cursor: grabbing;
+}
+
+.dragging {
+  opacity: 0.45;
+}
+
+.drop-link {
+  background: var(--target);
+  outline: 2px solid var(--accent);
+}
+
+.drop-before::before,
+.drop-after::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--accent);
+}
+
+.drop-before::before {
+  top: -2px;
+}
+
+.drop-after::after {
+  bottom: -2px;
+}
+
+summary {
+  min-height: 2.5rem;
+  padding-top: 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notes {
+  margin-top: 0.75rem;
+}
+
+.notes button {
+  width: 100%;
+  padding-inline: 0;
+  color: var(--faint);
+  text-align: start;
+}
+
+.notes small {
+  display: block;
+}
+
+.attention {
+  margin-block: 0.5rem 0.75rem;
+}
+
+.attention:not(:has(li)) {
+  display: none;
+}
+
+.attention li,
+.review li,
+dialog section li {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.capture {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--tabs);
+  z-index: 1;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem calc(1rem + env(safe-area-inset-right)) 0.6rem calc(1rem + env(safe-area-inset-left));
+  border-top: 1px solid var(--edge);
+  background: var(--desk);
+}
+
+.board {
+  padding-bottom: calc(var(--tabs) + 5rem);
+}
+
+.tabs {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  height: var(--tabs);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--edge);
+  background: var(--desk);
+}
+
+.tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-top: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  font-size: 0.8rem;
+}
+
+.tabs [aria-current] {
+  border-top-color: var(--margin);
+  font-weight: 700;
+}
+
+/* ---- dialogs ---- */
+
+dialog {
+  width: min(34rem, 100vw);
+  max-width: none;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-top: 3px solid var(--margin);
+  border-radius: 0.75rem 0.75rem 0 0;
+  color: var(--ink);
+  background: var(--card);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 0.6rem;
+  background: var(--card);
+}
+
+dialog > header h2 {
+  overflow-wrap: anywhere;
+}
+
+dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.menu {
+  display: grid;
+}
+
+.menu button {
+  min-height: 2.9rem;
+  border-width: 0 0 1px;
+  border-color: var(--rule);
+  border-radius: 0;
+  text-align: start;
+}
+
+.picker {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.matches {
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+
+.matches button {
+  width: 100%;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  text-align: start;
+}
+
+.preview {
+  padding: 0.6rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--target);
+}
+
+.confirm {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--margin);
+  border-radius: 0.5rem;
+}
+
+.history li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.history small {
+  flex: none;
+}
+
+dt {
+  color: var(--faint);
+  font-size: 0.85rem;
+}
+
+dd {
+  overflow-wrap: anywhere;
+}
+
+/* ---- desktop: the near cards side by side ---- */
+
+@media (min-width: 900px) {
+  :root {
+    --tabs: 0rem;
+  }
+
+  .tabs {
+    display: none;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    max-width: 100rem;
+    margin: 0 auto;
+    padding: 0.5rem 1rem 2rem;
+  }
+
+  .card,
+  .card.active {
+    display: block;
+    min-height: 18rem;
+    border-radius: 0.3rem;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
+  }
+
+  .card:last-of-type {
+    grid-column: 1 / -1;
+    min-height: 0;
+  }
+
+  .capture {
+    position: static;
+    padding: 0.75rem 0 0;
+    border: 0;
+    background: none;
+  }
+
+  .toast {
+    bottom: 1.5rem;
+  }
+
+  dialog {
+    margin: auto;
+    border-radius: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task {
+    transition: background-color 120ms;
+  }
+}

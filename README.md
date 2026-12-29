@@ -1,10 +1,260 @@
 # Horizon Manager
 
+A private planner. This repository holds two of them, which do not share data:
+
+| | Horizon v1 | Original Python planner |
+| --- | --- | --- |
+| What it is | A web app for phone and desktop | A command line, HTTP API and rendered Markdown lists |
+| Code | `cmd/`, `internal/`, `web/` | `horizon/` |
+| Data | `~/Library/Application Support/Horizon` on a Mac | `~/.horizon`, or `HORIZON_DATA_DIR` |
+| Address | `http://localhost:8790` | `http://localhost:8765` |
+| Status | New. Try it with made-up tasks, or a copy of your data | Unchanged, and still in charge of existing data |
+
+Each data directory has one writer. V1 refuses to start on a directory that holds the Python planner's
+database, and never writes to it. Importing makes a copy; it does not switch anything over.
+
+- [Run Horizon v1](#run-horizon-v1)
+- [Use it every day](#use-it-every-day)
+- [Reach it from your phone](#reach-it-from-your-phone)
+- [Privacy](#privacy)
+- [Back up and recover](#back-up-and-recover)
+- [Move from the Python planner](#move-from-the-python-planner)
+- [Develop v1](#develop-v1)
+- [The original Python planner](#the-original-python-planner)
+
+## Run Horizon v1
+
+You need Go 1.27 and Node (tested with version 26) to build it. The result is one program with the web app inside, and running it
+needs neither.
+
+```bash
+cd web && npm ci && npm run build && cd ..
+go build -o bin/ ./cmd/horizon
+./bin/horizon
+```
+
+Open <http://localhost:8790>. To try it without touching your real directory, add `--data-dir` with a new
+folder outside this repository.
+
+| Option | Environment variable | Default |
+| --- | --- | --- |
+| `--data-dir` | `HORIZON_V1_DATA_DIR` | The private folder above |
+| `--port` | `HORIZON_V1_PORT` | `8790` |
+| `--hosts` | `HORIZON_V1_HOSTS` | None. Extra names to answer to, such as the Mac's Tailscale name |
+| `--timezone` | `HORIZON_V1_TIMEZONE` | The Mac's zone. Used only when creating a new store; change it later in Settings |
+
+## Use it every day
+
+**Cards.** Work lives on one card: Today, Tomorrow, any other day, a week, a month, or Someday. On a phone,
+switch cards with the tabs. On a desktop, the near cards sit side by side. The arrows step to earlier and
+later cards, and the calendar button goes to a date.
+
+| To | Phone | Desktop |
+| --- | --- | --- |
+| Add | Type at the bottom of the card | Type at the bottom of any card |
+| Complete | Tap the checkbox | Click it, or press Space on it |
+| Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, or press Alt+↑ and Alt+↓ on it |
+| Circle a must-do, or number it | ⋯ menu | ⋯ menu, or press `c` or `n` on the task |
+| Move | ⋯ menu, or drag the handle to a tab | ⋯ menu, or drag to another card |
+| Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
+| See details and history | Tap the task | Click the task |
+
+Pressing `m` on a task opens its menu. Completing and removing both offer Undo. Removed tasks stay under
+Settings, where you can restore them.
+
+**Unfinished work** carries forward by itself. The third time, Today asks whether it is still a priority. If
+you skip the question, it stays available under “Reviews you skipped” and does not ask again. Weeks and months
+work the same way, and you can review either one whenever you like. Someday never asks.
+
+**Deadlines** are separate from the day you plan to do something. A dated task comes to This Week seven days
+ahead and to Today two days ahead; both numbers are in Settings. If you choose a later day yourself, Horizon
+leaves it there until that day passes. Planning past a deadline asks first.
+
+**Waiting.** A task can wait for other tasks, for something outside Horizon, or both. Waiting tasks do not
+count as work to do and do not carry forward. A link can include a delay: one day means the next calendar day,
+while 24 hours means exactly that. For something outside Horizon, such as an estimate, you say when it
+arrives; an optional check-in date only reminds you to ask.
+
+**People.** Birthdays show twice: two days before (adjustable) and on the day. February 29 birthdays show on
+February 28 in other years. Contacts you flag stay on Today until you mark them contacted. Reminders appear only inside Horizon.
+
+**Days** start at midnight in the planning time zone, on every device, even when your phone is elsewhere.
+Horizon catches up after the Mac has been asleep or off.
+
+**When something is not saved:**
+
+| You see | What happened | What to do |
+| --- | --- | --- |
+| “Horizon can’t be reached” | The Mac is asleep, off, or not on Tailscale | Wake it, then choose Reconnect |
+| “Not saved yet” | A change was never confirmed | Keep the page open and choose Retry. It is never saved twice, and never retried for you |
+| “Changed on another device” | Someone saved a newer version first | Compare the two, then apply yours or keep the latest |
+
+Closing the page loses unsaved changes. Working offline is not supported yet.
+
+## Reach it from your phone
+
+[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) gives your own devices a private HTTPS
+address for the Mac. Horizon has no login: **anyone who can reach the address can read and change everything.**
+Do these steps yourself, in this order, before adding personal data.
+
+1. **Check the Mac's name.** Turning on HTTPS publishes the machine name and your network's name in a public
+   certificate ledger, permanently. Your tasks stay private. Look at the name, and rename the Mac in the
+   Tailscale admin console first if it reveals anything:
+
+   ```bash
+   tailscale status --self --peers=false
+   ```
+
+2. **Turn on HTTPS.** In the admin console's [DNS page](https://console.tailscale.com/admin/dns), enable
+   MagicDNS, then choose Enable HTTPS.
+
+3. **Limit who can connect.** In the access controls, allow only your own devices to reach port 443 on the
+   Mac. Rules only add access, so also remove any broader rule, including the default one that allows
+   everything. Use each device's `100.x` Tailscale address:
+
+   ```json
+   {
+     "hosts": { "my-phone": "100.64.0.1", "my-mac": "100.64.0.2" },
+     "grants": [{ "src": ["my-phone", "my-mac"], "dst": ["my-mac"], "ip": ["tcp:443"] }]
+   }
+   ```
+
+4. **Start Horizon with its Tailscale name.** Without it, Horizon rejects the address:
+
+   ```bash
+   HORIZON_V1_HOSTS=my-mac.example-tailnet.ts.net ./bin/horizon
+   ```
+
+5. **Start Serve.** It keeps running after a restart; Horizon itself does not.
+
+   ```bash
+   tailscale serve --bg 8790
+   ```
+
+6. **Check it.** The first command should show the address going to `http://127.0.0.1:8790`. The second should
+   list nothing: Funnel would make Horizon public, so never use it.
+
+   ```bash
+   tailscale serve status
+   ```
+
+   ```bash
+   tailscale funnel status
+   ```
+
+7. **Check from a device that should be refused**, and from your phone with Tailscale off. Neither
+   should load the page or `/api/health`.
+
+**Install it.** On the iPhone, open the address in Safari, then choose Share and Add to Home Screen. On a
+desktop, use the browser's install option: Install in Chrome's address bar, or Add to Dock in Safari's File menu.
+
+To stop sharing:
+
+```bash
+tailscale serve --https=443 off
+```
+
+## Privacy
+
+- Horizon listens only on this Mac. It rejects unknown addresses and changes started by other websites.
+- It contacts no outside service and uses no AI.
+- The browser is told not to keep any of your data. The app's own code may be cached.
+- Everything personal is in the data directory, which only your account can read. Keep it out of this
+  repository. The ignore rules are a second safeguard.
+- History records what changed and when, so you can see how often you put something off. It does not copy task
+  text. It is kept until you clear it, for one task or for everything; clearing leaves tasks as they are.
+- **Delete permanently**, in a task's details, erases the task and its history. Copies can remain in backups for
+  up to 30 days, in files you exported, and, after an import, in `import-source/` and the Python planner. Horizon
+  never deletes the last three for you.
+
+## Back up and recover
+
+Horizon backs up daily, before any database upgrade, and when you choose Back up now in Settings. Each backup is
+kept for 30 days in `backups/` inside the data directory. They are on the same disk, so also keep a private copy
+elsewhere. Copy files from `backups/`, not `planner.db`: a running planner's file can be incomplete on its own.
+
+To go back, choose Restore in Settings. It replaces later changes and brings back anything you deleted permanently
+since then. Horizon backs up the current state first.
+
+If the app will not start, recover a backup into a new directory and check it before relying on it:
+
+```bash
+./bin/horizon restore --backup <backup file> --to <new directory>
+```
+
+```bash
+./bin/horizon serve --data-dir <new directory> --port 8791
+```
+
+## Move from the Python planner
+
+You can rehearse this safely at any time: the import copies the Python database first and never changes it.
+
+```bash
+./bin/horizon import --from <Python data directory> --to <new directory>
+```
+
+If anything is unclear, the import stops, activates nothing, and explains why in `import-report.json` in the new
+directory. That file contains your tasks, so keep it private.
+
+| The report says | Add to the command |
+| --- | --- |
+| A project list has active tasks but no card | `--place my-list=someday` (or `today`, `this-week`, `this-month`, or a date) |
+| A record can only be imported with the fallback it describes | `--accept <record ID>` |
+
+Tasks keep their IDs, order, marks, deadlines and completion dates. The Python configuration is read for its
+lists and reminder windows. History starts at the import. Importing again into a directory in use is refused.
+
+**Before switching for real**, decide what replaces each program that reads or writes the Python planner. V1
+does not produce the Markdown lists, so these would go stale:
+
+| Reads or writes | Uses | Known state |
+| --- | --- | --- |
+| A generated dashboard and its live refresh script | `today`, `this-week`, `this-month`, `contacts`, `birthdays` and project `.md` files | Code found. Whether it is still in use is not confirmed |
+| Scheduled morning and evening briefings | The same files, plus the command line for changes | Described in their instructions. Their schedule was not found |
+| Anything else that calls the command line or port 8765 | Commands or HTTP | None found; check your own scripts |
+
+Then stop everything that writes to the Python planner, import into a new directory, compare the result with
+the report, and only then start using v1. To go back, stop v1 and start the Python planner again: its data is as
+you left it. Export from v1 first, because changes made there do not travel back. Never use both
+as your real planner at once.
+
+## Develop v1
+
+Install the browser used by the tests once, or set `HORIZON_E2E_CHROMIUM` to a Chromium you have:
+
+```bash
+cd web && npx playwright install chromium
+```
+
+| Check | Command |
+| --- | --- |
+| Everything | `scripts/check.sh` |
+| Go rules, storage, import and HTTP | `go test ./...` |
+| Client types | `npm run typecheck` in `web/` |
+| Client labels | `npm test` in `web/` |
+| The built app in two browser sessions, one phone-sized | `npm run e2e` in `web/` |
+
+`scripts/check.sh` also runs the Python tests; set `PYTHON` to an interpreter that has `requirements.txt`.
+Several tests open local ports. All use disposable directories and made-up tasks.
+
+For live reloading, run `./bin/horizon` on a disposable directory, then `npm run dev` in `web/`.
+
+| Folder | Owns |
+| --- | --- |
+| `internal/planner` | Every planning rule, with the time passed in. No storage or HTTP |
+| `internal/store` | The database, one transaction per action, history, backups |
+| `internal/legacy` | Importing the Python planner's data |
+| `internal/httpapi` | The API, its access checks and the web files |
+| `web/src` | The React client. It shows what the service decided and makes no planning decisions |
+
+## The original Python planner
+
 Deterministic todo CRUD for the Horizon planning system. A portable,
-harness-agnostic Python 3.11 core that is the ONLY writer of the planning data.
+harness-agnostic Python 3.11 core that is the ONLY writer of its own planning data.
 The task engine uses the standard library; YAML configuration uses PyYAML.
 
-## Architecture — three layers, one contract
+### Architecture — three layers, one contract
 
 ```
 ┌─ LAYER 3 · SURFACES ───────────────────────────────┐
@@ -21,7 +271,7 @@ The task engine uses the standard library; YAML configuration uses PyYAML.
 **The seam rule:** *No surface writes data directly. Every mutation goes
 through the CLI or REST API.*
 
-## Storage model
+### Storage model
 
 - **Canonical store:** SQLite (`horizon.db`) — stable item ids that survive
   edits and state transitions, typed fields, WAL concurrency.
@@ -31,7 +281,7 @@ through the CLI or REST API.*
 - **Config:** `horizon.config.yaml` in the data dir is the behavior/registry
   source of truth (see `config.example.yaml`).
 
-## State transitions (the "done" answer)
+### State transitions (the "done" answer)
 
 An item is ONE row with a stable `id`. `done` flips the SAME row:
 `status='done'`, `completed_at=<date>`, `list_id='today'`,
@@ -39,7 +289,7 @@ An item is ONE row with a stable `id`. `done` flips the SAME row:
 completed record is provably the same todo that was added — no orphan records,
 fully traceable.
 
-## Usage
+### Usage
 
 ```bash
 python3.11 -m venv .venv
@@ -69,7 +319,7 @@ rendered lists, logs, exports, and backups belong in a private data directory
 outside this repository. Keep backup destinations private too. The ignore rules
 provide an additional safeguard for common local data and backup paths.
 
-## Development
+### Development
 
 ```bash
 # With the virtual environment above activated:

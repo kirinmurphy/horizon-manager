@@ -1,0 +1,126 @@
+import { card, details, expect, list, menu, test } from "./horizon.ts";
+
+test("capture on the phone, plan on the desktop, check off on the phone", async ({ horizon, phone, desktop }) => {
+  const onPhone = await phone();
+  await onPhone.getByLabel("Add a task to Today").fill("Measure the office");
+  await onPhone.keyboard.press("Enter");
+  await expect(list(onPhone, "Today", "To do")).toHaveText([/Measure the office/]);
+  await menu(onPhone, "Measure the office", "Circle as must do");
+  await expect(card(onPhone, "Today").getByText("(must do)")).toBeAttached();
+
+  const onDesktop = await desktop();
+  await menu(onDesktop, "Measure the office", "Number");
+  await expect(list(onDesktop, "Today", "To do")).toHaveText([/1\. Measure the office \(must do\)/]);
+  await menu(onDesktop, "Measure the office", "Add a follow-up task…");
+  await onDesktop.getByLabel("Follow-up task").fill("Order a desk");
+  await expect(onDesktop.getByText("“Order a desk” waits for “Measure the office”")).toBeVisible();
+  await onDesktop.getByRole("button", { name: "Add follow-up" }).click();
+  await expect(list(onDesktop, "Today", "Waiting")).toHaveText([/Order a desk/]);
+
+  await onPhone.reload();
+  await expect(list(onPhone, "Today", "To do")).toHaveCount(1);
+  await expect(onPhone.getByRole("button", { name: "Today 1 to do" })).toBeVisible();
+  await onPhone.getByRole("checkbox", { name: "Complete Measure the office" }).tap();
+  await expect(list(onPhone, "Today", "To do")).toHaveText([/Order a desk/]);
+  await expect(list(onPhone, "Today", "Completed")).toHaveText([/Measure the office/]);
+
+  await onDesktop.reload();
+  await onDesktop.getByRole("checkbox", { name: "Reopen Measure the office" }).click();
+  await expect(list(onDesktop, "Today", "Waiting")).toHaveText([/Order a desk/]);
+  await expect(list(onDesktop, "Today", "To do")).toHaveText([/Measure the office/]);
+
+  const dialog = await details(onDesktop, "Measure the office");
+  await expect(dialog.getByText(/^Completed/)).toHaveCount(1);
+  await expect(dialog.getByText(/^Undid the completion/)).toHaveCount(1);
+
+  const tasks = await horizon.get<unknown[]>("/api/tasks");
+  expect(tasks).toHaveLength(2);
+});
+
+test("Undo right after completing or removing brings the task back", async ({ horizon, phone }) => {
+  await horizon.addToday("Water the plants");
+  const page = await phone();
+  await page.getByRole("checkbox", { name: "Complete Water the plants" }).tap();
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
+  await expect(list(page, "Today", "To do")).toHaveText([/Water the plants/]);
+
+  await menu(page, "Water the plants", "Remove");
+  await expect(list(page, "Today", "To do")).toHaveCount(0);
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
+  await expect(list(page, "Today", "To do")).toHaveText([/Water the plants/]);
+});
+
+test("a stale edit keeps the draft and shows the latest version first", async ({ horizon, phone, desktop }) => {
+  const [id = ""] = await horizon.addToday("Call the plumber");
+  const [onPhone, onDesktop] = [await phone(), await desktop()];
+  const draft = await details(onPhone, "Call the plumber");
+  await draft.getByRole("textbox", { name: "Task" }).fill("Call the plumber about the sink");
+
+  const other = await details(onDesktop, "Call the plumber");
+  await other.getByRole("textbox", { name: "Task" }).fill("Call the electrician");
+  await other.getByRole("button", { name: "Save" }).click();
+  await expect(list(onDesktop, "Today", "To do")).toHaveText([/Call the electrician/]);
+
+  await draft.getByRole("button", { name: "Save" }).click();
+  const conflict = onPhone.getByRole("dialog", { name: "Changed on another device" });
+  await expect(conflict.getByText("Call the electrician")).toBeVisible();
+  await expect(conflict.getByText("Call the plumber about the sink")).toBeVisible();
+  expect((await horizon.task(id)).task.text).toBe("Call the electrician");
+
+  // Closing the question returns to the draft; nothing is lost or saved.
+  await conflict.getByRole("button", { name: "Close" }).click();
+  await expect(draft.getByRole("textbox", { name: "Task" })).toHaveValue("Call the plumber about the sink");
+  await draft.getByRole("button", { name: "Save" }).click();
+  await conflict.getByRole("button", { name: "Apply my change" }).click();
+  await expect(list(onPhone, "Today", "To do")).toHaveText([/Call the plumber about the sink/]);
+});
+
+test("a stale reorder is refused until the owner has seen the new order", async ({ horizon, desktop }) => {
+  await horizon.addToday("Alpha", "Bravo", "Charlie");
+  const page = await desktop();
+  // The other device adds a task that this page has not loaded yet.
+  await horizon.addToday("Delta");
+  await page.getByRole("button", { name: "Charlie", exact: true }).focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  const conflict = page.getByRole("dialog", { name: "Changed on another device" });
+  await expect(conflict.getByRole("listitem")).toHaveText(["Alpha", "Bravo", "Charlie", "Delta"]);
+  await conflict.getByRole("button", { name: "Apply my change" }).click();
+  await expect(list(page, "Today", "To do")).toHaveText([/Alpha/, /Charlie/, /Bravo/, /Delta/]);
+});
+
+test("a change made while the Mac is asleep waits for a manual retry", async ({ horizon, phone }) => {
+  const page = await phone();
+  await horizon.stop();
+  await page.getByLabel("Add a task to Today").fill("Buy stamps");
+  await page.keyboard.press("Enter");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Horizon can’t be reached");
+  await expect(alert.getByRole("list", { name: "Unsaved changes" })).toContainText("Add “Buy stamps” to Today");
+
+  await horizon.start();
+  await alert.getByRole("button", { name: "Reconnect" }).tap();
+  await expect(alert.getByText("can’t be reached")).toHaveCount(0);
+  // Reconnecting alone replays nothing.
+  expect((await horizon.board()).cards[0].open).toHaveLength(0);
+  await alert.getByRole("button", { name: "Retry" }).tap();
+  await expect(list(page, "Today", "To do")).toHaveText([/Buy stamps/]);
+  await expect(alert).toHaveCount(0);
+});
+
+test("retrying a change whose answer was lost does not repeat it", async ({ horizon, phone }) => {
+  const page = await phone();
+  let lose = true;
+  await page.route("**/api/actions", async (route) => {
+    if (!lose) return route.continue();
+    lose = false;
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByLabel("Add a task to Today").fill("Renew the passport");
+  await page.keyboard.press("Enter");
+  await page.getByRole("alert").getByRole("button", { name: "Retry" }).tap();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(list(page, "Today", "To do")).toHaveCount(1);
+  const [task] = (await horizon.board()).cards[0].open;
+  expect((await horizon.task(task?.id ?? "")).history).toHaveLength(1);
+});

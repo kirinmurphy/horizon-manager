@@ -540,6 +540,14 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - [x] Undoing a drop on a tab lost a deadline removed on the way — fixed (7028e80)
 - [x] Undoing a drop on a tab lost the task's place and review, and left a move note — fixed (7028e80)
 - [x] Undoing a contact created a reminder that was not there before — fixed (7028e80)
+- [x] Work released after its card ended was listed twice on Today, and "Keep today" scheduled nothing — fixed in review (afb4a91)
+- [x] Undoing a move took back a deadline set in a review — fixed in review (afb4a91)
+- [x] A wait dropped with a removed task kept its old release time — fixed in review (afb4a91)
+- [x] Undoing a contact after a conflict had no test — added in review (986bab9)
+- [x] Permanently deleting an imported task left its original text in the database and in exports — fixed in review (ef201ee)
+- [x] A slow save closed its form and discarded what was typed since — fixed in review (217d7c6)
+- [x] An import copied the source before it held the directory — fixed in review (ef201ee)
+- [x] Two changed behaviors had no test: the offline warning after an old answer, and recovery holding its directory — added in review (217d7c6, ef201ee)
 
 ### Verification
 
@@ -558,6 +566,16 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Validation: clean on pass 7 at 7028e80 (fresh-context subagent), with 0 blocking, 0 actionable and 3 notes. It also ran 250 randomized sequences of about 90 steps against the real rules and storage, killed a running service after 564 confirmed writes and found all of them, and imported databases made by the Python planner.
 - Two notes were fixed at 8261cf9, after the clean pass, so no validation pass covered them: recovery now refuses a folder that holds only the original an interrupted restore set aside, and Undo no longer repeats a conflict that was already answered. The new browser test failed without its fix. The third note is a Decision Log entry.
 - `scripts/check.sh` at 8261cf9: Python 85 tests, Go vet and tests, 8 unit tests and 83 browser tests passed.
+- GitHub CI at 8261cf9: `scripts/check.sh` and the browser tests in WebKit both passed.
+- Validation pass 8 at 8261cf9 (fresh-context subagent): 0 blocking, 1 actionable, 3 notes. All were fixed, notes included.
+- GitHub CI at 986bab9: `scripts/check.sh` and the browser tests in WebKit both passed.
+- Validation pass 9 at 986bab9 (fresh-context subagent): 1 blocking, 1 actionable, 2 notes. All were fixed, notes included. The blocking one came from a fix made in this review. Each new test was seen to fail with the old behavior put back.
+
+### Result
+
+- Status: pending
+- Reviewed implementation commit: 217d7c66759ac22c74f3617412b9745c97ebbb9f
+- Base commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
 
 ## Follow-up discussion after using v1
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { details, expect, list, test } from "./horizon.ts";
 
 test("the app can be installed and opens on its own", async ({ horizon }) => {
@@ -50,10 +51,34 @@ test("long content fits the phone", async ({ horizon, phone }) => {
   await expect(list(page, "Today", "To do")).toHaveCount(2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBe(0);
-  for (const control of await page.getByRole("checkbox").all()) {
-    const box = await control.locator("xpath=..").boundingBox();
-    expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
-  }
+});
+
+test("everything on the phone's main screen is big enough to tap", async ({ horizon, phone }) => {
+  await horizon.addToday("Alpha");
+  const page = await phone();
+  await expect(list(page, "Today", "To do")).toHaveCount(1);
+  // A checkbox is tapped through its label, which is larger than the box.
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("button, a, input, summary")]
+      .filter((control) => control.checkVisibility())
+      .map((control) => ({ control, box: (control.closest("label") ?? control).getBoundingClientRect() }))
+      .filter(({ box }) => Math.min(box.width, box.height) < 44)
+      .map(({ control, box }) => `${control.ariaLabel ?? control.textContent}: ${box.width} x ${box.height}`),
+  );
+  expect(small).toEqual([]);
+});
+
+test("an export holds everything", async ({ horizon, desktop }) => {
+  await horizon.addToday("Water the plants");
+  await horizon.act({ type: "save_contact", name: "Kim Example" });
+  const page = await desktop();
+  await page.getByRole("button", { name: "Settings" }).click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export everything" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^horizon-export.*\.json$/);
+  const saved = readFileSync(await download.path(), "utf8");
+  for (const text of ["Water the plants", "Kim Example", "created"]) expect(saved).toContain(text);
 });
 
 test("clearing all history leaves the tasks alone", async ({ horizon, desktop }) => {

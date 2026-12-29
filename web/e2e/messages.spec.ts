@@ -1,3 +1,4 @@
+import type { People } from "../src/api.ts";
 import { details, expect, list, menu, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
@@ -91,4 +92,60 @@ test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) 
   await page.getByRole("button", { name: "Undo" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeFocused();
+});
+
+test("opening Horizon while it cannot be reached says so, then recovers", async ({ horizon, phone }) => {
+  await horizon.addToday("Alpha");
+  const page = await phone();
+  await page.route("**/api/board", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Horizon can’t be reached" })).toBeVisible();
+  await page.unroute("**/api/board");
+  await page.getByRole("button", { name: "Try again" }).tap();
+  await expect(list(page, "Today", "To do")).toHaveText([/Alpha/]);
+});
+
+test("leaving with an unsaved change asks first, until it is discarded", async ({ horizon, desktop }) => {
+  const page = await desktop();
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.route("**/api/actions", (route) => route.abort());
+  const add = async () => {
+    await page.getByLabel("Add a task to Today").fill("Buy stamps");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("list", { name: "Unsaved changes" })).toContainText("Buy stamps");
+  };
+  await add();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("list", { name: "Unsaved changes" })).toHaveCount(0);
+  await page.reload();
+  expect(asked).toEqual([]);
+
+  await add();
+  await page.reload();
+  expect(asked).toEqual(["beforeunload"]);
+  expect((await horizon.board()).cards[0].open).toHaveLength(0);
+});
+
+test("a person changed on another device is shown before saving over them", async ({ horizon, desktop }) => {
+  const id = await horizon.act({ type: "save_birthday", name: "Robin Example", month: 5, day: 4 });
+  const page = await desktop();
+  await page.getByRole("button", { name: "People" }).click();
+  const birthdays = page.getByRole("region", { name: "Birthdays" });
+  await birthdays.getByRole("button", { name: "Edit Robin Example’s birthday" }).click();
+  await birthdays.getByRole("button", { name: "Save" }).waitFor();
+  const { birthdays: saved } = await horizon.get<People>("/api/people");
+  await horizon.act({ type: "save_birthday", personId: id, rev: saved[0]?.rev, name: "Robin Example", month: 5, day: 6 });
+  const form = birthdays.getByRole("listitem");
+  await form.getByLabel("Name").fill("Robin A. Example");
+  await form.getByRole("button", { name: "Save" }).click();
+
+  const conflict = page.getByRole("dialog", { name: "Changed on another device" });
+  await expect(conflict.getByText("Robin Example, May 6")).toBeVisible();
+  await expect(conflict.getByText("Robin A. Example", { exact: true })).toBeVisible();
+  await conflict.getByRole("button", { name: "Apply my change" }).click();
+  await expect(birthdays.getByRole("listitem")).toContainText("Robin A. Example, May 4");
 });

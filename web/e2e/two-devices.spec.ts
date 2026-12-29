@@ -1,5 +1,8 @@
 import { card, details, expect, list, menu, test } from "./horizon.ts";
 
+// These run the real program on the real clock.
+test.use({ at: "" });
+
 test("capture on the phone, plan on the desktop, check off on the phone", async ({ horizon, phone, desktop }) => {
   const onPhone = await phone();
   await onPhone.getByLabel("Add a task to Today").fill("Measure the office");

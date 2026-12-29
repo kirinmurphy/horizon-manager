@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, devices, expect, type Browser, type Locator, type Page } from "@playwright/test";
@@ -22,7 +22,9 @@ export class Horizon {
   }
 
   setClock(at: string) {
-    writeFileSync(this.clock, at);
+    // The service may read the clock at any moment, so it is replaced whole.
+    writeFileSync(`${this.clock}.next`, at);
+    renameSync(`${this.clock}.next`, this.clock);
   }
 
   async start() {
@@ -92,16 +94,19 @@ async function open(browser: Browser, url: string, options: Parameters<Browser["
   return page;
 }
 
+const WEDNESDAY = "2027-03-03T15:00:00Z";
+
 const { defaultBrowserType: _, ...iPhone } = devices["iPhone 15"];
 
 export const test = base.extend<{
-  /** The time the service believes it is, or empty for the real clock. */
+  /** The time the service believes it is, or empty for the real program and
+   * clock. Fixed by default, so that no test depends on the day it runs. */
   at: string;
   horizon: Horizon;
   desktop: () => Promise<Page>;
   phone: () => Promise<Page>;
 }>({
-  at: ["", { option: true }],
+  at: [WEDNESDAY, { option: true }],
   horizon: async ({ at }, use) => {
     const horizon = new Horizon(at || undefined);
     await horizon.start();
@@ -136,4 +141,15 @@ export async function details(page: Page, task: string): Promise<Locator> {
   const dialog = page.getByRole("dialog", { name: "Task" });
   await expect(dialog.getByRole("list", { name: "History" })).toBeVisible();
   return dialog;
+}
+
+/** One of Today's folded reminders, by the text on its line. */
+export function reminder(page: Page, text: string): Locator {
+  // Browsers give the line of a details element no role to find it by.
+  return card(page, "Today").locator("summary", { hasText: text });
+}
+
+/** The handle that a finger drags a task by. Screen readers do not see it. */
+export function handle(row: Locator): Locator {
+  return row.getByText("⠿");
 }

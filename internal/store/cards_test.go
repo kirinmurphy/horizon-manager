@@ -349,10 +349,18 @@ func TestTimeZoneChangeNeverRepeatsADay(t *testing.T) {
 	r := newRig(t, "2027-03-01 23:30")
 	id := r.add(day("2027-03-01"), "Tidy up")
 	r.visit("2027-03-02 00:30")
-	settings := r.board().Settings
-	settings.TimeZone = "America/Los_Angeles" // still March 1 there
-	r.do(planner.Command{Type: "settings", Settings: &settings})
+	// It is still March 1 there.
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{TimeZone: ptr("America/Los_Angeles")}})
 	equal(t, "planning date", r.board().PlanningDate, "2027-03-01")
 	r.visit("2027-03-02 12:00")
 	equal(t, "carryovers", r.count(id, "carried_over"), 1)
+}
+
+func TestChangingOneSettingKeepsTheOthers(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{WeekDays: ptr(10)}})
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{BirthdayLead: ptr(5)}})
+	want := r.board().Settings
+	want.WeekDays, want.BirthdayLead = 10, 5
+	equal(t, "settings", r.board().Settings, want)
 }

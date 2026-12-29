@@ -3,12 +3,14 @@ import { api, Refusal, Unreachable, type Board, type Command } from "./api.ts";
 
 const REFRESH_MS = 30_000;
 
-/** A change whose save was never confirmed. It keeps its ID so that a retry
+/** A change that is not saved, as far as this page knows. It keeps its ID so that a retry
  * cannot repeat a change the service did save. */
 export interface Unsaved {
   id: string;
   label: string;
   command: Command;
+  /** Why the service refused it when it was retried. */
+  refused?: string;
 }
 
 /** A refusal the owner can answer. `answer` takes the command to send instead,
@@ -66,6 +68,9 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   const [notice, setNotice] = useState<Notice | null>(null);
   const requested = useRef(0);
   const applied = useRef(0);
+  const lastAction = useRef<Promise<unknown>>(Promise.resolve());
+  /** Maps a record and revision to the revision this page's own change gave it. */
+  const ownChanges = useRef(new Map<string, number>());
 
   const refresh = useCallback(async () => {
     const turn = ++requested.current;
@@ -108,48 +113,78 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
 
   const forget = (id: string) => setUnsaved((items) => items.filter((item) => item.id !== id));
 
-  const send = useCallback(
-    async (firstId: string, first: Command, label: string): Promise<Outcome> => {
-      setRunning((n) => n + 1);
-      let id = firstId;
-      let command = first;
-      try {
-        for (;;) {
-          try {
-            const ack = await api.act(id, command);
-            forget(id);
-            await refresh();
-            return { state: "saved", actionId: id, subjectId: ack.subjectId };
-          } catch (error) {
-            if (error instanceof Unreachable) {
-              const item = { id, label, command };
-              setUnsaved((items) => [...items.filter((other) => other.id !== item.id), item]);
-              setOffline(true);
+  const keep = (item: Unsaved) =>
+    setUnsaved((items) =>
+      items.some((other) => other.id === item.id) ? items.map((other) => (other.id === item.id ? item : other)) : [...items, item],
+    );
+
+  /** Uses the newest revision when only this page has changed the record since. */
+  const latestOwn = (command: Command): Command => {
+    const subject = command.taskId ?? command.personId;
+    let rev = command.rev;
+    if (!subject || rev === undefined) return command;
+    for (let next = ownChanges.current.get(`${subject}:${rev}`); next; next = ownChanges.current.get(`${subject}:${rev}`)) rev = next;
+    return { ...command, rev };
+  };
+
+  const deliver = useCallback(
+    async (item: Unsaved, retried: boolean): Promise<Outcome> => {
+      const { label } = item;
+      let id = item.id;
+      let command = latestOwn(item.command);
+      for (;;) {
+        try {
+          const ack = await api.act(id, command);
+          if (ack.rev && command.rev !== undefined && ack.rev > command.rev) {
+            ownChanges.current.set(`${ack.subjectId}:${command.rev}`, ack.rev);
+          }
+          forget(id);
+          await refresh();
+          return { state: "saved", actionId: id, subjectId: ack.subjectId };
+        } catch (error) {
+          if (error instanceof Unreachable) {
+            keep({ id, label, command });
+            setOffline(true);
+            return { state: "unsaved" };
+          }
+          if (!(error instanceof Refusal)) throw error;
+          await refresh();
+          if (!QUESTIONS.has(error.code)) {
+            // The form a retried change came from is gone, so the list is the
+            // only place that still holds what the owner typed.
+            if (retried) {
+              keep({ id, label, command, refused: error.message });
               return { state: "unsaved" };
             }
-            if (!(error instanceof Refusal)) throw error;
-            forget(id);
-            await refresh();
-            if (!QUESTIONS.has(error.code)) {
-              setNotice({ text: `${label}: ${error.message}` });
-              return { state: "dropped" };
-            }
-            const refused = command;
-            const next = await new Promise<Command | null>((answer) =>
-              setQuestion({ refusal: error, label, command: refused, answer }),
-            );
-            setQuestion(null);
-            if (!next) return { state: "dropped" };
-            // An answer is a new decision, so it is a new action.
-            command = next;
-            id = crypto.randomUUID();
+            setNotice({ text: `${label}: ${error.message}` });
+            return { state: "dropped" };
           }
+          const refused = command;
+          const next = await new Promise<Command | null>((answer) =>
+            setQuestion({ refusal: error, label, command: refused, answer }),
+          );
+          setQuestion(null);
+          forget(id);
+          if (!next) return { state: "dropped" };
+          // An answer is a new decision, so it is a new action.
+          command = next;
+          id = crypto.randomUUID();
         }
-      } finally {
-        setRunning((n) => n - 1);
       }
     },
     [refresh],
+  );
+
+  // Actions run one at a time, in order. Each then starts from the result of the
+  // one before, and only one can have a question open.
+  const send = useCallback(
+    (item: Unsaved, retried: boolean): Promise<Outcome> => {
+      setRunning((n) => n + 1);
+      const outcome = lastAction.current.then(() => deliver(item, retried)).finally(() => setRunning((n) => n - 1));
+      lastAction.current = outcome.catch(() => undefined);
+      return outcome;
+    },
+    [deliver],
   );
 
   return useMemo(
@@ -161,8 +196,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       unsaved,
       question,
       notice,
-      act: (command, label) => send(crypto.randomUUID(), command, label),
-      retry: (item) => send(item.id, item.command, item.label),
+      act: (command, label) => send({ id: crypto.randomUUID(), label, command }, false),
+      retry: (item) => send(item, true),
       discard: (item) => {
         forget(item.id);
         void refresh();

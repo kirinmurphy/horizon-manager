@@ -197,12 +197,14 @@ export interface Command {
   month?: number;
   day?: number;
   flagged?: boolean;
-  settings?: Settings;
+  settings?: Partial<Settings>;
 }
 
 export interface Ack {
   id: string;
   subjectId?: string;
+  /** The subject's revision right after this action. */
+  rev?: number;
   duplicate: boolean;
 }
 

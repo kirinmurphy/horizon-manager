@@ -88,8 +88,8 @@ type Attention struct {
 	Checkins  []CheckinView      `json:"checkins"`
 	Birthdays []BirthdayReminder `json:"birthdays"`
 	FollowUps []ContactView      `json:"followUps"`
-	// WaitingBehind lists blocked tasks whose card's period has ended, which no
-	// current card shows.
+	// WaitingBehind lists the other blocked tasks whose card's period has ended,
+	// which no current card shows.
 	WaitingBehind []TaskView `json:"waitingBehind"`
 }
 
@@ -110,6 +110,7 @@ type BirthdayView struct {
 	Rev   int64  `json:"rev"`
 }
 
+// Upcoming counts the actionable tasks on a later card.
 type Upcoming struct {
 	Card  Card `json:"card"`
 	Count int  `json:"count"`
@@ -249,7 +250,7 @@ func (p *Planner) Board() Board {
 	}
 	counts := map[Card]int{}
 	for _, t := range p.State.Tasks {
-		if t.Open() && !shown[t.Card] && !t.Card.Ended(p.today) {
+		if t.Open() && !p.blocked[t.ID] && !shown[t.Card] && !t.Card.Ended(p.today) {
 			counts[t.Card]++
 		}
 	}
@@ -279,14 +280,14 @@ func (p *Planner) attention(today Card) Attention {
 		if v.Review != "" {
 			a.Reviews = append(a.Reviews, v)
 		}
-		if t.NewlyAvailable {
+		// Each task is listed once: these groups all show its deadline.
+		switch {
+		case t.NewlyAvailable:
 			a.Available = append(a.Available, v)
-		}
-		if v.Status == "waiting" && t.Card.Ended(p.today) {
-			a.WaitingBehind = append(a.WaitingBehind, v)
-		}
-		if p.warnOnToday(v, today) {
+		case p.warnOnToday(v, today):
 			a.Warnings = append(a.Warnings, v)
+		case v.Status == "waiting" && t.Card.Ended(p.today):
+			a.WaitingBehind = append(a.WaitingBehind, v)
 		}
 	}
 	for _, c := range p.sortedConditions() {

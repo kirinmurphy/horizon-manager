@@ -86,7 +86,7 @@ Horizon catches up after the Mac has been asleep or off.
 | You see | What happened | What to do |
 | --- | --- | --- |
 | “Horizon can’t be reached” | The Mac is asleep, off, or not on Tailscale | Wake it, then choose Reconnect |
-| “Not saved yet” | A change was never confirmed | Keep the page open and choose Retry. It is never saved twice, and never retried for you |
+| “Not saved yet” | A change was never confirmed | Keep the page open and choose Retry. It is never saved twice, and never retried for you. If Horizon refuses it, it stays listed with the reason until you discard it |
 | “Changed on another device” | Someone saved a newer version first | Compare the two, then apply yours or keep the latest |
 
 Closing the page loses unsaved changes. Working offline is not supported yet.
@@ -189,6 +189,7 @@ If the app will not start, recover a backup into a new directory and check it be
 ## Move from the Python planner
 
 You can rehearse this safely at any time: the import copies the Python database first and never changes it.
+SQLite may leave two helper files, `horizon.db-wal` and `horizon.db-shm`, next to the original.
 
 ```bash
 ./bin/horizon import --from <Python data directory> --to <new directory>

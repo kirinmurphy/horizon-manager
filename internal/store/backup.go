@@ -34,6 +34,8 @@ type Backup struct {
 	Size      int64      `json:"size"`
 }
 
+const partialSuffix = ".partial"
+
 const backupStamp = "20060102T150405.000Z"
 
 var backupName = regexp.MustCompile(`^horizon-(\d{8}T\d{6}\.\d{3}Z)-(daily|manual|migration|prerestore)\.db$`)
@@ -48,7 +50,7 @@ func SnapshotDB(db *sql.DB, to string) error {
 	if _, err := os.Lstat(to); err == nil {
 		return fmt.Errorf("%s already exists", to)
 	}
-	partial := to + ".partial"
+	partial := to + partialSuffix
 	_ = os.Remove(partial)
 	if _, err := db.Exec("VACUUM INTO ?", partial); err != nil {
 		_ = os.Remove(partial)
@@ -246,6 +248,22 @@ func (s *Store) currentRevSeq() (int64, error) {
 
 func (s *Store) previousPath() string { return s.dbPath() + ".previous" }
 
+func (s *Store) incomingPath() string { return s.dbPath() + ".incoming" }
+
+// removeUnfinishedCopies deletes what a stopped backup or restore left behind.
+// Those files hold full copies of the data but never expire on their own.
+func (s *Store) removeUnfinishedCopies() error {
+	removeDB(s.incomingPath())
+	partial, err := filepath.Glob(filepath.Join(s.opt.Dir, backupDir, "horizon-*"+partialSuffix+"*"))
+	if err != nil {
+		return err
+	}
+	for _, path := range partial {
+		err = errors.Join(err, os.Remove(path))
+	}
+	return err
+}
+
 // finishInterruptedRestore settles a restore that stopped partway: it puts the
 // original database back if its replacement never arrived, and otherwise drops it.
 func (s *Store) finishInterruptedRestore() error {
@@ -279,7 +297,7 @@ func (s *Store) Restore(name string, confirm bool) error {
 	if err != nil {
 		return err
 	}
-	incoming := s.dbPath() + ".incoming"
+	incoming := s.incomingPath()
 	removeDB(incoming)
 	if err := prepareRestore(s.backupPath(name), incoming, rev, s.opt.migrations); err != nil {
 		return err

@@ -46,12 +46,37 @@ type Command struct {
 	Resolutions  map[string]Resolution `json:"resolutions,omitempty"`
 	UndoActionID string                `json:"undoActionId,omitempty"`
 
-	PersonID string    `json:"personId,omitempty"`
-	Name     *string   `json:"name,omitempty"`
-	Month    int       `json:"month,omitempty"`
-	Day      int       `json:"day,omitempty"`
-	Flagged  *bool     `json:"flagged,omitempty"`
-	Settings *Settings `json:"settings,omitempty"`
+	PersonID string          `json:"personId,omitempty"`
+	Name     *string         `json:"name,omitempty"`
+	Month    int             `json:"month,omitempty"`
+	Day      int             `json:"day,omitempty"`
+	Flagged  *bool           `json:"flagged,omitempty"`
+	Settings *SettingsChange `json:"settings,omitempty"`
+}
+
+// SettingsChange names only the settings to change, so that saving one never
+// restores an old value of another.
+type SettingsChange struct {
+	TimeZone     *string `json:"timeZone,omitempty"`
+	WeekDays     *int    `json:"weekDays,omitempty"`
+	TodayDays    *int    `json:"todayDays,omitempty"`
+	BirthdayLead *int    `json:"birthdayLead,omitempty"`
+}
+
+func (c SettingsChange) applyTo(s Settings) Settings {
+	if c.TimeZone != nil {
+		s.TimeZone = *c.TimeZone
+	}
+	if c.WeekDays != nil {
+		s.WeekDays = *c.WeekDays
+	}
+	if c.TodayDays != nil {
+		s.TodayDays = *c.TodayDays
+	}
+	if c.BirthdayLead != nil {
+		s.BirthdayLead = *c.BirthdayLead
+	}
+	return s
 }
 
 type Resolution struct {
@@ -538,10 +563,10 @@ func (p *Planner) dismissAvailable(c Command) (string, error) {
 // ---- settings and history ----
 
 func (p *Planner) saveSettings(c Command) (string, error) {
-	s := c.Settings
-	if s == nil {
+	if c.Settings == nil {
 		return "", refuse(CodeInvalid, "Settings are required.")
 	}
+	s := c.Settings.applyTo(p.State.Settings)
 	loc, err := LoadZone(s.TimeZone)
 	if err != nil {
 		return "", refuse(CodeInvalid, "Unknown time zone.")
@@ -552,8 +577,12 @@ func (p *Planner) saveSettings(c Command) (string, error) {
 	if s.BirthdayLead < 0 || s.BirthdayLead > 60 {
 		return "", refuse(CodeInvalid, "Use a birthday lead time of 0 to 60 days.")
 	}
-	p.State.Settings = *s
+	zoneChanged := s.TimeZone != p.State.Settings.TimeZone
+	p.State.Settings = s
 	p.loc = loc
+	if zoneChanged {
+		p.rescheduleDayDelays()
+	}
 	p.setNow(p.now)
 	// Moving the zone east can start a new day at once.
 	p.Reconcile()

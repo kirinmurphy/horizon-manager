@@ -87,6 +87,10 @@ func systemZone() string {
 	return "UTC"
 }
 
+// listenAddress is loopback only, always: there is no login. Tailscale Serve
+// proxies to it.
+func listenAddress(port string) string { return net.JoinHostPort("127.0.0.1", port) }
+
 func serve(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ExitOnError)
 	dir := flags.String("data-dir", envOr(envDataDir, defaultDataDir()), "private data directory ($"+envDataDir+")")
@@ -103,8 +107,7 @@ func serve(args []string) error {
 	}
 	defer s.Close()
 
-	// Loopback only, always: there is no login. Tailscale Serve proxies to it.
-	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", *port))
+	listener, err := net.Listen("tcp", listenAddress(*port))
 	if err != nil {
 		return err
 	}

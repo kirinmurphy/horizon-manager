@@ -28,6 +28,16 @@ func (p *Planner) schedule(l *Link, completed time.Time) {
 	}
 }
 
+// rescheduleDayDelays moves running calendar delays to midnight in the current
+// zone. Links that already released stay released.
+func (p *Planner) rescheduleDayDelays() {
+	for _, l := range p.State.Links {
+		if l.Delay.Kind == DelayDays && !l.Released && !l.ReleaseAt.IsZero() {
+			p.schedule(l, p.State.Tasks[l.PrereqID].CompletedAt)
+		}
+	}
+}
+
 func checkDelay(d *Delay) (Delay, error) {
 	if d == nil || d.Kind == NoDelay || d.N == 0 {
 		return Delay{}, nil

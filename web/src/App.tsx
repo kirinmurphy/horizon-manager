@@ -133,11 +133,17 @@ function Planner({ board }: { board: Board }) {
 }
 
 function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => void }) {
+  const { board } = usePlanner();
   switch (overlay.kind) {
     case "task":
       return <TaskDetails key={overlay.taskId} taskId={overlay.taskId} />;
-    case "menu":
-      return <TaskMenu key={overlay.task.id} task={overlay.task} card={overlay.card} start={overlay.start ?? "actions"} />;
+    case "menu": {
+      // The board may have changed since the menu opened.
+      const opened = overlay.card;
+      const card = opened && (board.cards.find((c) => cardKey(c.card) === cardKey(opened.card)) ?? opened);
+      const task = card && [...card.open, ...card.waiting].find((other) => other.id === overlay.task.id);
+      return <TaskMenu key={overlay.task.id} task={task ?? overlay.task} card={card} start={overlay.start ?? "actions"} />;
+    }
     case "link":
       return (
         <Dialog title="Link these tasks?" onClose={onClose}>
@@ -174,7 +180,8 @@ function Upcoming({ board }: { board: Board }) {
 }
 
 function Connection() {
-  const { offline, unsaved, busy, refresh, retry, discard } = usePlanner();
+  const { board, offline, unsaved, busy, refresh, retry, discard } = usePlanner();
+  const today = board.cards[0].card;
   if (!offline && unsaved.length === 0) return null;
   return (
     <aside className="connection" role="alert">
@@ -192,10 +199,28 @@ function Connection() {
           <ul aria-label="Unsaved changes">
             {unsaved.map((item) => (
               <li key={item.id}>
-                <span>{item.label}</span>{" "}
+                <span>
+                  {item.label}
+                  {item.refused && `: ${item.refused}`}
+                </span>{" "}
                 <button type="button" disabled={busy} onClick={() => void retry(item)}>
                   Retry
                 </button>{" "}
+                {item.refused && item.command.type === "create" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void retry({
+                        id: item.id,
+                        label: `Add “${item.command.text}” to Today`,
+                        command: { type: "create", text: item.command.text, card: today },
+                      })
+                    }
+                  >
+                    Add to Today
+                  </button>
+                )}{" "}
                 <button type="button" disabled={busy} onClick={() => discard(item)}>
                   Discard
                 </button>

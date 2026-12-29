@@ -114,7 +114,7 @@ export function deadlineLabel(task: Task, today: string): string {
     case "today":
       return task.deadlineTime ? `Due today ${task.deadlineTime}` : "Due today";
     case "conflict":
-      return `Planned after its deadline: ${when}`;
+      return task.card.kind === "someday" ? `Due ${when}, with no day planned` : `Planned after its deadline: ${when}`;
     default:
       return `Due ${when}`;
   }

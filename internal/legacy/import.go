@@ -335,16 +335,27 @@ func (m *mapper) timestamps(i item, t *planner.Task) bool {
 // ---- people ----
 
 var monthDay = regexp.MustCompile(`^(?:\d{4}-)?(\d{2})-(\d{2})$`)
-var monthDayInText = regexp.MustCompile(`\s*@(\d{2}-\d{2})\b`)
+var monthDayInText = regexp.MustCompile(`@(\d{2}-\d{2})\b`)
+
+// withoutDate removes one "@MM-DD" from a name.
+func withoutDate(text, date string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(text, "@"+date, "")), " ")
+}
 
 func (m *mapper) mapBirthday(i item) {
 	b := &planner.Birthday{ID: i.ID, Name: strings.TrimSpace(i.Text)}
-	value := i.Due
-	if found := monthDayInText.FindStringSubmatch(i.Text); value == "" && found != nil {
-		value = found[1]
-		b.Name = strings.TrimSpace(monthDayInText.ReplaceAllString(i.Text, ""))
-		m.report.Corrections = append(m.report.Corrections, Finding{RecordID: i.ID, List: i.ListID, Text: b.Name,
-			What: "The birthday was only in the text. It is now stored as " + value + "."})
+	value, correction := i.Due, ""
+	if found := monthDayInText.FindStringSubmatch(i.Text); found != nil {
+		switch {
+		case value == "":
+			value = found[1]
+			correction = "The birthday was only in the text. It is now stored as " + value + "."
+		case strings.HasSuffix(value, found[1]):
+			correction = "The birthday was also in the text. It is now stored only as the date."
+		}
+		if correction != "" {
+			b.Name = withoutDate(i.Text, found[1])
+		}
 	}
 	parts := monthDay.FindStringSubmatch(value)
 	if parts != nil {
@@ -358,13 +369,16 @@ func (m *mapper) mapBirthday(i item) {
 			what = fmt.Sprintf("The birthday %q is not a real month and day.", value)
 		}
 		if m.ask(m.finding(i, what, "keep the name as a contact without a birthday")) {
-			m.addContact(i, b.Name)
+			m.addContact(i, strings.TrimSpace(i.Text))
 		}
 		return
 	case len(value) > 5:
 		if !m.ask(m.finding(i, fmt.Sprintf("The birthday %q includes a year, which v1 does not store.", value), "keep only the month and day")) {
 			return
 		}
+	}
+	if correction != "" {
+		m.report.Corrections = append(m.report.Corrections, m.finding(i, correction, ""))
 	}
 	if i.Status == "done" {
 		m.note(m.finding(i, "It was marked done on "+i.CompletedAt+". The birthday stays in the annual list.", ""))
@@ -427,12 +441,11 @@ func reconcile(src source, m *mapper, saved *planner.State) error {
 			last[t.Card.String()] = t
 		case b != nil:
 			date := fmt.Sprintf("%02d-%02d", b.Month, b.Day)
-			name := strings.Fields(strings.ReplaceAll(i.Text, "@"+date, ""))
-			if !strings.Contains(i.Due+" "+i.Text, date) || strings.Join(strings.Fields(b.Name), " ") != strings.Join(name, " ") {
+			if !strings.Contains(i.Due+" "+i.Text, date) || withoutDate(b.Name, date) != withoutDate(i.Text, date) {
 				return fmt.Errorf("birthday %s was not saved as it was", i.ID)
 			}
 		case c != nil:
-			if !strings.Contains(i.Text, c.Name) || c.Flagged != (i.High && i.Status == "active") {
+			if c.Name != strings.TrimSpace(i.Text) || c.Flagged != (i.High && i.Status == "active") {
 				return fmt.Errorf("contact %s was not saved as it was", i.ID)
 			}
 		default:

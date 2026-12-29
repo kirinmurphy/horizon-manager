@@ -2,6 +2,7 @@ package store
 
 import (
 	"testing"
+	"time"
 
 	"github.com/kirinmurphy/horizon-manager/internal/planner"
 )
@@ -55,6 +56,27 @@ func TestDelaysAcrossClockChange(t *testing.T) {
 	equal(t, "24 hours", r.task(hours).Status, "open")
 }
 
+func TestDayDelaysFollowTheTimeZone(t *testing.T) {
+	for zone, midnight := range map[string]string{
+		"America/Los_Angeles": "2027-03-03T08:00:00Z",
+		"Asia/Tokyo":          "2027-03-03T15:00:00Z", // completed on March 2 there
+	} {
+		r := newRig(t, "2027-03-01 09:00")
+		first := r.add(day("2027-03-01"), "Paint")
+		second := r.add(someday, "Second coat", after(first, planner.Delay{Kind: planner.DelayDays, N: 2}))
+		complete(r, first)
+		r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{TimeZone: ptr(zone)}})
+		release, err := time.Parse(time.RFC3339, midnight)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.now = release.Add(-time.Minute)
+		equal(t, zone+" before midnight", r.task(second).Status, "waiting")
+		r.now = release
+		equal(t, zone+" at midnight", r.task(second).Status, "open")
+	}
+}
+
 func TestReopeningRestartsTheDelay(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	first := r.add(day("2027-03-01"), "Glue the joint")
@@ -103,6 +125,7 @@ func TestBlockedWorkStaysPutAndWarns(t *testing.T) {
 	b := r.visit("2027-03-04 09:00")
 	r.wantCard(id, day("2027-03-01"))
 	equal(t, "warnings", ids(b.Attention.Warnings), []string{id})
+	equal(t, "listed once", len(b.Attention.WaitingBehind), 0)
 	equal(t, "actionable today", len(b.Cards[0].Open), 0)
 	equal(t, "carryovers", r.task(id).Carryovers, 0)
 	equal(t, "reviews", len(b.Attention.Reviews), 0)
@@ -248,9 +271,7 @@ func TestBirthdayAcrossNewYear(t *testing.T) {
 	b := r.visit("2027-12-31 09:00").Attention.Birthdays[0]
 	r.do(planner.Command{Type: "birthday_contacted", PersonID: b.ID, Rev: &b.Rev})
 	equal(t, "handled", len(kinds("2027-12-31", "2028-01-02")), 0)
-	settings := r.board().Settings
-	settings.BirthdayLead = 5
-	r.do(planner.Command{Type: "settings", Settings: &settings})
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{BirthdayLead: ptr(5)}})
 	equal(t, "next year", kinds("2028-12-28", "2028-12-31", "2029-01-02"),
 		[]string{"2028-12-28 advance", "2029-01-02 today"})
 }

@@ -59,7 +59,7 @@ func Open(opt Options) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{lock: lock, opt: opt}
-	if err := errors.Join(s.finishInterruptedRestore(), s.openDatabase()); err != nil {
+	if err := errors.Join(s.finishInterruptedRestore(), s.removeUnfinishedCopies(), s.openDatabase()); err != nil {
 		lock.Close()
 		return nil, err
 	}
@@ -128,7 +128,10 @@ func newID() string { return uuid.Must(uuid.NewV7()).String() }
 type Ack struct {
 	ID        string `json:"id"`
 	SubjectID string `json:"subjectId,omitempty"`
-	Duplicate bool   `json:"duplicate"`
+	// Rev is the subject's revision right after this action, so its sender can
+	// follow with another. A duplicate has none: others may have changed it since.
+	Rev       int64 `json:"rev,omitempty"`
+	Duplicate bool  `json:"duplicate"`
 }
 
 func (s *Store) planner(tx *sql.Tx) (*planner.Planner, error) {
@@ -200,7 +203,9 @@ func (s *Store) Do(c planner.Command) (Ack, error) {
 		return Ack{}, err
 	}
 	deleted := false
+	var after *planner.State
 	err = s.transact(func(tx *sql.Tx, p *planner.Planner) error {
+		after = p.State
 		subject, err := p.Apply(c)
 		if err != nil {
 			return err
@@ -213,6 +218,7 @@ func (s *Store) Do(c planner.Command) (Ack, error) {
 	if err != nil {
 		return Ack{}, err
 	}
+	ack.Rev = after.Rev(ack.SubjectID)
 	if deleted {
 		// The write-ahead log can still hold the deleted content, so empty it. The
 		// action is already saved; a failure here only delays that to the next checkpoint.

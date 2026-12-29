@@ -310,3 +310,23 @@ func TestInterruptedRestorePutsTheOriginalBack(t *testing.T) {
 	r.open()
 	equal(t, "text", r.task(id).Text, "Original")
 }
+
+func TestUnfinishedCopiesAreRemovedAtStart(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.add(day("2027-03-01"), "Original")
+	left := []string{r.s.incomingPath(), r.s.incomingPath() + "-wal",
+		r.s.backupPath("horizon-20270301T090000.000Z-daily.db" + partialSuffix)}
+	r.s.Close()
+	for _, path := range left {
+		if err := os.WriteFile(path, []byte("unfinished"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.open()
+	for _, path := range left {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s is still there: %v", path, err)
+		}
+	}
+	equal(t, "text", r.task(id).Text, "Original")
+}

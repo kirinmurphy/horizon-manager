@@ -100,7 +100,7 @@ test("planning past a deadline asks first", async ({ horizon, desktop }) => {
   await menu(page, "File the form", "Move to another card…", "Someday");
   await question.getByRole("button", { name: "Move anyway" }).click();
   await expect(list(page, "Someday", "To do")).toHaveText([/File the form/]);
-  await expect(page.getByRole("region", { name: "Deadlines" })).toContainText("Planned after its deadline");
+  await expect(page.getByRole("region", { name: "Deadlines" })).toContainText("Due Tomorrow, with no day planned");
 });
 
 test("removing a prerequisite asks about the tasks behind it", async ({ horizon, desktop }) => {

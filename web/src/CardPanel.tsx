@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { api, type CardRef, type CardView, type Task } from "./api.ts";
 import { cardDates, cardKey, cardLabel, cardOn, stepCard } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
@@ -46,7 +46,7 @@ export function CardPanel({
     >
       <header>
         <div>
-          <h2>{label}</h2>
+          <h2 tabIndex={-1}>{label}</h2>
           <p className="muted">{cardDates(shown)}</p>
         </div>
         {dated && (
@@ -57,14 +57,7 @@ export function CardPanel({
             <button type="button" className="quiet" aria-label={`Later than ${label}`} onClick={() => view(stepCard(shown, 1))}>
               ›
             </button>
-            <label className="go-to">
-              <span className="hidden">Go to date from {name}</span>
-              <input
-                type="date"
-                value={shown.period}
-                onChange={(event) => event.target.value && view(cardOn(shown.kind, event.target.value))}
-              />
-            </label>
+            <GoToDate name={name} date={shown.period ?? ""} onPick={(date) => view(cardOn(shown.kind, date))} />
           </nav>
         )}
       </header>
@@ -82,6 +75,33 @@ export function CardPanel({
       )}
       {card && !card.past && <Capture card={shown} label={label} />}
     </section>
+  );
+}
+
+/** Goes to a date once it is complete. A typed or wheel-picked date changes in
+ * steps, each a valid date, so those wait for Enter or for leaving the field. */
+function GoToDate({ name, date, onPick }: { name: string; date: string; onPick: (date: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const inSteps = useRef(false);
+  const go = (to: string | null) => {
+    setDraft(null);
+    inSteps.current = false;
+    if (to && to !== date) onPick(to);
+  };
+  return (
+    <label className="go-to" onPointerDown={(event) => (inSteps.current = event.pointerType !== "mouse")}>
+      <span className="hidden">Go to date from {name}</span>
+      <input
+        type="date"
+        value={draft ?? date}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") go(draft);
+          else inSteps.current = true;
+        }}
+        onChange={(event) => (inSteps.current ? setDraft(event.target.value) : go(event.target.value))}
+        onBlur={() => go(draft)}
+      />
+    </label>
   );
 }
 

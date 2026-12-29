@@ -21,7 +21,9 @@ export function Data() {
 
 function SettingsForm() {
   const { board, act, busy, notify } = usePlanner();
-  const [draft, setDraft] = useState<Settings>(board.settings);
+  // Only edited fields are sent, so another device's change to the rest stays.
+  const [edits, setEdits] = useState<Partial<Settings>>({});
+  const draft = { ...board.settings, ...edits };
   const number = (name: "weekDays" | "todayDays" | "birthdayLead", label: string) => (
     <label>
       {label}
@@ -31,13 +33,15 @@ function SettingsForm() {
         max={60}
         required
         value={draft[name]}
-        onChange={(event) => setDraft({ ...draft, [name]: Number(event.target.value) })}
+        onChange={(event) => setEdits({ ...edits, [name]: Number(event.target.value) })}
       />
     </label>
   );
   const save = async () => {
-    const outcome = await act({ type: "settings", settings: draft }, "Save settings");
-    if (outcome.state === "saved") notify({ text: "Settings saved" });
+    const outcome = await act({ type: "settings", settings: edits }, "Save settings");
+    if (outcome.state !== "saved") return;
+    setEdits({});
+    notify({ text: "Settings saved" });
   };
   return (
     <form
@@ -50,7 +54,7 @@ function SettingsForm() {
       <h3>Settings</h3>
       <label>
         Planning time zone
-        <input list="zones" value={draft.timeZone} onChange={(event) => setDraft({ ...draft, timeZone: event.target.value })} required />
+        <input list="zones" value={draft.timeZone} onChange={(event) => setEdits({ ...edits, timeZone: event.target.value })} required />
         <datalist id="zones">
           {Intl.supportedValuesOf("timeZone").map((zone) => (
             <option key={zone} value={zone} />

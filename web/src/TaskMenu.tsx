@@ -31,6 +31,7 @@ export function TaskMenu({ task, card, start }: { task: Task; card: CardView | n
 }
 
 function Actions({ task, card, onStep }: { task: Task; card: CardView | null; onStep: (step: MenuStep) => void }) {
+  const { busy } = usePlanner();
   const { open } = useNavigation();
   const actions = useTaskActions();
   const up = card && stepTarget(task, card, -1);
@@ -52,10 +53,10 @@ function Actions({ task, card, onStep }: { task: Task; card: CardView | null; on
       </button>
       {card && task.status === "open" && (
         <>
-          <button type="button" disabled={!up} onClick={run(async () => up && actions.place(task, card, up.beforeId))}>
+          <button type="button" disabled={busy || !up} onClick={run(async () => up && actions.place(task, card, up.beforeId))}>
             Move up
           </button>
-          <button type="button" disabled={!down} onClick={run(async () => down && actions.place(task, card, down.beforeId))}>
+          <button type="button" disabled={busy || !down} onClick={run(async () => down && actions.place(task, card, down.beforeId))}>
             Move down
           </button>
         </>
@@ -97,21 +98,23 @@ function Move({ task }: { task: Task }) {
 }
 
 function FollowUp({ task }: { task: Task }) {
-  const { act, board } = usePlanner();
+  const { act, board, busy } = usePlanner();
   const { open } = useNavigation();
   const [text, setText] = useState("");
   const [delay, setDelay] = useState<Delay>(NO_DELAY);
   // A task on a card that has ended is followed up on the current one.
   const card = board.cards.find((c) => c.card.kind === task.card.kind)?.card ?? task.card;
   const target = task.card.period && card.period && task.card.period > card.period ? task.card : card;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const outcome = await act(
+      { type: "create", text, card: target, prereqId: task.id, delay },
+      `Add “${text}” after “${task.text}”`,
+    );
+    if (outcome.state !== "dropped") open(null);
+  };
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        open(null);
-        void act({ type: "create", text, card: target, prereqId: task.id, delay }, `Add “${text}” after “${task.text}”`);
-      }}
-    >
+    <form onSubmit={(event) => void submit(event)}>
       <h3>Add a follow-up task</h3>
       <label>
         Follow-up task
@@ -122,7 +125,9 @@ function FollowUp({ task }: { task: Task }) {
       </p>
       <DelayFields value={delay} onChange={setDelay} />
       <footer>
-        <button type="submit">Add follow-up</button>
+        <button type="submit" disabled={busy}>
+          Add follow-up
+        </button>
       </footer>
     </form>
   );
@@ -163,23 +168,23 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
 }
 
 function WaitForOther({ task }: { task: Task }) {
-  const { board } = usePlanner();
+  const { board, busy } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
   const [text, setText] = useState("");
   const [remind, setRemind] = useState(false);
   const [checkin, setCheckin] = useState(nextFriday(board.planningDate));
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    open(null);
-    void on(
+    const outcome = await on(
       task,
       { type: "add_condition", text, checkin: remind ? checkin : "" },
       `Make “${task.text}” wait for ${text}`,
     );
+    if (outcome.state !== "dropped") open(null);
   };
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={(event) => void submit(event)}>
       <h3>Wait for something else</h3>
       <label>
         Waiting for
@@ -202,7 +207,9 @@ function WaitForOther({ task }: { task: Task }) {
         </label>
       )}
       <footer>
-        <button type="submit">Start waiting</button>
+        <button type="submit" disabled={busy}>
+          Start waiting
+        </button>
       </footer>
     </form>
   );

@@ -175,6 +175,7 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
   const { open } = useNavigation();
   const { on } = useTaskActions();
   const [delay, setDelay] = useState<Delay | null>(null);
+  const [checkin, setCheckin] = useState<string | null>(null);
   const active = task.status === "open" || task.status === "waiting";
   const { linkId, conditionId, text } = blocker;
   return (
@@ -230,17 +231,22 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
             {blocker.satisfied ? "Wait again" : `Got ${text}`}
           </button>
           {!blocker.satisfied && (
-            <label>
-              Check in on
-              <input
-                type="date"
-                value={blocker.checkin ?? ""}
-                disabled={busy}
-                onChange={(event) =>
-                  void on(task, { type: "set_checkin", conditionId, checkin: event.target.value }, `Change when to ask about ${text}`)
-                }
-              />
-            </label>
+            <form
+              className="inline"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setCheckin(null);
+                void on(task, { type: "set_checkin", conditionId, checkin: checkin ?? "" }, `Change when to ask about ${text}`);
+              }}
+            >
+              <label>
+                Check in on
+                <input type="date" value={checkin ?? blocker.checkin ?? ""} onChange={(event) => setCheckin(event.target.value)} />
+              </label>
+              <button type="submit" disabled={busy || checkin === null || checkin === (blocker.checkin ?? "")}>
+                Save date
+              </button>
+            </form>
           )}
         </div>
       )}

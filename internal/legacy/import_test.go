@@ -284,3 +284,54 @@ func TestSavedRecordsAreCheckedAgainstTheSource(t *testing.T) {
 		}
 	}
 }
+
+func TestDatesRepeatedInBirthdayText(t *testing.T) {
+	o := newOriginal(t)
+	o.add(item{ID: "same", ListID: "birthdays", Text: "Robin Example @01-02", Due: "01-02"})
+	o.add(item{ID: "other", ListID: "birthdays", Text: "Kim Example @03-04", Due: "05-06"})
+	o.add(item{ID: "invalid", ListID: "birthdays", Text: "Sam @13-45 Example"})
+	to := filepath.Join(t.TempDir(), "v1")
+	opt := options(o, to)
+	report, err := Import(opt)
+	if !errors.Is(err, ErrUnresolved) || len(report.Unresolved) != 1 || report.Unresolved[0].RecordID != "invalid" {
+		t.Fatalf("got %v, %+v", err, report.Unresolved)
+	}
+	opt.Accept["invalid"] = true
+	if report, err = Import(opt); err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	e := readBack(t, to)
+	if b := e.Birthdays["same"]; b.Name != "Robin Example" || b.Month != 1 || b.Day != 2 {
+		t.Errorf("repeated date: %+v", b)
+	}
+	if b := e.Birthdays["other"]; b.Name != "Kim Example @03-04" || b.Month != 5 || b.Day != 6 {
+		t.Errorf("different date: %+v", b)
+	}
+	if c := e.Contacts["invalid"]; c == nil || c.Name != "Sam @13-45 Example" {
+		t.Errorf("accepted contact: %+v", c)
+	}
+}
+
+func TestImportFromAStoppedPlanner(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	if err := o.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before := readFile(t, filepath.Join(o.dir, sourceDB))
+	if report, err := Import(options(o, filepath.Join(t.TempDir(), "v1"))); err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	if readFile(t, filepath.Join(o.dir, sourceDB)) != before {
+		t.Fatal("the original database changed")
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}

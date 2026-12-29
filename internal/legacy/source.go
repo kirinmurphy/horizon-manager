@@ -85,7 +85,8 @@ type source struct {
 }
 
 // takeSource copies the Python store and its configuration into keep, then
-// reads the copy. The original is only ever opened for reading.
+// reads the copy. The original database is only ever opened for reading, though
+// SQLite may leave its empty -wal and -shm helper files next to it.
 func takeSource(from, keep string) (source, error) {
 	var s source
 	raw, err := os.ReadFile(filepath.Join(from, sourceConfig))

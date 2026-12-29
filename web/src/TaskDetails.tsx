@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -13,6 +13,7 @@ import { useTaskActions } from "./useTaskActions.ts";
 export function TaskDetails({ taskId }: { taskId: string }) {
   const { open } = useNavigation();
   const { value: detail, missing } = useLoaded(() => api.task(taskId), taskId);
+  const openDrafts = useRef(0);
   return (
     <Dialog title="Task" onClose={() => open(null)}>
       {missing && <p>{missing}</p>}
@@ -20,10 +21,10 @@ export function TaskDetails({ taskId }: { taskId: string }) {
       {detail && (
         <>
           {!missing && <Placement task={detail.task} />}
-          <EditForm task={detail.task} gone={missing !== null} />
+          <EditForm task={detail.task} gone={missing !== null} openDrafts={openDrafts} />
           {!missing && (
             <>
-              <Waiting task={detail.task} />
+              <Waiting task={detail.task} openDrafts={openDrafts} />
               <FollowUps task={detail.task} />
               <History detail={detail} />
               <Permanent detail={detail} />
@@ -104,28 +105,39 @@ function draftOf(task: Task): Draft {
   };
 }
 
-function EditForm({ task, gone }: { task: Task; gone: boolean }) {
-  const { onlyOwnChanges } = usePlanner();
+/** Counts the dates and waits in this dialog that are typed but not saved. */
+type OpenDrafts = RefObject<number>;
+
+function EditForm({ task, gone, openDrafts }: { task: Task; gone: boolean; openDrafts: OpenDrafts }) {
+  const { onlyOwnChanges, notify } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
   // Once editing starts, the draft stays tied to the version it started from,
-  // so that a newer one is never overwritten unseen.
-  const [edit, setEdit] = useState<{ base: Task; draft: Draft } | null>(null);
+  // so that a newer one is never overwritten unseen. What was sent without being
+  // saved is sent again, even if it was changed back since.
+  const [edit, setEdit] = useState<{ base: Task; draft: Draft; resend: string[] } | null>(null);
   const base = edit?.base ?? task;
   const draft = edit?.draft ?? draftOf(task);
   const removed = gone || task.status === "archived";
-  const change = (part: Partial<Draft>) => setEdit({ base, draft: { ...draft, ...part } });
-  const submit = useSubmit(draft, () => open(null));
+  const resend = edit?.resend ?? [];
+  const change = (part: Partial<Draft>) => setEdit({ base, draft: { ...draft, ...part }, resend });
+  const submit = useSubmit(draft, () => {
+    if (openDrafts.current === 0) open(null);
+    else notify({ text: "The date or wait you changed in this task is not saved yet." });
+  });
 
   const save = async () => {
     const before = draftOf(base);
     const next = { ...draft, deadlineTime: draft.deadline ? draft.deadlineTime : "" };
-    const changed = Object.entries(next).filter(([name, value]) => value !== before[name as keyof Draft]);
+    const changed = Object.entries(next).filter(([name, value]) => value !== before[name as keyof Draft] || resend.includes(name));
     const outcome = await submit(() => on(base, { type: "edit", ...Object.fromEntries(changed) }, `Edit “${base.text}”`));
-    if (outcome.state === "dropped") return;
-    // Anything typed since is a change to what was just sent.
-    const rev = (outcome.state === "saved" && outcome.rev) || base.rev;
-    setEdit((now) => now && { ...now, base: { ...base, ...next, rev } });
+    if (outcome.state === "unsaved") {
+      setEdit((now) => now && { ...now, resend: changed.map(([name]) => name) });
+    } else if (outcome.state === "saved") {
+      // Anything typed since is a change to what was just saved.
+      const saved = { ...base, ...next, rev: outcome.rev ?? base.rev };
+      setEdit((now) => (now && now.draft !== draft ? { base: saved, draft: now.draft, resend: [] } : null));
+    }
   };
 
   // What the owner typed stays readable even if the task went away meanwhile.
@@ -181,21 +193,21 @@ function EditForm({ task, gone }: { task: Task; gone: boolean }) {
   );
 }
 
-function Waiting({ task }: { task: Task }) {
+function Waiting({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
   if (!task.blockers?.length) return null;
   return (
     <section className="panel">
       <h3>Waits for</h3>
       <ul>
         {task.blockers.map((blocker) => (
-          <BlockerItem key={blocker.linkId ?? blocker.conditionId} task={task} blocker={blocker} />
+          <BlockerItem key={blocker.linkId ?? blocker.conditionId} task={task} blocker={blocker} openDrafts={openDrafts} />
         ))}
       </ul>
     </section>
   );
 }
 
-function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
+function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Blocker; openDrafts: OpenDrafts }) {
   const { board } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
@@ -203,6 +215,14 @@ function BlockerItem({ task, blocker }: { task: Task; blocker: Blocker }) {
   // is never overwritten unseen.
   const [delay, setDelay] = useState<{ base: Task; value: Delay } | null>(null);
   const [checkin, setCheckin] = useState<{ base: Task; value: string } | null>(null);
+  const drafting = delay !== null || checkin !== null;
+  useEffect(() => {
+    if (!drafting) return;
+    openDrafts.current++;
+    return () => {
+      openDrafts.current--;
+    };
+  }, [drafting, openDrafts]);
   const active = task.status === "open" || task.status === "waiting";
   const { linkId, conditionId, text } = blocker;
   return (

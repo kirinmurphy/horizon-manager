@@ -272,3 +272,63 @@ test("an old answer does not hide that Horizon cannot be reached", async ({ hori
   await page.waitForTimeout(300);
   await expect(warning).toBeVisible();
 });
+
+/** Makes the next change fail, but only once the returned function is called. */
+async function failNextChange(page: Page) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/actions", async (route) => (await held, route.abort()), { times: 1 });
+  return release;
+}
+
+test("an edit that could not be saved is part of the next save of the same form", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  const page = await desktop();
+  const dialog = await details(page, "Alpha");
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  const release = await failNextChange(page);
+  await dialog.getByRole("textbox", { name: "Task" }).fill("Alpha, reworded");
+  await save.click();
+  await dialog.getByLabel("Project").fill("Office");
+  release();
+  const unsaved = page.getByRole("list", { name: "Unsaved changes" });
+  await expect(unsaved).toBeVisible();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  // A retry of the first edit could only put old values back.
+  await expect(unsaved).toHaveCount(0);
+  expect((await horizon.task(id)).task).toMatchObject({ text: "Alpha, reworded", project: "Office" });
+});
+
+test("a retry followed by going back to the old text saves the old text", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  const page = await desktop();
+  const dialog = await details(page, "Alpha");
+  const text = dialog.getByRole("textbox", { name: "Task" });
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  const release = await failNextChange(page);
+  await text.fill("Alpha, reworded");
+  await save.click();
+  await text.fill("Alpha");
+  release();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(async () => (await horizon.task(id)).task.text).toBe("Alpha, reworded");
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect((await horizon.task(id)).task.text).toBe("Alpha");
+});
+
+test("saving a task keeps a check-in date that is not saved yet", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  await horizon.act({ type: "add_condition", taskId: id, rev: (await horizon.task(id)).task.rev, text: "the estimate" });
+  const page = await desktop();
+  await openWaiting(page, "Today");
+  const dialog = await details(page, "Alpha");
+  await dialog.getByRole("textbox", { name: "Task" }).fill("Alpha, reworded");
+  await dialog.getByLabel("Check in on").fill("2027-03-12");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "is not saved yet" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Save date" }).click();
+  await expect.poll(async () => (await horizon.task(id)).task.blockers?.[0]?.checkin).toBe("2027-03-12");
+  expect((await horizon.task(id)).task.text).toBe("Alpha, reworded");
+});

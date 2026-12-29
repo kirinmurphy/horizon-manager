@@ -50,6 +50,7 @@ function Connection() {
                     onClick={() =>
                       void retry({
                         id: item.id,
+                        made: item.made,
                         label: `Add “${item.command.text}” to Today`,
                         command: { type: "create", text: item.command.text, card: today },
                       })

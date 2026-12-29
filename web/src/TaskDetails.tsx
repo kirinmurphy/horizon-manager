@@ -7,6 +7,7 @@ import { blockerLabel, cardLabel, dateLabel, historyLabel, instantLabel } from "
 import { useNavigation } from "./navigation.ts";
 import { DelayFields } from "./pickers.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
+import { useSubmit } from "./useSubmit.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
 export function TaskDetails({ taskId }: { taskId: string }) {
@@ -105,7 +106,7 @@ function draftOf(task: Task): Draft {
 
 function EditForm({ task, gone }: { task: Task; gone: boolean }) {
   const { onlyOwnChanges } = usePlanner();
-  const { opener } = useNavigation();
+  const { open } = useNavigation();
   const { on } = useTaskActions();
   // Once editing starts, the draft stays tied to the version it started from,
   // so that a newer one is never overwritten unseen.
@@ -114,14 +115,17 @@ function EditForm({ task, gone }: { task: Task; gone: boolean }) {
   const draft = edit?.draft ?? draftOf(task);
   const removed = gone || task.status === "archived";
   const change = (part: Partial<Draft>) => setEdit({ base, draft: { ...draft, ...part } });
+  const submit = useSubmit(draft, () => open(null));
 
   const save = async () => {
     const before = draftOf(base);
     const next = { ...draft, deadlineTime: draft.deadline ? draft.deadlineTime : "" };
     const changed = Object.entries(next).filter(([name, value]) => value !== before[name as keyof Draft]);
-    const openNext = opener();
-    const outcome = await on(base, { type: "edit", ...Object.fromEntries(changed) }, `Edit “${base.text}”`);
-    if (outcome.state !== "dropped") openNext(null);
+    const outcome = await submit(() => on(base, { type: "edit", ...Object.fromEntries(changed) }, `Edit “${base.text}”`));
+    if (outcome.state === "dropped") return;
+    // Anything typed since is a change to what was just sent.
+    const rev = (outcome.state === "saved" && outcome.rev) || base.rev;
+    setEdit((now) => now && { ...now, base: { ...base, ...next, rev } });
   };
 
   // What the owner typed stays readable even if the task went away meanwhile.

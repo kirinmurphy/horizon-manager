@@ -6,6 +6,7 @@ import { isHighlighted, nextFriday } from "./labels.ts";
 import { useNavigation, type MenuStep } from "./navigation.ts";
 import { CardByDate, CardPicker, DelayFields, NearCards, NO_DELAY, TaskPicker } from "./pickers.tsx";
 import { usePlanner } from "./usePlanner.ts";
+import { useSubmit } from "./useSubmit.ts";
 import { stepTarget, useTaskActions } from "./useTaskActions.ts";
 
 /** Everything a task can do without precise gestures. */
@@ -106,23 +107,21 @@ function Move({ task, byDate }: { task: Task; byDate: boolean }) {
 
 function FollowUp({ task }: { task: Task }) {
   const { act, board } = usePlanner();
-  const { opener } = useNavigation();
+  const { open } = useNavigation();
   const [text, setText] = useState("");
   const [delay, setDelay] = useState<Delay>(NO_DELAY);
   // A task on a card that has ended is followed up on the current one.
   const card = board.cards.find((c) => c.card.kind === task.card.kind)?.card ?? task.card;
   const target = task.card.period && card.period && task.card.period > card.period ? task.card : card;
-  const submit = async (event: FormEvent) => {
+  const submit = useSubmit({ text, delay }, () => open(null));
+  const save = (event: FormEvent) => {
     event.preventDefault();
-    const openNext = opener();
-    const outcome = await act(
-      { type: "create", text, card: target, prereqId: task.id, delay },
-      `Add “${text}” after “${task.text}”`,
+    void submit(() =>
+      act({ type: "create", text, card: target, prereqId: task.id, delay }, `Add “${text}” after “${task.text}”`),
     );
-    if (outcome.state !== "dropped") openNext(null);
   };
   return (
-    <form onSubmit={(event) => void submit(event)}>
+    <form onSubmit={save}>
       <h3>Add a follow-up task</h3>
       <label>
         Follow-up task
@@ -175,23 +174,20 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
 
 function WaitForOther({ task }: { task: Task }) {
   const { board } = usePlanner();
-  const { opener } = useNavigation();
+  const { open } = useNavigation();
   const { on } = useTaskActions();
   const [text, setText] = useState("");
   const [remind, setRemind] = useState(false);
   const [checkin, setCheckin] = useState(nextFriday(board.planningDate));
-  const submit = async (event: FormEvent) => {
+  const submit = useSubmit({ text, remind, checkin }, () => open(null));
+  const save = (event: FormEvent) => {
     event.preventDefault();
-    const openNext = opener();
-    const outcome = await on(
-      task,
-      { type: "add_condition", text, checkin: remind ? checkin : "" },
-      `Make “${task.text}” wait for ${text}`,
+    void submit(() =>
+      on(task, { type: "add_condition", text, checkin: remind ? checkin : "" }, `Make “${task.text}” wait for ${text}`),
     );
-    if (outcome.state !== "dropped") openNext(null);
   };
   return (
-    <form onSubmit={(event) => void submit(event)}>
+    <form onSubmit={save}>
       <h3>Wait for something else</h3>
       <label>
         Waiting for

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { api, type Birthday, type Contact } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -7,6 +7,7 @@ import { dateLabel, monthDay, monthName } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { Confirm } from "./TaskDetails.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
+import { useSubmit } from "./useSubmit.ts";
 
 export function People() {
   const { open } = useNavigation();
@@ -89,35 +90,20 @@ function BirthdayRow({ birthday }: { birthday: Birthday }) {
   );
 }
 
-/** Tells whether a form is still on screen once its save has finished. */
-function useOnScreen() {
-  const onScreen = useRef(true);
-  useEffect(() => {
-    onScreen.current = true;
-    return () => {
-      onScreen.current = false;
-    };
-  }, []);
-  return onScreen;
-}
-
 function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () => void }) {
   const { act } = usePlanner();
-  const onScreen = useOnScreen();
   // The draft stays tied to the version it started from, so that a newer one is
   // never overwritten unseen.
-  const [base] = useState(birthday);
+  const [rev, setRev] = useState(birthday?.rev);
   const [name, setName] = useState(birthday?.name ?? "");
   const [month, setMonth] = useState(birthday?.month ?? 1);
   const [day, setDay] = useState(birthday?.day ?? 1);
+  const submit = useSubmit({ name, month, day }, () => (birthday ? onDone?.() : setName("")));
   const save = async () => {
-    const outcome = await act(
-      { type: "save_birthday", personId: base?.id, rev: base?.rev, name, month, day },
-      `Save the birthday of ${name}`,
+    const outcome = await submit(() =>
+      act({ type: "save_birthday", personId: birthday?.id, rev, name, month, day }, `Save the birthday of ${name}`),
     );
-    if (outcome.state === "dropped") return;
-    if (!birthday) setName((now) => (now === name ? "" : now));
-    if (onScreen.current) onDone?.();
+    if (birthday && outcome.state === "saved") setRev(outcome.rev ?? rev);
   };
   return (
     <form
@@ -228,14 +214,12 @@ function ContactRow({ contact }: { contact: Contact }) {
 
 function ContactForm({ contact, onDone }: { contact?: Contact; onDone?: () => void }) {
   const { act } = usePlanner();
-  const onScreen = useOnScreen();
-  const [base] = useState(contact);
+  const [rev, setRev] = useState(contact?.rev);
   const [name, setName] = useState(contact?.name ?? "");
+  const submit = useSubmit(name, () => (contact ? onDone?.() : setName("")));
   const save = async () => {
-    const outcome = await act({ type: "save_contact", personId: base?.id, rev: base?.rev, name }, `Save the contact ${name}`);
-    if (outcome.state === "dropped") return;
-    if (!contact) setName((now) => (now === name ? "" : now));
-    if (onScreen.current) onDone?.();
+    const outcome = await submit(() => act({ type: "save_contact", personId: contact?.id, rev, name }, `Save the contact ${name}`));
+    if (contact && outcome.state === "saved") setRev(outcome.rev ?? rev);
   };
   return (
     <form

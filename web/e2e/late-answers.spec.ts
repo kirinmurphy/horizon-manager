@@ -187,3 +187,88 @@ test("a check-in date is not saved over a newer version the page has loaded", as
   await expect(conflictOn(page)).toBeVisible();
   await expect(list(page, "Today", "Waiting")).toHaveCount(1);
 });
+
+test("text typed in a task while it is being saved stays, and can be saved", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  const page = await desktop();
+  const dialog = await details(page, "Alpha");
+  const release = await holdNextChange(page);
+  const text = dialog.getByRole("textbox", { name: "Task" });
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await text.fill("Alpha, reworded");
+  await save.click();
+  // Going back to the old text is a change to what was sent.
+  await text.fill("Alpha");
+  release();
+  await expect(page.getByRole("status").filter({ hasText: "is not saved yet" })).toBeVisible();
+  expect((await horizon.task(id)).task.text).toBe("Alpha, reworded");
+  await expect(text).toHaveValue("Alpha");
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect((await horizon.task(id)).task.text).toBe("Alpha");
+});
+
+test("a late save leaves another step of the same menu open", async ({ horizon, desktop }) => {
+  await horizon.addToday("Alpha");
+  const page = await desktop();
+  const release = await holdNextChange(page);
+  await page.getByRole("button", { name: "Actions for Alpha" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add a follow-up task…" }).click();
+  await dialog.getByLabel("Follow-up task").fill("Bravo");
+  await dialog.getByRole("button", { name: "Add follow-up" }).click();
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await dialog.getByRole("button", { name: "Wait for something else…" }).click();
+  await dialog.getByLabel("Waiting for").fill("the estimate");
+  release();
+  await expect(card(page, "Today").getByRole("button", { name: "waiting for Alpha", includeHidden: true })).toHaveCount(1);
+  await expect(dialog.getByLabel("Waiting for")).toHaveValue("the estimate");
+});
+
+for (const person of [
+  { kind: "birthday", create: { type: "save_birthday", month: 5, day: 4 }, edit: "Edit Kim Example’s birthday", region: "Birthdays" },
+  { kind: "contact", create: { type: "save_contact" }, edit: "Edit Kim Example", region: "Contacts" },
+] as const) {
+  test(`a ${person.kind}’s name typed while it is being saved stays`, async ({ horizon, desktop }) => {
+    await horizon.act({ ...person.create, name: "Kim Example" });
+    const page = await desktop();
+    await page.getByRole("button", { name: "People" }).click();
+    const region = page.getByRole("region", { name: person.region });
+    await region.getByRole("button", { name: person.edit, exact: true }).click();
+    const form = region.getByRole("listitem").filter({ has: page.getByLabel("Name") });
+    const release = await holdNextChange(page);
+    await form.getByLabel("Name").fill("Kim B. Example");
+    await form.getByRole("button", { name: "Save" }).click();
+    await form.getByLabel("Name").fill("Kim B. C. Example");
+    release();
+    await expect(page.getByRole("status").filter({ hasText: "is not saved yet" })).toBeVisible();
+    await expect(form.getByLabel("Name")).toHaveValue("Kim B. C. Example");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toHaveCount(0);
+    await expect(region).toContainText("Kim B. C. Example");
+  });
+}
+
+test("an old answer does not hide that Horizon cannot be reached", async ({ horizon, desktop }) => {
+  await horizon.addToday("Alpha");
+  const page = await desktop();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let requests = 0;
+  await page.route("**/api/board", async (route) => {
+    if (++requests === 1) await held;
+    await route.continue();
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await refresh(page);
+  await page.route("**/api/actions", (route) => route.abort(), { times: 1 });
+  await page.getByRole("checkbox", { name: "Complete Alpha" }).click();
+  const warning = page.getByText("Horizon can’t be reached");
+  await expect(warning).toBeVisible();
+  const old = page.waitForResponse("**/api/board");
+  release();
+  await (await old).finished();
+  // Time for the page to take the answer in.
+  await page.waitForTimeout(300);
+  await expect(warning).toBeVisible();
+});

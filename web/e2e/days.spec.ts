@@ -16,8 +16,11 @@ test("the third carryover asks once, then waits quietly", async ({ horizon, desk
     await expect(prompt).toHaveCount(0);
   }
   horizon.setClock("2027-03-04T09:00:00Z");
+  // The prompt counts as seen only once the service has been told.
+  const seen = page.waitForResponse("**/api/actions");
   await page.reload();
   await expect(prompt).toContainText(TOUR);
+  await seen;
 
   horizon.setClock("2027-03-05T09:00:00Z");
   await page.reload();

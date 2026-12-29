@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -263,6 +264,84 @@ func TestFailedSchemaUpgradeLeavesTheStoreUsable(t *testing.T) {
 	r.at("2027-03-01 09:01")
 	r.open()
 	equal(t, "text", r.task(id).Text, "Survivor")
+}
+
+func TestUpgradeFromTheFirstSchemaKeepsEverything(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Measure the office", due("2027-03-05"))
+	r.on(first, planner.Command{Type: "mark", Circled: ptr(true)})
+	r.add(week("2027-03-01"), "Order a desk", after(first, planner.Delay{Kind: planner.DelayDays, N: 2}))
+	complete(r, r.add(day("2027-03-01"), "Buy stamps"))
+	r.do(planner.Command{Type: "save_birthday", Name: ptr("Sam Example"), Month: 3, Day: 3})
+	r.do(planner.Command{Type: "save_contact", Name: ptr("Alex Example"), Flagged: ptr(true)})
+	contact := r.board().Attention.FollowUps[0]
+	r.do(planner.Command{Type: "contact_contacted", PersonID: contact.ID, Rev: &contact.Rev})
+	export := func(s *Store) string {
+		t.Helper()
+		e, err := s.Export()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	before := export(r.s)
+	r.s.Close()
+
+	// Take the file back to the first schema, and check that it really is that.
+	contacts := func(db *sql.DB) (schema string) {
+		t.Helper()
+		if err := db.QueryRow("SELECT sql FROM sqlite_schema WHERE name = 'contacts'").Scan(&schema); err != nil {
+			t.Fatal(err)
+		}
+		return schema
+	}
+	old, err := openDB(filepath.Join(r.opt.Dir, dbFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec("ALTER TABLE contacts DROP COLUMN contacted_before; PRAGMA user_version = 1"); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := openDB(filepath.Join(t.TempDir(), dbFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(fresh, 0, migrations[:1]); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "first schema", contacts(old), contacts(fresh))
+	if err := errors.Join(old.Close(), fresh.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	r.open()
+	equal(t, "after the upgrade", export(r.s), before)
+	list, err := r.s.Backups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "backups", []any{len(list), list[0].Kind}, []any{1, KindMigration})
+
+	// The backup still has the first schema, and recovers to the same planner.
+	dir := filepath.Join(t.TempDir(), "recovered")
+	if err := RestoreTo(r.s.backupPath(list[0].Name), dir); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(Options{Dir: dir, Zone: testZone, Now: r.opt.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	recovered, err := s.Task(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "recovered", []any{recovered.Task.Text, recovered.Task.Circled, len(recovered.History)},
+		[]any{"Measure the office", true, len(r.history(first))})
 }
 
 func TestUnsuitableDirectoriesAreRefusedUntouched(t *testing.T) {

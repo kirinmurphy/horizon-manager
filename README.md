@@ -8,7 +8,7 @@ A private planner. This repository holds two of them, which do not share data:
 | Code | `cmd/`, `internal/`, `web/` | `horizon/` |
 | Data | `~/Library/Application Support/Horizon` on a Mac | `~/.horizon`, or `HORIZON_DATA_DIR` |
 | Address | `http://localhost:8790` | `http://localhost:8765` |
-| Status | New. Try it with made-up tasks, or a copy of your data | Unchanged, and still in charge of existing data |
+| Status | The planner to use | Replaced by v1. Kept, unchanged, until it is removed |
 
 Each data directory has one writer. V1 refuses to start on a directory that holds the Python planner's
 database, and never writes to it. Importing makes a copy; it does not switch anything over.
@@ -42,6 +42,45 @@ folder outside this repository.
 | `--port` | `HORIZON_V1_PORT` | `8790` |
 | `--hosts` | `HORIZON_V1_HOSTS` | None. Extra names to answer to, such as the Mac's Tailscale name |
 | `--timezone` | `HORIZON_V1_TIMEZONE` | The Mac's zone. Used only when creating a new store; change it later in Settings |
+
+### Start it at login
+
+On a Mac, a login item keeps Horizon running and starts it again after a restart. It runs a copy of the program,
+so moving or rebuilding this folder does not affect it. Stop any Horizon you started by hand first: only one can
+use a data directory.
+
+```bash
+mkdir -p ~/.local/bin && install -m 755 bin/horizon ~/.local/bin/horizon
+```
+
+```bash
+cat > ~/Library/LaunchAgents/local.horizon.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>local.horizon</string>
+	<key>ProgramArguments</key>
+	<array><string>$HOME/.local/bin/horizon</string><string>serve</string></array>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+	<key>StandardOutPath</key><string>$HOME/Library/Logs/Horizon.log</string>
+	<key>StandardErrorPath</key><string>$HOME/Library/Logs/Horizon.log</string>
+</dict>
+</plist>
+EOF
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
+```
+
+| To | Do this |
+| --- | --- |
+| Use a new build | Choose Back up now in Settings, run the `install` command above, then `launchctl kickstart -k gui/$(id -u)/local.horizon` |
+| Stop it, until the next login | `launchctl bootout gui/$(id -u)/local.horizon` |
+| Stop starting it at login | Stop it, then delete `~/Library/LaunchAgents/local.horizon.plist` |
+| See why it did not start | Read `~/Library/Logs/Horizon.log` |
 
 ## Use it every day
 
@@ -140,7 +179,21 @@ Do these steps yourself, in this order, before adding personal data.
    HORIZON_V1_HOSTS=my-mac.example-tailnet.ts.net ./bin/horizon
    ```
 
-5. **Start Serve.** It keeps running after a restart; Horizon itself does not.
+   If Horizon [starts at login](#start-it-at-login), give the name to the login item instead, then load it again:
+
+   ```bash
+   plutil -replace EnvironmentVariables -json '{"HORIZON_V1_HOSTS":"my-mac.example-tailnet.ts.net"}' ~/Library/LaunchAgents/local.horizon.plist
+   ```
+
+   ```bash
+   launchctl bootout gui/$(id -u)/local.horizon
+   ```
+
+   ```bash
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
+   ```
+
+5. **Start Serve.** It keeps running after a restart. Horizon does too only if it starts at login.
 
    ```bash
    tailscale serve --bg 8790
@@ -227,8 +280,8 @@ does not produce the Markdown lists, so these would go stale:
 
 | Reads or writes | Uses | Known state |
 | --- | --- | --- |
-| A generated dashboard and its live refresh script | `today`, `this-week`, `this-month`, `contacts`, `birthdays` and project `.md` files | Code found. Whether it is still in use is not confirmed |
-| Scheduled morning and evening briefings | The same files, plus the command line for changes | Described in their instructions. Their schedule was not found |
+| A generated dashboard and its live refresh script | `today`, `this-week`, `this-month`, `contacts`, `birthdays` and project `.md` files | No longer used |
+| Scheduled morning and evening briefings | The same files, plus the command line for changes | No longer used |
 | Anything else that calls the command line or port 8765 | Commands or HTTP | None found; check your own scripts |
 
 Then stop everything that writes to the Python planner, import into a new directory, compare the result with

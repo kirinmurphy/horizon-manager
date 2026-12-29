@@ -184,6 +184,10 @@ func (p *Planner) ruleWouldMove(c Card, deadline Date) (Card, bool) {
 
 func (p *Planner) applyDeadlineRules() {
 	for _, t := range p.sortedTasks() {
+		if t.Card.Kind == Someday && !p.conflictsWithDeadline(t.Card, t.Deadline) {
+			// Only a choice of Someday made close to the deadline holds against it.
+			t.Pinned = false
+		}
 		if !t.Open() || t.Pinned || t.NewlyAvailable || p.blocked[t.ID] {
 			continue
 		}

@@ -199,7 +199,12 @@ func (p *Planner) conflictsWithDeadline(c Card, deadline Date) bool {
 	if deadline == "" {
 		return false
 	}
-	return c.Kind == Someday || (c.Period > deadline && c.Period > p.today)
+	if c.Kind == Someday {
+		// Someday can hold dated work until the rules call for it.
+		_, called := p.ruleCard(deadline)
+		return called
+	}
+	return c.Period > deadline && c.Period > p.today
 }
 
 type DeadlineConflict struct {
@@ -213,7 +218,7 @@ func (p *Planner) confirmDeadline(c Card, deadline Date, confirmed bool) error {
 	}
 	message := "That is after the deadline."
 	if c.Kind == Someday {
-		message = "Someday has no date, but this task has a deadline."
+		message = "Someday has no date, but this task is due soon."
 	}
 	return &Error{Code: CodeDeadlineConflict, Message: message, Details: DeadlineConflict{c, deadline}}
 }
@@ -576,7 +581,7 @@ func (p *Planner) dismissAvailable(c Command) (string, error) {
 		return "", refuse(CodeInvalid, "Choose a card for this task.")
 	}
 	t.NewlyAvailable = false
-	t.Pinned = t.Deadline != ""
+	t.Pinned = p.conflictsWithDeadline(t.Card, t.Deadline)
 	p.record(t.ID, "kept_unscheduled", Owner, Event{})
 	return t.ID, nil
 }

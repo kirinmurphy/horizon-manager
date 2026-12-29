@@ -145,7 +145,7 @@ export function dueOf(task: Task, now: number, zone: string): Due | null {
   const soon = left !== null && (days === 0 || left < NEAR_MS);
   const when = !soon ? dayName(task.deadline, days, today) : left < MINUTE_MS ? "now" : `in ${duration(left)}`;
   const conflict = task.deadlineState === "conflict";
-  const plan = task.card.kind === "someday" ? "no day planned" : "planned later";
+  const plan = task.card.kind === "someday" ? "still in Someday" : "planned later";
   return { text: conflict ? `Due ${when}, ${plan}` : `Due ${when}`, exact, near: soon || days === 0, urgent: conflict };
 }
 

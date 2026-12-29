@@ -76,7 +76,8 @@ work the same way, and you can review either one whenever you like. Someday neve
 
 **Deadlines** are separate from the day you plan to do something. A dated task comes to This Week seven days
 ahead and to Today two days ahead; both numbers are in Settings. If you choose a later day yourself, Horizon
-leaves it there until that day passes. Planning past a deadline asks first. Tasks show the time that is left,
+leaves it there until that day passes. Planning past a deadline asks first.
+Someday can hold a dated task too: it stays quiet there until the same seven days ahead. Tasks show the time that is left,
 such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by
 itself. Highlighted tasks always go first. Dragging a task in among them highlights it, and dragging it out removes
 the highlight, unless a close deadline put it there. Point at the text, or open the task, for the exact deadline.

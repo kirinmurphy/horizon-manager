@@ -250,7 +250,7 @@ test("a highlight fills the row, first on its card", async ({ horizon, phone }) 
 test("a deadline on another card uses the same words", async ({ horizon, phone }) => {
   await horizon.act({ type: "create", text: "File the form", card: { kind: "someday" }, deadline: "2027-03-05", confirm: true });
   const page = await phone();
-  await expect(reminder(page, "File the form")).toContainText("Due Friday, no day planned");
+  await expect(reminder(page, "File the form")).toContainText("Due Friday, still in Someday");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

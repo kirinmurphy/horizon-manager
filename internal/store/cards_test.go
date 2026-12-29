@@ -185,18 +185,18 @@ func TestDeferringInsideTheWindowSticks(t *testing.T) {
 
 func TestSchedulingPastADeadlineNeedsConfirmation(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Send the invoice", due("2027-03-10"))
-	for _, c := range []planner.Card{someday, day("2027-03-11")} {
+	id := r.add(day("2027-03-01"), "Send the invoice", due("2027-03-08"))
+	for _, c := range []planner.Card{someday, day("2027-03-09")} {
 		move := planner.Command{Type: "move", TaskID: id, Rev: ptr(r.task(id).Rev), Card: &c}
 		e := r.refused(planner.CodeDeadlineConflict, move)
-		equal(t, "details", e.Details, planner.DeadlineConflict{Card: c, Deadline: "2027-03-10"})
-		equal(t, "deadline", r.task(id).Deadline, "2027-03-10")
+		equal(t, "details", e.Details, planner.DeadlineConflict{Card: c, Deadline: "2027-03-08"})
+		equal(t, "deadline", r.task(id).Deadline, "2027-03-08")
 		r.wantCard(id, day("2027-03-01"))
 	}
 	r.on(id, planner.Command{Type: "move", Card: &someday, Confirm: true})
-	b := r.visit("2027-03-09 09:00")
+	b := r.visit("2027-03-07 09:00")
 	r.wantCard(id, someday)
-	equal(t, "deadline", r.task(id).Deadline, "2027-03-10")
+	equal(t, "deadline", r.task(id).Deadline, "2027-03-08")
 	equal(t, "warnings", ids(b.Attention.Warnings), []string{id})
 	// The third choice edits the deadline as part of the move.
 	r.on(id, planner.Command{Type: "move", Card: ptr(day("2027-03-20")), Deadline: ptr("2027-03-25")})
@@ -292,8 +292,9 @@ func TestWeeklyAndMonthlyReviews(t *testing.T) {
 	equal(t, "third month", r.task(m).Review, "prompt")
 	r.on(m, planner.Command{Type: "review", Choice: "defer"})
 	r.wantCard(m, someday)
-	r.refused(planner.CodeDeadlineConflict, planner.Command{Type: "review", Choice: "defer", TaskID: dated, Rev: ptr(r.task(dated).Rev)})
-	r.wantCard(dated, month("2027-06-01"))
+	// Its deadline is far off, so Someday can hold it.
+	r.on(dated, planner.Command{Type: "review", Choice: "defer"})
+	r.wantCard(dated, someday)
 }
 
 func TestCarryoverCountStaysWithTheKindOfCard(t *testing.T) {
@@ -441,6 +442,39 @@ func TestAWeekShowsItsLaterDays(t *testing.T) {
 	equal(t, "days left", ids(r.card(this).Days), []string{behind})
 	r.at("2027-03-08 09:00")
 	equal(t, "past week", len(r.card(this).Days), 0)
+}
+
+func TestSomedayHoldsDatedWorkUntilItsDeadlineNears(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.do(planner.Command{Type: "create", Text: ptr("Renew the insurance"), Card: &someday, Deadline: ptr("2027-03-20")}).SubjectID
+	warnings := func() int { return len(r.board().Attention.Warnings) }
+	r.wantCard(id, someday)
+	equal(t, "warnings", warnings(), 0)
+	r.at("2027-03-12 09:00")
+	equal(t, "warnings eight days ahead", warnings(), 0)
+	r.wantCard(id, someday)
+	r.at("2027-03-13 09:00")
+	r.board()
+	r.wantCard(id, planner.Card{Kind: planner.Week, Period: "2027-03-08"})
+
+	// Sending it back this close to the deadline is a choice, which holds.
+	r.refused(planner.CodeDeadlineConflict, planner.Command{Type: "move", TaskID: id, Rev: ptr(r.task(id).Rev), Card: &someday})
+	r.on(id, planner.Command{Type: "move", Card: &someday, Confirm: true})
+	r.at("2027-03-14 09:00")
+	equal(t, "warnings once held", warnings(), 1)
+	r.wantCard(id, someday)
+}
+
+func TestAnEarlyHoldOnSomedayEnds(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{WeekDays: ptr(30)}})
+	id := r.do(planner.Command{Type: "create", Text: ptr("Renew the insurance"), Card: &someday,
+		Deadline: ptr("2027-03-20"), Confirm: true}).SubjectID
+	equal(t, "warnings while held", len(r.board().Attention.Warnings), 1)
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{WeekDays: ptr(7)}})
+	equal(t, "warnings", len(r.board().Attention.Warnings), 0)
+	r.visit("2027-03-13 09:00")
+	r.wantCard(id, planner.Card{Kind: planner.Week, Period: "2027-03-08"})
 }
 
 func TestSomedayDropsNotesOfFinishedWork(t *testing.T) {

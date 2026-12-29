@@ -192,28 +192,23 @@ func (p *Planner) View(t *Task) TaskView {
 	case p.blocked[t.ID]:
 		v.Status = "waiting"
 	}
-	if t.ReviewPending && v.Status == "open" {
+	// Work that was released after its card ended needs a new card, not a review.
+	if t.ReviewPending && v.Status == "open" && !t.NewlyAvailable {
 		v.Review = "quiet"
 		if t.ReviewSeenOn == "" || t.ReviewSeenOn == p.today {
 			v.Review = "prompt"
 		}
 	}
-	for _, l := range p.sortedLinks() {
-		if l.DetachedBy != "" {
-			continue
-		}
-		if l.PrereqID == t.ID {
-			v.Dependents = append(v.Dependents, l.TaskID)
-		}
-		if l.TaskID == t.ID {
-			v.Blockers = append(v.Blockers, p.linkView(l))
-		}
+	waits := p.waits()
+	for _, l := range waits.from[t.ID] {
+		v.Dependents = append(v.Dependents, l.TaskID)
 	}
-	for _, c := range p.sortedConditions() {
-		if c.TaskID == t.ID {
-			v.Blockers = append(v.Blockers, Blocker{Kind: "external", Text: c.Text, ConditionID: c.ID,
-				Checkin: c.CheckinOn, Satisfied: c.Resolved})
-		}
+	for _, l := range waits.of[t.ID] {
+		v.Blockers = append(v.Blockers, p.linkView(l))
+	}
+	for _, c := range waits.conditions[t.ID] {
+		v.Blockers = append(v.Blockers, Blocker{Kind: "external", Text: c.Text, ConditionID: c.ID,
+			Checkin: c.CheckinOn, Satisfied: c.Resolved})
 	}
 	return v
 }

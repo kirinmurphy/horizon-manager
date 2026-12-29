@@ -103,6 +103,18 @@ func takeSource(from, keep string) (source, error) {
 	if err := os.MkdirAll(keep, 0o700); err != nil {
 		return s, err
 	}
+	// The copy replaces an earlier one, which must never be the original itself.
+	original, err := os.Stat(from)
+	if err != nil {
+		return s, err
+	}
+	kept, err := os.Stat(keep)
+	if err != nil {
+		return s, err
+	}
+	if os.SameFile(original, kept) {
+		return s, fmt.Errorf("%s is the original planner's own directory; import into an unused directory", keep)
+	}
 	copied := filepath.Join(keep, sourceDB)
 	if err := os.Remove(copied); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return s, err

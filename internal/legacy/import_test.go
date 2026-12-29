@@ -393,3 +393,72 @@ func TestDatedWorkKeepsTheOrderItWasShownIn(t *testing.T) {
 		t.Error("dated work is out of order")
 	}
 }
+
+func TestImportNeverTouchesTheOriginalThroughALink(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	to := t.TempDir()
+	if err := os.Symlink(o.dir, filepath.Join(to, keepDir)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(options(o, to)); err == nil {
+		t.Fatal("imported over the original")
+	}
+	if _, err := os.Stat(filepath.Join(o.dir, sourceDB)); err != nil {
+		t.Fatal("the original database is gone")
+	}
+}
+
+func TestImportCanBeRepeatedWhenItsReportCannotBeWritten(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	to := t.TempDir()
+	blocked := filepath.Join(to, ReportFile)
+	if err := os.Mkdir(blocked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(options(o, to)); err == nil || store.HasPlanner(to) {
+		t.Fatalf("activated without a report: %v", err)
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(options(o, to)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestImportAcceptsAnyItemID(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	o.add(item{ID: "config", ListID: "today", Text: "Set up the printer", SortOrder: 20})
+	to := filepath.Join(t.TempDir(), "v1")
+	if _, err := Import(options(o, to)); err != nil {
+		t.Fatal(err)
+	}
+	if readBack(t, to).Tasks["config"] == nil {
+		t.Fatal("the task lost its ID")
+	}
+}
+
+func TestImportAsksBeforeShorteningAReminderWindow(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	raw := "lists:\n  - {id: birthdays, kind: registry, date_kind: mmdd, escalation: {today_window: 90}}\n" +
+		"  - {id: contacts, kind: registry}\n  - {id: today}\n  - {id: this-week}\n  - {id: this-month}\n  - {id: example-project}\n"
+	if err := os.WriteFile(filepath.Join(o.dir, sourceConfig), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opt := options(o, filepath.Join(t.TempDir(), "v1"))
+	report, err := Import(opt)
+	if !errors.Is(err, ErrUnresolved) || len(report.Unresolved) != 1 {
+		t.Fatalf("got %v: %+v", err, report.Unresolved)
+	}
+	opt.Accept[report.Unresolved[0].RecordID] = true
+	if _, err := Import(opt); err != nil {
+		t.Fatal(err)
+	}
+	if lead := readBack(t, opt.To).Settings.BirthdayLead; lead != 60 {
+		t.Fatalf("lead = %d", lead)
+	}
+}

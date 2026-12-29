@@ -270,6 +270,7 @@ func (s *Store) read(fn func(*sql.Tx, *planner.Planner) error) error {
 	if err != nil {
 		return err
 	}
+	p.IndexForReading()
 	return fn(tx, p)
 }
 

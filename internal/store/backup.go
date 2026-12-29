@@ -358,13 +358,12 @@ func RestoreTo(backupFile, dir string) error {
 	if err := CheckDataDir(dir); err != nil {
 		return err
 	}
-	to := filepath.Join(dir, dbFile)
-	if HasPlanner(dir) {
-		return fmt.Errorf("%s already holds a planner, or part of one; restore into an unused directory", dir)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, backupDir), 0o700); err != nil {
+	lock, err := claimUnused(dir)
+	if err != nil {
 		return err
 	}
+	defer lock.Close()
+	to := filepath.Join(dir, dbFile)
 	// Under another name until it is complete, so a stopped copy is never opened.
 	pending := to + incomingSuffix
 	removeDB(pending)

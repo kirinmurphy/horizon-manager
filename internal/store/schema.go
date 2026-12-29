@@ -193,5 +193,13 @@ func checkIntegrity(db *sql.DB) error {
 	if result != "ok" {
 		return fmt.Errorf("integrity check failed: %s", result)
 	}
+	// The check above does not notice a record that refers to a missing one.
+	var dangling int
+	if err := db.QueryRow("SELECT count(*) FROM pragma_foreign_key_check").Scan(&dangling); err != nil {
+		return err
+	}
+	if dangling > 0 {
+		return fmt.Errorf("integrity check failed: %d records refer to missing ones", dangling)
+	}
 	return nil
 }

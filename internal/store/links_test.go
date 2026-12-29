@@ -406,7 +406,7 @@ func TestLateBirthdayAnswerKeepsNextYear(t *testing.T) {
 	r.at("2027-01-03 09:00")
 	r.do(contacted)
 	equal(t, "next year", len(r.visit("2027-12-31 09:00").Attention.Birthdays), 1)
-	contacted.Rev, contacted.On = nil, "2027-01-05"
+	contacted.Rev, contacted.On = &r.board().Attention.Birthdays[0].Rev, "2027-01-05"
 	r.refused(planner.CodeInvalid, contacted)
 }
 
@@ -514,4 +514,54 @@ func TestUndoingAContactKeepsNoReminderThatWasNotThere(t *testing.T) {
 	contact(false)
 	contact(true)
 	equal(t, "with a reminder", kim().Flagged, true)
+}
+
+func TestUndoingARemovalNeverLoops(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	today := day("2027-03-01")
+	gone, other := r.add(today, "Old plan"), r.add(today, "New plan")
+	drop := r.add(today, "Removed too", after(gone, planner.Delay{}))
+	swap := r.add(today, "Replaced", after(gone, planner.Delay{}))
+	removal := r.nextID()
+	r.on(gone, planner.Command{ID: removal, Type: "remove", Resolutions: map[string]planner.Resolution{
+		r.task(drop).Blockers[0].LinkID: {Do: "remove"},
+		r.task(swap).Blockers[0].LinkID: {Do: "replace", ReplacementID: other}}})
+	r.on(gone, planner.Command{Type: "restore"})
+	r.on(gone, planner.Command{Type: "link", PrereqID: swap})
+
+	r.refused(planner.CodeCycle, planner.Command{Type: "undo_remove", UndoActionID: removal})
+	b := r.task(swap).Blockers
+	equal(t, "keeps the replacement", []any{len(b), b[0].PrereqID}, []any{1, other})
+	equal(t, "nothing came back", r.task(drop).Status, "archived")
+}
+
+func TestUndoingARemovalCountsFromTheLatestCompletion(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	today, wait := day("2027-03-01"), planner.Delay{Kind: planner.DelayDays, N: 3}
+	first := r.add(today, "Paint")
+	drop, free := r.add(today, "Hang shelves", after(first, wait)), r.add(today, "Move in", after(first, wait))
+	complete(r, first)
+	removal := r.nextID()
+	r.on(first, planner.Command{ID: removal, Type: "remove", Resolutions: map[string]planner.Resolution{
+		r.task(drop).Blockers[0].LinkID: {Do: "remove"}, r.task(free).Blockers[0].LinkID: {Do: "release"}}})
+	r.on(first, planner.Command{Type: "restore"})
+	r.on(first, planner.Command{Type: "reopen"})
+	r.at("2027-03-05 09:00")
+	complete(r, first)
+	r.do(planner.Command{Type: "undo_remove", UndoActionID: removal})
+	equal(t, "waits in full", r.task(free).Status, "waiting")
+	r.visit("2027-03-08 09:00")
+	equal(t, "then is free", r.task(free).Status, "open")
+}
+
+func TestReleasedWorkAsksOnlyForADate(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(someday, "Get the key")
+	second := r.add(day("2027-03-01"), "Open the shed")
+	equal(t, "asks", len(r.visit("2027-03-04 09:00").Attention.Reviews), 1)
+	r.on(second, planner.Command{Type: "link", PrereqID: first})
+	r.visit("2027-03-06 09:00")
+	complete(r, first)
+	a := r.board().Attention
+	equal(t, "reviews and available", []any{len(a.Reviews), ids(a.Available)}, []any{0, []string{second}})
 }

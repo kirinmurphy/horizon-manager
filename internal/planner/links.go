@@ -4,13 +4,7 @@ import "time"
 
 // linksFrom lists links in force whose dependents wait for the given task.
 func (p *Planner) linksFrom(prereqID string) []*Link {
-	var out []*Link
-	for _, l := range p.sortedLinks() {
-		if l.PrereqID == prereqID && l.DetachedBy == "" {
-			out = append(out, l)
-		}
-	}
-	return out
+	return p.waits().from[prereqID]
 }
 
 // schedule sets when a link releases, given when its prerequisite was
@@ -332,17 +326,20 @@ func (p *Planner) undoRemove(c Command) (string, error) {
 	if len(tasks) == 0 {
 		return "", refuse(CodeNotFound, "There is nothing left to undo.")
 	}
-	for _, l := range p.sortedLinks() {
-		switch c.UndoActionID {
-		case l.CreatedBy:
+	links := p.sortedLinks()
+	for _, l := range links {
+		if l.CreatedBy == c.UndoActionID {
 			delete(p.State.Links, l.ID)
-		case l.DetachedBy:
-			if p.State.Tasks[l.PrereqID].Archived || p.waitsFor(l.PrereqID, l.TaskID) ||
-				p.linkBetween(l.TaskID, l.PrereqID) != nil {
-				continue
-			}
-			p.reattach(l)
 		}
+	}
+	for _, l := range links {
+		if l.DetachedBy != c.UndoActionID || p.State.Tasks[l.PrereqID].Archived || p.linkBetween(l.TaskID, l.PrereqID) != nil {
+			continue
+		}
+		if p.waitsFor(l.PrereqID, l.TaskID) {
+			return "", refuse(CodeCycle, "These tasks were linked the other way since, so undoing this would make them wait for each other. Nothing was changed. You can restore the task from Settings.")
+		}
+		p.reattach(l)
 	}
 	for _, t := range tasks {
 		p.unarchive(t)

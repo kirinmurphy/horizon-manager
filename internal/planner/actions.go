@@ -317,15 +317,7 @@ func (p *Planner) edit(c Command) (string, error) {
 	if len(fields) > 0 {
 		p.record(t.ID, "edited", Owner, Event{Data: map[string]any{"fields": fields}})
 	}
-	day, clock := t.Deadline, t.DeadlineTime
-	if err := p.changeDeadline(t, c); err != nil {
-		return "", err
-	}
-	if t.Deadline != day || t.DeadlineTime != clock {
-		// Undoing an earlier move would take this deadline back too.
-		t.BeforeMove = nil
-	}
-	return t.ID, nil
+	return t.ID, p.changeDeadline(t, c)
 }
 
 func (p *Planner) changeDeadline(t *Task, c Command) error {
@@ -334,6 +326,8 @@ func (p *Planner) changeDeadline(t *Task, c Command) error {
 		return err
 	}
 	if t.Deadline != day || t.DeadlineTime != clock {
+		// Undoing an earlier move would take this deadline back too.
+		t.BeforeMove = nil
 		p.record(t.ID, "deadline_changed", Owner, Event{Data: map[string]any{
 			"from": strings.TrimSpace(string(day) + " " + clock),
 			"to":   strings.TrimSpace(string(t.Deadline) + " " + t.DeadlineTime)}})
@@ -351,8 +345,11 @@ func (p *Planner) complete(c Command) (string, error) {
 	}
 	t.Done, t.CompletedAt, t.CompletedOn = true, p.now, p.today
 	p.record(t.ID, "completed", Owner, Event{From: t.Card.String()})
-	for _, l := range p.linksFrom(t.ID) {
-		p.schedule(l, t.CompletedAt)
+	// Dropped links follow too, since undoing a removal can bring them back.
+	for _, l := range p.State.Links {
+		if l.PrereqID == t.ID {
+			p.schedule(l, t.CompletedAt)
+		}
 	}
 	return t.ID, nil
 }
@@ -381,8 +378,10 @@ func (p *Planner) reopen(c Command) (string, error) {
 		action = "completion_undone"
 	}
 	p.record(t.ID, action, Owner, Event{From: from.String(), To: t.Card.String()})
-	for _, l := range p.linksFrom(t.ID) {
-		l.Released, l.ReleaseAt = false, time.Time{}
+	for _, l := range p.State.Links {
+		if l.PrereqID == t.ID {
+			l.Released, l.ReleaseAt = false, time.Time{}
+		}
 	}
 	return t.ID, nil
 }

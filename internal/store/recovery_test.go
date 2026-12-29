@@ -554,3 +554,48 @@ func TestStoppedFirstStartsAndRecoveriesCanBeRepeated(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestABackupWithMissingRecordsIsRefused(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Measure")
+	r.add(day("2027-03-01"), "Order", after(first, planner.Delay{}))
+	b, err := r.s.BackUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+r.s.backupPath(b.Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM tasks WHERE id=?", first); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.s.Restore(b.Name, true); err == nil {
+		t.Fatal("restored a backup with a missing task")
+	}
+	equal(t, "live data", r.task(first).Text, "Measure")
+}
+
+func TestAnImportHasItsDirectoryToItself(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	state := planner.NewState(planner.DefaultSettings(testZone))
+	err := CreateImported(dir, state, nil, nil, time.Now(), func(*planner.State) error {
+		if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("others can read the directory: %v, %v", info.Mode(), err)
+		}
+		if s, err := Open(Options{Dir: dir, Zone: testZone}); err == nil {
+			s.Close()
+			t.Error("a service started in the middle of an import")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

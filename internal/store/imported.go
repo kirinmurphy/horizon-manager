@@ -38,17 +38,40 @@ func OpenReadOnly(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+// claimUnused locks dir for filling with a new planner, so that no service can
+// start one there meanwhile, and makes it private before any data arrives.
+func claimUnused(dir string) (*os.File, error) {
+	taken := fmt.Errorf("%s already holds a planner, or part of one; use an unused directory", dir)
+	if HasPlanner(dir) {
+		return nil, taken
+	}
+	if err := os.MkdirAll(filepath.Join(dir, backupDir), 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := lockDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	if HasPlanner(dir) {
+		lock.Close()
+		return nil, taken
+	}
+	return lock, nil
+}
+
 // CreateImported builds a new store in dir from records another planner held.
 // The store becomes active only after check accepts what was read back from
 // disk; until then dir has no planner to open.
 func CreateImported(dir string, state *planner.State, events []planner.Event, originals []LegacyRecord,
 	now time.Time, check func(*planner.State) error) (err error) {
-	if HasPlanner(dir) {
-		return fmt.Errorf("%s already holds a planner, or part of one; import into an unused directory", dir)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, backupDir), 0o700); err != nil {
+	lock, err := claimUnused(dir)
+	if err != nil {
 		return err
 	}
+	defer lock.Close()
 	pending := filepath.Join(dir, dbFile+".importing")
 	removeDB(pending)
 	defer func() {

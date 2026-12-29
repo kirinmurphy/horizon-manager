@@ -93,14 +93,25 @@ func Import(opt Options) (Report, error) {
 		m.report.Status = "stopped"
 		return m.report, errors.Join(ErrUnresolved, writeReport(opt.To, m.report))
 	}
+	// The report comes before activation: failing to write it afterwards would
+	// leave a planner that a second try refuses to replace.
+	reported := false
 	err = store.CreateImported(opt.To, m.state, m.events, m.originals, opt.Now, func(saved *planner.State) error {
-		return reconcile(src, m, saved)
+		if err := reconcile(src, m, saved); err != nil {
+			return err
+		}
+		m.report.Status = "imported"
+		err := writeReport(opt.To, m.report)
+		reported = err == nil
+		return err
 	})
 	if err != nil {
-		return m.report, err
+		m.report.Status = "stopped"
+		if reported {
+			err = errors.Join(err, os.Remove(filepath.Join(opt.To, ReportFile)))
+		}
 	}
-	m.report.Status = "imported"
-	return m.report, writeReport(opt.To, m.report)
+	return m.report, err
 }
 
 func writeReport(dir string, r Report) error {
@@ -135,7 +146,7 @@ func (m *mapper) mapAll() {
 	m.state.LastDate = m.opt.Date
 	m.mapSettings()
 	for _, i := range m.src.items {
-		m.keep(i.ID, "item", i)
+		m.keep("item:"+i.ID, "item", i)
 		m.mapItem(i)
 	}
 	for _, l := range m.src.meta {
@@ -171,7 +182,7 @@ func (m *mapper) ask(f Finding) bool {
 func (m *mapper) mapSettings() {
 	s := &m.state.Settings
 	if d := m.src.config.Transfer.EscalationWindowDays; d != nil {
-		s.TodayDays = min(max(*d, 0), 60)
+		s.TodayDays = m.window("deadline-window", "The deadline window", *d)
 		s.WeekDays = max(s.WeekDays, s.TodayDays)
 	}
 	leads := map[int]bool{}
@@ -179,7 +190,7 @@ func (m *mapper) mapSettings() {
 		if l.isBirthdays() {
 			lead := 2 // the Python default
 			if l.Escalation.TodayWindow != nil {
-				lead = min(max(*l.Escalation.TodayWindow, 0), 60)
+				lead = m.window("reminder-window:"+l.ID, fmt.Sprintf("The reminder window of list %q", l.ID), *l.Escalation.TodayWindow)
 			}
 			leads[lead] = true
 			s.BirthdayLead = lead
@@ -194,6 +205,16 @@ func (m *mapper) mapSettings() {
 		m.ask(Finding{RecordID: "birthday-lead", What: "Birthday lists use different reminder windows, and v1 has one.",
 			Fallback: fmt.Sprintf("use %d days for every birthday", longest)})
 	}
+}
+
+// window fits a number of days into what v1 allows, and asks when that changes it.
+func (m *mapper) window(id, what string, days int) int {
+	fits := min(max(days, 0), 60)
+	if fits != days {
+		m.ask(Finding{RecordID: id, What: fmt.Sprintf("%s is %d days, and v1 allows 0 to 60.", what, days),
+			Fallback: fmt.Sprintf("use %d days", fits)})
+	}
+	return fits
 }
 
 func (l listConfig) isBirthdays() bool { return l.Kind == "registry" && l.DateKind == "mmdd" }

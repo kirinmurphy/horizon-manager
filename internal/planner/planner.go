@@ -23,7 +23,37 @@ type Planner struct {
 	actionID string
 	newID    func() string
 	blocked  map[string]bool
+	index    *waitIndex
 }
+
+// waitIndex finds what each task waits for, and what waits for it. Lists are in
+// ID order.
+type waitIndex struct {
+	from       map[string][]*Link // links in force, by prerequisite
+	of         map[string][]*Link // links in force, by waiting task
+	conditions map[string][]*Condition
+}
+
+func (p *Planner) waits() *waitIndex {
+	if p.index != nil {
+		return p.index
+	}
+	x := &waitIndex{map[string][]*Link{}, map[string][]*Link{}, map[string][]*Condition{}}
+	for _, l := range p.sortedLinks() {
+		if l.DetachedBy == "" {
+			x.from[l.PrereqID] = append(x.from[l.PrereqID], l)
+			x.of[l.TaskID] = append(x.of[l.TaskID], l)
+		}
+	}
+	for _, c := range p.sortedConditions() {
+		x.conditions[c.TaskID] = append(x.conditions[c.TaskID], c)
+	}
+	return x
+}
+
+// IndexForReading keeps one index for every later view. Nothing may change the
+// state afterwards.
+func (p *Planner) IndexForReading() { p.index = p.waits() }
 
 func New(s *State, now time.Time, loc *time.Location, newID func() string) *Planner {
 	p := &Planner{State: s, loc: loc, newID: newID}

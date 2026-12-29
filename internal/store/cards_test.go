@@ -544,3 +544,13 @@ func TestUndoingAMoveAfterMidnightStaysOnACurrentCard(t *testing.T) {
 	r.do(planner.Command{Type: "undo_move", TaskID: id, Rev: ptr(r.task(id).Rev), UndoActionID: moved})
 	r.wantCard(id, day("2027-03-02"))
 }
+
+func TestUndoingAMoveKeepsADeadlineSetInAReview(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.add(day("2027-03-01"), "Renew the permit")
+	to := month("2027-03-01")
+	move := r.on(id, planner.Command{Type: "move", Card: &to})
+	r.on(id, planner.Command{Type: "review", Choice: "move", Card: &to, Deadline: ptr("2027-03-20")})
+	r.refused(planner.CodeNotFound, planner.Command{Type: "undo_move", TaskID: id, Rev: ptr(r.task(id).Rev), UndoActionID: move.ID})
+	equal(t, "deadline", r.task(id).Deadline, "2027-03-20")
+}

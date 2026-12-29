@@ -548,6 +548,9 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - [x] A slow save closed its form and discarded what was typed since — fixed in review (217d7c6)
 - [x] An import copied the source before it held the directory — fixed in review (ef201ee)
 - [x] Two changed behaviors had no test: the offline warning after an old answer, and recovery holding its directory — added in review (217d7c6, ef201ee)
+- [x] A form took an edit that could not be saved for saved, so discarding it lost the wording still on screen — fixed in review (0929396)
+- [x] Retrying an unsaved edit put old wording back over a newer saved one — fixed in review (0929396)
+- [x] Saving a task discarded a date or wait typed in the same dialog — fixed in review (0929396)
 
 ### Verification
 
@@ -570,11 +573,13 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Validation pass 8 at 8261cf9 (fresh-context subagent): 0 blocking, 1 actionable, 3 notes. All were fixed, notes included.
 - GitHub CI at 986bab9: `scripts/check.sh` and the browser tests in WebKit both passed.
 - Validation pass 9 at 986bab9 (fresh-context subagent): 1 blocking, 1 actionable, 2 notes. All were fixed, notes included. The blocking one came from a fix made in this review. Each new test was seen to fail with the old behavior put back.
+- GitHub CI at 217d7c6: `scripts/check.sh` and the browser tests in WebKit both passed.
+- Validation pass 10 at 217d7c6 (fresh-context subagent): 0 blocking, 1 actionable, 2 notes. All were fixed at 0929396, notes included. With 0 blocking after pass 8, the soft pass limit ended the loop here, so no validation pass covered those last fixes. All 103 browser tests and 11 unit tests passed on them.
 
 ### Result
 
 - Status: pending
-- Reviewed implementation commit: 217d7c66759ac22c74f3617412b9745c97ebbb9f
+- Reviewed implementation commit: 0929396acda0c3dfbf1c1b8b7658a04cf1de807b
 - Base commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
 
 ## Follow-up discussion after using v1

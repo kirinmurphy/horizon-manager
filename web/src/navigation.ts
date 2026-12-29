@@ -15,7 +15,7 @@ export type MenuStep = "actions" | "move" | "move-date" | "follow-up" | "wait-ta
 
 export interface Navigation {
   open: (overlay: Overlay | null) => void;
-  /** Brings a card on screen, in whichever column shows its kind. */
+  /** Brings a card on screen, in the tab of its kind. */
   showCard: (card: CardRef) => void;
   drag: { taskId: string; target: DropTarget | null } | null;
   /** Shows messages in a dialog while it is on top: it covers everything else.

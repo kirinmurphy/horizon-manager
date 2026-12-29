@@ -187,12 +187,14 @@ func (p *Planner) contactContacted(c Command) (string, error) {
 	case c.Undo && x.LastContacted != p.today:
 		return "", refuse(CodeInvalid, "Only today's contact can be undone.")
 	case c.Undo:
-		x.Flagged, x.LastContacted, x.ContactedBefore = true, x.ContactedBefore, ""
+		x.Flagged, x.LastContacted, x.ContactedBefore = x.FlaggedBefore, x.ContactedBefore, ""
 		action = "contact_undone"
 	default:
 		if x.LastContacted != p.today {
-			x.ContactedBefore = x.LastContacted
+			x.ContactedBefore, x.FlaggedBefore = x.LastContacted, false
 		}
+		// A second contact on one day can answer a reminder set after the first.
+		x.FlaggedBefore = x.FlaggedBefore || x.Flagged
 		x.Flagged, x.LastContacted = false, p.today
 	}
 	p.record(x.ID, action, Owner, Event{SubjectType: "contact"})

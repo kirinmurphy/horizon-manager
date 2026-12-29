@@ -79,17 +79,22 @@ func loadState(tx *sql.Tx) (*planner.State, error) {
 
 const taskColumns = `id, text, project, grp, icon, warn, card_kind, card_period, position, numbered, circled,
 	deadline, deadline_time, pinned, auto_reason, done, completed_at, completed_on, archived, archived_at,
-	archived_by, carryovers, review_pending, review_seen_on, newly_available, created_at, updated_at, rev`
+	archived_by, carryovers, review_pending, review_seen_on, newly_available, created_at, updated_at, rev, before_move`
 
 func loadTasks(tx *sql.Tx, s *planner.State) error {
 	return each(tx, "SELECT "+taskColumns+" FROM tasks", func(r *sql.Rows) error {
 		t := &planner.Task{}
-		var completed, archived, created, updated string
+		var completed, archived, created, updated, beforeMove string
 		if err := r.Scan(&t.ID, &t.Text, &t.Project, &t.Group, &t.Icon, &t.Warn, &t.Card.Kind, &t.Card.Period,
 			&t.Position, &t.Numbered, &t.Circled, &t.Deadline, &t.DeadlineTime, &t.Pinned, &t.AutoReason,
 			&t.Done, &completed, &t.CompletedOn, &t.Archived, &archived, &t.ArchivedBy, &t.Carryovers,
-			&t.ReviewPending, &t.ReviewSeenOn, &t.NewlyAvailable, &created, &updated, &t.Rev); err != nil {
+			&t.ReviewPending, &t.ReviewSeenOn, &t.NewlyAvailable, &created, &updated, &t.Rev, &beforeMove); err != nil {
 			return err
+		}
+		if beforeMove != "" {
+			if err := json.Unmarshal([]byte(beforeMove), &t.BeforeMove); err != nil {
+				return err
+			}
 		}
 		for _, f := range []struct {
 			to   *time.Time
@@ -147,9 +152,9 @@ func loadBirthdays(tx *sql.Tx, s *planner.State) error {
 }
 
 func loadContacts(tx *sql.Tx, s *planner.State) error {
-	return each(tx, "SELECT id, name, flagged, last_contacted, rev, contacted_before FROM contacts", func(r *sql.Rows) error {
+	return each(tx, "SELECT id, name, flagged, last_contacted, rev, contacted_before, flagged_before FROM contacts", func(r *sql.Rows) error {
 		c := &planner.Contact{}
-		if err := r.Scan(&c.ID, &c.Name, &c.Flagged, &c.LastContacted, &c.Rev, &c.ContactedBefore); err != nil {
+		if err := r.Scan(&c.ID, &c.Name, &c.Flagged, &c.LastContacted, &c.Rev, &c.ContactedBefore, &c.FlaggedBefore); err != nil {
 			return err
 		}
 		s.Contacts[c.ID] = c
@@ -197,7 +202,7 @@ func diff[T comparable](before map[string]T, after map[string]*T) (changed []*T,
 // contentOf blanks the fields another device's edit cannot conflict with:
 // sibling order (guarded by the card revision) and display bookkeeping.
 func contentOf(t planner.Task) planner.Task {
-	t.Position, t.ReviewSeenOn, t.UpdatedAt, t.Rev = 0, "", time.Time{}, 0
+	t.Position, t.ReviewSeenOn, t.BeforeMove, t.UpdatedAt, t.Rev = 0, "", nil, time.Time{}, 0
 	return t
 }
 
@@ -266,8 +271,8 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 	}
 	for _, c := range contacts {
 		c.Rev = next()
-		if _, err := tx.Exec("INSERT OR REPLACE INTO contacts VALUES (?,?,?,?,?,?)", c.ID, c.Name, c.Flagged,
-			c.LastContacted, c.Rev, c.ContactedBefore); err != nil {
+		if _, err := tx.Exec("INSERT OR REPLACE INTO contacts VALUES (?,?,?,?,?,?,?)", c.ID, c.Name, c.Flagged,
+			c.LastContacted, c.Rev, c.ContactedBefore, c.FlaggedBefore); err != nil {
 			return err
 		}
 	}
@@ -296,8 +301,16 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 }
 
 func writeTask(tx *sql.Tx, t *planner.Task) error {
+	beforeMove := ""
+	if t.BeforeMove != nil {
+		raw, err := json.Marshal(t.BeforeMove)
+		if err != nil {
+			return err
+		}
+		beforeMove = string(raw)
+	}
 	_, err := tx.Exec(`INSERT INTO tasks (`+taskColumns+`)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET text=excluded.text, project=excluded.project, grp=excluded.grp,
 		icon=excluded.icon, warn=excluded.warn, card_kind=excluded.card_kind, card_period=excluded.card_period,
 		position=excluded.position, numbered=excluded.numbered, circled=excluded.circled,
@@ -306,11 +319,11 @@ func writeTask(tx *sql.Tx, t *planner.Task) error {
 		completed_on=excluded.completed_on, archived=excluded.archived, archived_at=excluded.archived_at,
 		archived_by=excluded.archived_by, carryovers=excluded.carryovers, review_pending=excluded.review_pending,
 		review_seen_on=excluded.review_seen_on, newly_available=excluded.newly_available,
-		updated_at=excluded.updated_at, rev=excluded.rev`,
+		updated_at=excluded.updated_at, rev=excluded.rev, before_move=excluded.before_move`,
 		t.ID, t.Text, t.Project, t.Group, t.Icon, t.Warn, t.Card.Kind, t.Card.Period, t.Position, t.Numbered,
 		t.Circled, t.Deadline, t.DeadlineTime, t.Pinned, t.AutoReason, t.Done, formatTime(t.CompletedAt),
 		t.CompletedOn, t.Archived, formatTime(t.ArchivedAt), t.ArchivedBy, t.Carryovers, t.ReviewPending,
-		t.ReviewSeenOn, t.NewlyAvailable, formatTime(t.CreatedAt), formatTime(t.UpdatedAt), t.Rev)
+		t.ReviewSeenOn, t.NewlyAvailable, formatTime(t.CreatedAt), formatTime(t.UpdatedAt), t.Rev, beforeMove)
 	return err
 }
 

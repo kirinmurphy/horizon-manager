@@ -320,12 +320,27 @@ func (s *Store) swapIn(incoming string) error {
 	if err := s.db.Close(); err != nil {
 		return errors.Join(err, s.openDatabase())
 	}
+	// Closing removes the write-ahead log unless another program has the file
+	// open. SQLite would replay a log left here over the restored copy.
+	if anyExists(s.dbPath(), "-wal", "-shm") {
+		inUse := &planner.Error{Code: planner.CodeInvalid,
+			Message: "Another program has Horizon's database open. Close it, then restore again. Nothing was changed."}
+		if err := s.openDatabase(); err != nil {
+			return errors.Join(inUse, err)
+		}
+		return inUse
+	}
 	if err := os.Rename(s.dbPath(), s.previousPath()); err != nil {
 		return errors.Join(err, s.openDatabase())
 	}
 	err := os.Rename(incoming, s.dbPath())
 	if err == nil {
 		err = s.openDatabase()
+	}
+	if err == nil {
+		if err = checkIntegrity(s.db); err != nil {
+			err = errors.Join(err, s.db.Close())
+		}
 	}
 	if err != nil {
 		removeDB(s.dbPath())
@@ -344,8 +359,8 @@ func RestoreTo(backupFile, dir string) error {
 		return err
 	}
 	to := filepath.Join(dir, dbFile)
-	if _, err := os.Lstat(to); err == nil {
-		return fmt.Errorf("%s already holds a planner; restore into an unused directory", dir)
+	if HasPlanner(dir) {
+		return fmt.Errorf("%s already holds a planner, or part of one; restore into an unused directory", dir)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, backupDir), 0o700); err != nil {
 		return err

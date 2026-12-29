@@ -16,7 +16,7 @@ type Task struct {
 
 	Card     Card
 	Position int
-	// Numbered is kept from an imported planner and not shown.
+	// Numbered holds a mark from earlier versions of Horizon. Nothing sets or shows it.
 	Numbered bool
 	// Circled marks work the owner highlighted as high priority.
 	Circled bool
@@ -45,9 +45,27 @@ type Task struct {
 	// date: its intended period had ended, or it never had one.
 	NewlyAvailable bool
 
+	// BeforeMove is what the owner's last move replaced, so that it can be undone.
+	BeforeMove *BeforeMove `json:",omitempty"`
+
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	Rev       int64
+}
+
+// BeforeMove is a task's place, deadline and review as they were before a move.
+type BeforeMove struct {
+	ActionID       string
+	Card           Card
+	Position       int
+	Deadline       Date
+	DeadlineTime   string
+	Pinned         bool
+	AutoReason     string
+	NewlyAvailable bool
+	Carryovers     int
+	ReviewPending  bool
+	ReviewSeenOn   Date
 }
 
 func (t *Task) Open() bool { return !t.Done && !t.Archived }
@@ -104,9 +122,10 @@ type Contact struct {
 	Name          string
 	Flagged       bool
 	LastContacted Date
-	// ContactedBefore is the LastContacted that today's contact replaced, so
-	// that it can be undone.
+	// ContactedBefore and FlaggedBefore are the LastContacted and Flagged that
+	// today's contact replaced, so that it can be undone.
 	ContactedBefore Date
+	FlaggedBefore   bool
 	Rev             int64
 }
 

@@ -317,8 +317,10 @@ func (p *Planner) remove(c Command) (string, error) {
 	return t.ID, p.archive(t, c.Resolutions)
 }
 
-// undoRemove reverses one removal completely: the tasks it archived, the links
+// undoRemove reverses one removal: the tasks it archived, the links
 // it dropped and the replacements it added.
+// A task that was free meanwhile waits again, on the card where a deadline rule
+// may have brought it.
 func (p *Planner) undoRemove(c Command) (string, error) {
 	var tasks []*Task
 	for _, t := range p.sortedTasks() {

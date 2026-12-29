@@ -46,7 +46,10 @@ export function useTaskActions() {
     moveAway: async (task: Task, card: CardRef) => {
       const outcome = await move(task, card);
       if (outcome.state === "saved") {
-        notify({ text: `Moved “${task.text}” to ${cardLabel(card, today)}`, undo: () => move(task, task.card) });
+        notify({
+          text: `Moved “${task.text}” to ${cardLabel(card, today)}`,
+          undo: () => on(task, { type: "undo_move", undoActionId: outcome.actionId }, `Undo moving “${task.text}”`),
+        });
       }
     },
 

@@ -90,7 +90,7 @@ type handler func(*Planner, Command) (string, error)
 var handlers = map[string]handler{
 	"create": (*Planner).create, "edit": (*Planner).edit,
 	"complete": (*Planner).complete, "reopen": (*Planner).reopen,
-	"move": (*Planner).move, "reorder": (*Planner).reorder, "mark": (*Planner).mark,
+	"move": (*Planner).move, "undo_move": (*Planner).undoMove, "reorder": (*Planner).reorder, "mark": (*Planner).mark,
 	"review": (*Planner).review, "review_seen": (*Planner).reviewSeen,
 	"dismiss_available": (*Planner).dismissAvailable,
 	"link":              (*Planner).link, "unlink": (*Planner).unlink, "set_delay": (*Planner).setDelay,
@@ -317,7 +317,15 @@ func (p *Planner) edit(c Command) (string, error) {
 	if len(fields) > 0 {
 		p.record(t.ID, "edited", Owner, Event{Data: map[string]any{"fields": fields}})
 	}
-	return t.ID, p.changeDeadline(t, c)
+	day, clock := t.Deadline, t.DeadlineTime
+	if err := p.changeDeadline(t, c); err != nil {
+		return "", err
+	}
+	if t.Deadline != day || t.DeadlineTime != clock {
+		// Undoing an earlier move would take this deadline back too.
+		t.BeforeMove = nil
+	}
+	return t.ID, nil
 }
 
 func (p *Planner) changeDeadline(t *Task, c Command) error {
@@ -384,10 +392,49 @@ func (p *Planner) move(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	before := &BeforeMove{ActionID: c.ID, Card: t.Card, Position: t.Position,
+		Deadline: t.Deadline, DeadlineTime: t.DeadlineTime, Pinned: t.Pinned, AutoReason: t.AutoReason,
+		NewlyAvailable: t.NewlyAvailable, Carryovers: t.Carryovers, ReviewPending: t.ReviewPending, ReviewSeenOn: t.ReviewSeenOn}
 	if err := p.changeDeadline(t, c); err != nil {
 		return "", err
 	}
-	return t.ID, p.moveTo(t, c, "moved")
+	if err := p.moveTo(t, c, "moved"); err != nil {
+		return "", err
+	}
+	t.BeforeMove = before
+	return t.ID, nil
+}
+
+// undoMove puts a task back as it was before its last move, in its old place
+// unless that period is over.
+func (p *Planner) undoMove(c Command) (string, error) {
+	t, err := p.openTaskAt(c.TaskID, c.Rev)
+	if err != nil {
+		return "", err
+	}
+	b := t.BeforeMove
+	if b == nil || b.ActionID != c.UndoActionID {
+		return "", refuse(CodeNotFound, "There is nothing left to undo.")
+	}
+	day, clock := string(b.Deadline), b.DeadlineTime
+	if err := p.changeDeadline(t, Command{Deadline: &day, DeadlineTime: &clock}); err != nil {
+		return "", err
+	}
+	for _, o := range p.State.Tasks {
+		if o != t && o.Card == b.Card && o.Position >= b.Position {
+			o.Position++
+		}
+	}
+	from := t.Card
+	t.Card, t.Position, t.Pinned, t.AutoReason = b.Card, b.Position, b.Pinned, b.AutoReason
+	t.NewlyAvailable, t.Carryovers, t.ReviewPending, t.ReviewSeenOn = b.NewlyAvailable, b.Carryovers, b.ReviewPending, b.ReviewSeenOn
+	t.BeforeMove = nil
+	if !t.NewlyAvailable && !p.blocked[t.ID] {
+		p.returnToCard(t)
+	}
+	p.record(t.ID, "move_undone", Owner, Event{From: from.String(), To: t.Card.String(),
+		Data: map[string]any{"undoes": c.UndoActionID}})
+	return t.ID, nil
 }
 
 func (p *Planner) moveTo(t *Task, c Command, action string) error {
@@ -634,11 +681,16 @@ func (p *Planner) clearHistory(c Command) (string, error) {
 	}
 	if c.TaskID == "" {
 		p.ClearedAll = true
+		for _, t := range p.State.Tasks {
+			t.BeforeMove = nil
+		}
 		return "", nil
 	}
-	if p.State.Tasks[c.TaskID] == nil {
+	t := p.State.Tasks[c.TaskID]
+	if t == nil {
 		return "", refuse(CodeNotFound, "That task no longer exists.")
 	}
+	t.BeforeMove = nil
 	p.ClearedTasks = append(p.ClearedTasks, c.TaskID)
 	return c.TaskID, nil
 }

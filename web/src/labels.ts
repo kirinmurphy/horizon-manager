@@ -208,6 +208,7 @@ const ACTIONS: Record<string, string> = {
   completion_undone: "Undid the completion",
   reopened: "Reopened",
   moved: "Moved",
+  move_undone: "Undid the move",
   deferred: "Deferred",
   deadline_moved: "Moved because of its deadline",
   carried_over: "Carried forward",

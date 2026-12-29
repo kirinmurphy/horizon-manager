@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kirinmurphy/horizon-manager/internal/planner"
 )
@@ -266,7 +268,7 @@ func TestFailedSchemaUpgradeLeavesTheStoreUsable(t *testing.T) {
 	equal(t, "text", r.task(id).Text, "Survivor")
 }
 
-func TestUpgradeFromTheFirstSchemaKeepsEverything(t *testing.T) {
+func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	first := r.add(day("2027-03-01"), "Measure the office", due("2027-03-05"))
 	r.on(first, planner.Command{Type: "mark", Circled: ptr(true)})
@@ -291,57 +293,131 @@ func TestUpgradeFromTheFirstSchemaKeepsEverything(t *testing.T) {
 	before := export(r.s)
 	r.s.Close()
 
-	// Take the file back to the first schema, and check that it really is that.
-	contacts := func(db *sql.DB) (schema string) {
+	// Take the file back one schema at a time, and check that it really is that one.
+	schema := func(db *sql.DB) (tables string) {
 		t.Helper()
-		if err := db.QueryRow("SELECT sql FROM sqlite_schema WHERE name = 'contacts'").Scan(&schema); err != nil {
+		if err := db.QueryRow("SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_schema ORDER BY name)").Scan(&tables); err != nil {
 			t.Fatal(err)
 		}
-		return schema
+		return tables
 	}
-	old, err := openDB(filepath.Join(r.opt.Dir, dbFile))
-	if err != nil {
-		t.Fatal(err)
+	back := []string{
+		"ALTER TABLE contacts DROP COLUMN flagged_before; ALTER TABLE tasks DROP COLUMN before_move",
+		"ALTER TABLE contacts DROP COLUMN contacted_before",
 	}
-	if _, err := old.Exec("ALTER TABLE contacts DROP COLUMN contacted_before; PRAGMA user_version = 1"); err != nil {
-		t.Fatal(err)
-	}
-	fresh, err := openDB(filepath.Join(t.TempDir(), dbFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := migrate(fresh, 0, migrations[:1]); err != nil {
-		t.Fatal(err)
-	}
-	equal(t, "first schema", contacts(old), contacts(fresh))
-	if err := errors.Join(old.Close(), fresh.Close()); err != nil {
-		t.Fatal(err)
-	}
+	equal(t, "older schemas covered", len(back), len(migrations)-1)
+	for i, step := range back {
+		version := len(migrations) - 1 - i
+		old, err := openDB(filepath.Join(r.opt.Dir, dbFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, undone := range append(append([]string{}, back[:i]...), step) {
+			if _, err := old.Exec(undone); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := old.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := openDB(filepath.Join(t.TempDir(), dbFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := migrate(fresh, 0, migrations[:version]); err != nil {
+			t.Fatal(err)
+		}
+		equal(t, "schema", schema(old), schema(fresh))
+		if err := errors.Join(old.Close(), fresh.Close()); err != nil {
+			t.Fatal(err)
+		}
 
-	r.open()
-	equal(t, "after the upgrade", export(r.s), before)
-	list, err := r.s.Backups()
-	if err != nil {
-		t.Fatal(err)
-	}
-	equal(t, "backups", []any{len(list), list[0].Kind}, []any{1, KindMigration})
+		r.at(fmt.Sprintf("2027-03-01 09:%02d", i+1))
+		r.open()
+		equal(t, "after the upgrade", strings.Replace(export(r.s), r.now.UTC().Format(time.RFC3339), "2027-03-01T15:00:00Z", 1), before)
+		list, err := r.s.Backups()
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, "backups", []any{len(list), list[0].Kind}, []any{i + 1, KindMigration})
 
-	// The backup still has the first schema, and recovers to the same planner.
-	dir := filepath.Join(t.TempDir(), "recovered")
-	if err := RestoreTo(r.s.backupPath(list[0].Name), dir); err != nil {
-		t.Fatal(err)
+		// The backup still has the older schema, and recovers to the same planner.
+		dir := filepath.Join(t.TempDir(), "recovered")
+		if err := RestoreTo(r.s.backupPath(list[0].Name), dir); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(Options{Dir: dir, Zone: testZone, Now: r.opt.Now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		recovered, err := s.Task(first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, "recovered", []any{recovered.Task.Text, recovered.Task.Circled, len(recovered.History)},
+			[]any{"Measure the office", true, len(r.history(first))})
+		s.Close()
+		r.s.Close()
 	}
-	s, err := Open(Options{Dir: dir, Zone: testZone, Now: r.opt.Now})
+}
+
+func TestRestoreRefusesWhileAnotherProgramHasTheDatabase(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	r.add(day("2027-03-01"), "Backed up")
+	b, err := r.s.BackUp()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	recovered, err := s.Task(first)
+	newer := r.add(day("2027-03-01"), "Newer")
+	other, err := openDB(filepath.Join(r.opt.Dir, dbFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, "recovered", []any{recovered.Task.Text, recovered.Task.Circled, len(recovered.History)},
-		[]any{"Measure the office", true, len(r.history(first))})
+	defer other.Close()
+	if _, err := pragmaInt(other, "user_version"); err != nil {
+		t.Fatal(err)
+	}
+	r.at("2027-03-01 09:01")
+	var refusal *planner.Error
+	if err := r.s.Restore(b.Name, true); !errors.As(err, &refusal) || !strings.Contains(refusal.Message, "Another program") {
+		t.Fatalf("restore beside another program: %v", err)
+	}
+	equal(t, "live data", r.task(newer).Text, "Newer")
+	r.add(day("2027-03-01"), "Still saving")
+
+	other.Close()
+	r.at("2027-03-01 09:02")
+	if err := r.s.Restore(b.Name, true); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "restored", len(r.card(day("2027-03-01")).Open), 1)
+	if err := checkIntegrity(r.s.db); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRecoveryRefusesLeftoverLogFiles(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	b, err := r.s.BackUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		dir := t.TempDir()
+		left := filepath.Join(dir, dbFile+suffix)
+		if err := os.WriteFile(left, []byte("from another planner"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := RestoreTo(r.s.backupPath(b.Name), dir); err == nil {
+			t.Fatalf("restored beside %s", suffix)
+		}
+		if err := CreateImported(dir, nil, nil, nil, r.now, nil); err == nil {
+			t.Fatalf("imported beside %s", suffix)
+		}
+		if raw, err := os.ReadFile(left); err != nil || string(raw) != "from another planner" {
+			t.Fatalf("%s was changed: %q, %v", suffix, raw, err)
+		}
+	}
 }
 
 func TestUnsuitableDirectoriesAreRefusedUntouched(t *testing.T) {

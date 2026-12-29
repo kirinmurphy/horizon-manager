@@ -89,7 +89,7 @@ test("Tomorrow becomes Today by itself", async ({ horizon, phone }) => {
   await expect(card(page, "Today").getByRole("list", { name: "Moved from here" })).toHaveCount(0);
 });
 
-test("a column left on a later card returns to Today overnight", async ({ horizon, phone }) => {
+test("a tab left on a later card returns to Today overnight", async ({ horizon, phone }) => {
   await horizon.act({ type: "create", text: "Old work", card: { kind: "day", period: "2027-03-02" } });
   await horizon.act({ type: "save_birthday", name: "Sam Example", month: 3, day: 2 });
   const page = await phone();

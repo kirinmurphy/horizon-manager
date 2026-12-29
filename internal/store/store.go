@@ -300,6 +300,8 @@ func (s *Store) Card(c planner.Card) (planner.CardView, error) {
 func addNotes(tx *sql.Tx, p *planner.Planner, v *planner.CardView) error {
 	rows, err := tx.Query(`SELECT subject_id, to_card, source FROM events WHERE seq IN (
 		SELECT max(seq) FROM events WHERE from_card=? AND action IN ('moved','deferred','deadline_moved')
+		AND NOT EXISTS (SELECT 1 FROM events undo WHERE undo.subject_id=events.subject_id
+			AND undo.action='move_undone' AND json_extract(undo.data, '$.undoes')=events.action_id)
 		GROUP BY subject_id) ORDER BY seq`, v.Card.String())
 	if err != nil {
 		return err

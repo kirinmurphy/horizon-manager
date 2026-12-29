@@ -36,6 +36,26 @@ test("dragging with a mouse reorders, links and moves", async ({ horizon, deskto
   }
 });
 
+test("undoing a drop puts back the place, the deadline and the card", async ({ horizon, desktop }) => {
+  const [alpha = ""] = await horizon.addToday("Alpha", "Bravo", "Charlie");
+  const { task } = await horizon.task(alpha);
+  await horizon.act({ type: "edit", taskId: alpha, rev: task.rev, deadline: "2027-03-08", deadlineTime: "17:00" });
+  const page = await desktop();
+  const rows = list(page, "Today", "To do");
+  await drag(page, rows.filter({ hasText: "Alpha" }), tab(page, "Someday"), 0.5);
+  await page.getByRole("button", { name: "Remove deadline" }).click();
+  await expect(page.getByRole("status")).toContainText("Moved “Alpha” to Someday");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(rows).toHaveText([/Alpha.*Due Monday/, /Bravo/, /Charlie/]);
+  expect((await horizon.task(alpha)).task).toMatchObject({ deadline: "2027-03-08", deadlineTime: "17:00" });
+
+  await drag(page, rows.filter({ hasText: "Alpha" }), tab(page, /^Week/), 0.5);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(rows).toHaveText([/Alpha/, /Bravo/, /Charlie/]);
+  await tab(page, /^Week/).click();
+  await expect(card(page, "This Week").getByRole("list", { name: "Moved from here" })).toHaveCount(0);
+});
+
 test("a dragged task moves with the pointer, and marks the tab it is over", async ({ horizon, desktop }) => {
   const [id = ""] = await horizon.addToday("Alpha", "Bravo");
   const page = await desktop();

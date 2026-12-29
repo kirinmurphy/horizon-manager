@@ -365,8 +365,12 @@ func TestContactingSomeoneCanBeUndone(t *testing.T) {
 	contact(r.board().Attention.FollowUpsDone[0], false)
 	contact(r.board().Attention.FollowUpsDone[0], true)
 	a = r.board().Attention
-	equal(t, "contact", []any{len(a.FollowUpsDone), a.FollowUps[0].LastContacted}, []any{0, planner.Date("2027-03-01")})
-	r.refused(planner.CodeInvalid, planner.Command{Type: "contact_contacted", PersonID: a.FollowUps[0].ID, Rev: &a.FollowUps[0].Rev, Undo: true})
+	if person, err = r.s.People(); err != nil {
+		t.Fatal(err)
+	}
+	alex := person.Contacts[0]
+	equal(t, "contact", []any{len(a.FollowUpsDone), len(a.FollowUps), alex.LastContacted}, []any{0, 0, planner.Date("2027-03-01")})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "contact_contacted", PersonID: alex.ID, Rev: &alex.Rev, Undo: true})
 
 	birthday := func(b planner.BirthdayReminder, undo bool) {
 		t.Helper()
@@ -483,4 +487,31 @@ func TestDeletedPeopleLeaveNoTrace(t *testing.T) {
 			t.Errorf("%q is still stored: %s", trace, raw)
 		}
 	}
+}
+
+func TestUndoingAContactKeepsNoReminderThatWasNotThere(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	r.do(planner.Command{Type: "save_contact", Name: ptr("Kim Example"), Flagged: ptr(false)})
+	kim := func() planner.ContactView {
+		t.Helper()
+		people, err := r.s.People()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return people.Contacts[0]
+	}
+	contact := func(undo bool) {
+		t.Helper()
+		r.do(planner.Command{Type: "contact_contacted", PersonID: kim().ID, Rev: ptr(kim().Rev), Undo: undo})
+	}
+	contact(false)
+	contact(true)
+	equal(t, "without a reminder", []any{kim().Flagged, kim().LastContacted}, []any{false, planner.Date("")})
+
+	// A reminder set after the first contact of a day is what the second one answers.
+	contact(false)
+	r.do(planner.Command{Type: "save_contact", PersonID: kim().ID, Rev: ptr(kim().Rev), Name: ptr("Kim Example"), Flagged: ptr(true)})
+	contact(false)
+	contact(true)
+	equal(t, "with a reminder", kim().Flagged, true)
 }

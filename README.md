@@ -98,7 +98,7 @@ to earlier and later cards, and the calendar button goes to a date.
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
 | See details and history | Tap the task | Click the task |
 
-Pressing `m` on a task opens its menu. Completing and removing both offer Undo. Removed tasks stay under
+Pressing `m` on a task opens its menu. Completing, removing and dragging to a tab all offer Undo. Removed tasks stay under
 Settings, where you can restore them.
 
 **This Week** also lists the tasks of tomorrow and the later days of the week, each with its day. They stay on

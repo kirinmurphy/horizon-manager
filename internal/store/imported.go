@@ -12,10 +12,19 @@ import (
 	"github.com/kirinmurphy/horizon-manager/internal/planner"
 )
 
-// HasPlanner reports whether dir already holds an active v1 store.
+// HasPlanner reports whether dir already holds a v1 store, or the log files of
+// one that was moved away: SQLite would replay those over a new database.
 func HasPlanner(dir string) bool {
-	_, err := os.Lstat(filepath.Join(dir, dbFile))
-	return err == nil
+	return anyExists(filepath.Join(dir, dbFile), "", "-wal", "-shm")
+}
+
+func anyExists(path string, suffixes ...string) bool {
+	for _, suffix := range suffixes {
+		if _, err := os.Lstat(path + suffix); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // OpenReadOnly opens another program's SQLite file without changing it.
@@ -34,7 +43,7 @@ func OpenReadOnly(path string) (*sql.DB, error) {
 func CreateImported(dir string, state *planner.State, events []planner.Event, originals []LegacyRecord,
 	now time.Time, check func(*planner.State) error) (err error) {
 	if HasPlanner(dir) {
-		return fmt.Errorf("%s already holds a planner; import into an unused directory", dir)
+		return fmt.Errorf("%s already holds a planner, or part of one; import into an unused directory", dir)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, backupDir), 0o700); err != nil {
 		return err

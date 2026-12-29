@@ -110,6 +110,9 @@ CREATE TABLE legacy_records (
 );
 `, `
 ALTER TABLE contacts ADD COLUMN contacted_before TEXT NOT NULL DEFAULT '';
+`, `
+ALTER TABLE contacts ADD COLUMN flagged_before INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE tasks ADD COLUMN before_move TEXT NOT NULL DEFAULT '';
 `}
 
 func openDB(path string) (*sql.DB, error) {

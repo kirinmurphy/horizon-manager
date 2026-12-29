@@ -210,6 +210,7 @@ func (p *Planner) place(t *Task, c Card) {
 	t.Pinned = false
 	t.AutoReason = ""
 	t.NewlyAvailable = false
+	t.BeforeMove = nil
 	t.resetReview()
 }
 

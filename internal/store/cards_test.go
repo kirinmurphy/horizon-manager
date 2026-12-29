@@ -494,3 +494,53 @@ func TestDeferringPastTheWeekWarnsAtOnce(t *testing.T) {
 	r.wantCard(id, month("2027-03-01"))
 	equal(t, "warnings", ids(b.Attention.Warnings), []string{id})
 }
+
+func TestUndoingAMoveRestoresTheTaskWhole(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Alpha", due("2027-03-05"), func(c *planner.Command) { c.DeadlineTime = ptr("17:00") })
+	second := r.add(day("2027-03-01"), "Bravo")
+	third := r.add(day("2027-03-01"), "Charlie")
+	r.visit("2027-03-04 09:00")
+	today := day("2027-03-04")
+	before := r.task(first)
+	equal(t, "asks", before.Review, "prompt")
+
+	undo := func(moved string) planner.Command {
+		return planner.Command{Type: "undo_move", TaskID: first, Rev: ptr(r.task(first).Rev), UndoActionID: moved}
+	}
+	for _, c := range []planner.Command{
+		{Type: "move", Card: &someday, Deadline: ptr("")},
+		{Type: "move", Card: ptr(week("2027-03-01"))},
+	} {
+		moved := r.on(first, c).ID
+		r.refused(planner.CodeNotFound, undo("another-action"))
+		r.restart()
+		r.do(undo(moved))
+		after := r.task(first)
+		after.Rev = before.Rev
+		equal(t, "task", after, before)
+		equal(t, "order", ids(r.card(today).Open), []string{first, second, third})
+		equal(t, "notes", []int{len(r.card(*c.Card).Notes), len(r.card(today).Notes)}, []int{0, 0})
+		r.refused(planner.CodeNotFound, undo(moved))
+	}
+	equal(t, "recorded", r.count(first, "move_undone"), 2)
+
+	// Once carried to a new day, the old card still shows no move that was undone.
+	r.visit("2027-03-05 09:00")
+	equal(t, "notes on the past day", len(r.card(today).Notes), 0)
+
+	// A deadline set after the move is a later decision, which Undo must not take back.
+	moved := r.on(first, planner.Command{Type: "move", Card: ptr(day("2027-03-06")), Confirm: true}).ID
+	r.on(first, planner.Command{Type: "edit", Deadline: ptr("2027-03-20")})
+	r.refused(planner.CodeNotFound, undo(moved))
+	equal(t, "deadline", r.task(first).Deadline, "2027-03-20")
+}
+
+func TestUndoingAMoveAfterMidnightStaysOnACurrentCard(t *testing.T) {
+	r := newRig(t, "2027-03-01 23:59")
+	id := r.add(day("2027-03-01"), "Alpha")
+	moved := r.on(id, planner.Command{Type: "move", Card: &someday}).ID
+	r.visit("2027-03-02 00:01")
+	r.do(planner.Command{Type: "undo_move", TaskID: id, Rev: ptr(r.task(id).Rev), UndoActionID: moved})
+	r.wantCard(id, day("2027-03-02"))
+}

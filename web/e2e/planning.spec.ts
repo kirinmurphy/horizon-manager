@@ -83,7 +83,7 @@ test("a moved task leaves a note, not a second checkbox", async ({ horizon, phon
   const page = await phone();
   const tabs = page.getByRole("navigation", { name: "Cards" });
   await tabs.getByRole("button", { name: /^Month/ }).tap();
-  await menu(page, "Service the car", "Move to another card…", "This Week");
+  await menu(page, "Service the car", "This Week");
   const notes = card(page, "This Month").getByRole("list", { name: "Moved from here" });
   await expect(notes).toContainText("Prioritized to This Week");
   await expect(card(page, "This Month").getByRole("checkbox")).toHaveCount(0);
@@ -93,23 +93,35 @@ test("a moved task leaves a note, not a second checkbox", async ({ horizon, phon
   await expect(list(page, "This Week", "To do")).toHaveText([/Service the car\s*Garage/]);
 });
 
+test("the menu moves a task to any date", async ({ horizon, phone }) => {
+  await horizon.addToday("Collect the glasses");
+  const later = "2099-06-15";
+  const page = await phone();
+  await menu(page, "Collect the glasses", "Another date…");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Date").fill(later);
+  await dialog.getByRole("button", { name: "Choose this date" }).tap();
+  await expect(list(page, "Today", "To do")).toHaveCount(0);
+  await expect.poll(async () => (await horizon.board()).upcoming.map(({ card }) => card.period)).toEqual([later]);
+});
+
 test("planning past a deadline asks first", async ({ horizon, desktop }) => {
   const { cards, planningDate } = await horizon.board();
   await horizon.act({ type: "create", text: "File the form", card: cards[0].card, deadline: planningDate });
   const page = await desktop();
   const question = page.getByRole("dialog", { name: "That is after the deadline" });
 
-  await menu(page, "File the form", "Move to another card…", "Tomorrow");
+  await menu(page, "File the form", "Tomorrow");
   await expect(question).toContainText("Today");
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(list(page, "Today", "To do")).toHaveText([/File the form/]);
 
-  await menu(page, "File the form", "Move to another card…", "Tomorrow");
+  await menu(page, "File the form", "Tomorrow");
   await question.getByLabel("New deadline").fill(cards[1].card.period ?? "");
   await question.getByRole("button", { name: "Change deadline" }).click();
   await expect(list(page, "Tomorrow", "To do")).toHaveText([/File the form/]);
 
-  await menu(page, "File the form", "Move to another card…", "Someday");
+  await menu(page, "File the form", "Someday");
   await question.getByRole("button", { name: "Move anyway" }).click();
   await expect(list(page, "Someday", "To do")).toHaveText([/File the form/]);
   await expect(page.getByRole("region", { name: "Deadlines" })).toContainText("Due Tomorrow, with no day planned");

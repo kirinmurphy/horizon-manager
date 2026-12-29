@@ -1,14 +1,27 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { api, type CardKind, type CardRef, type Delay, type Task } from "./api.ts";
 import { addDays, cardKey, cardLabel, cardOn } from "./labels.ts";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 
+interface CardChoice {
+  current?: CardRef;
+  onPick: (card: CardRef) => void;
+}
+
 /** Chooses any current or future card. */
-export function CardPicker({ current, onPick }: { current?: CardRef; onPick: (card: CardRef) => void }) {
+export function CardPicker({ current, onPick }: CardChoice) {
+  return (
+    <div className="picker">
+      <NearCards current={current} onPick={onPick} />
+      <CardByDate onPick={onPick} />
+    </div>
+  );
+}
+
+/** The cards that tasks move to most, one press each. */
+export function NearCards({ current, onPick, children }: CardChoice & { children?: ReactNode }) {
   const { board } = usePlanner();
   const today = board.planningDate;
-  const [kind, setKind] = useState<CardKind>("day");
-  const [date, setDate] = useState("");
   const choices: CardRef[] = [
     cardOn("day", today),
     cardOn("day", addDays(today, 1)),
@@ -18,38 +31,45 @@ export function CardPicker({ current, onPick }: { current?: CardRef; onPick: (ca
     { kind: "someday" },
   ];
   return (
-    <div className="picker">
-      <div className="choices">
-        {choices
-          .filter((card) => !current || cardKey(card) !== cardKey(current))
-          .map((card) => (
-            <button key={cardKey(card)} type="button" onClick={() => onPick(card)}>
-              {cardLabel(card, today)}
-            </button>
-          ))}
-      </div>
-      <form
-        className="inline"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (date) onPick(cardOn(kind, date));
-        }}
-      >
-        <label>
-          Another
-          <select value={kind} onChange={(event) => setKind(event.target.value as CardKind)}>
-            <option value="day">day</option>
-            <option value="week">week, containing</option>
-            <option value="month">month, containing</option>
-          </select>
-        </label>
-        <label>
-          Date
-          <input type="date" min={today} value={date} onChange={(event) => setDate(event.target.value)} required />
-        </label>
-        <button type="submit">Choose this date</button>
-      </form>
+    <div className="choices">
+      {choices
+        .filter((card) => !current || cardKey(card) !== cardKey(current))
+        .map((card) => (
+          <button key={cardKey(card)} type="button" onClick={() => onPick(card)}>
+            {cardLabel(card, today)}
+          </button>
+        ))}
+      {children}
     </div>
+  );
+}
+
+export function CardByDate({ onPick }: Pick<CardChoice, "onPick">) {
+  const { board } = usePlanner();
+  const [kind, setKind] = useState<CardKind>("day");
+  const [date, setDate] = useState("");
+  return (
+    <form
+      className="inline"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (date) onPick(cardOn(kind, date));
+      }}
+    >
+      <label>
+        Another
+        <select value={kind} onChange={(event) => setKind(event.target.value as CardKind)}>
+          <option value="day">day</option>
+          <option value="week">week, containing</option>
+          <option value="month">month, containing</option>
+        </select>
+      </label>
+      <label>
+        Date
+        <input type="date" min={board.planningDate} value={date} onChange={(event) => setDate(event.target.value)} required />
+      </label>
+      <button type="submit">Choose this date</button>
+    </form>
   );
 }
 

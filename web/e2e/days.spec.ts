@@ -47,6 +47,7 @@ test("a prompt is used up only once it is seen, and can come back", async ({ hor
   await tab("Today").tap();
   await expect(prompt).toBeVisible();
   await expect.poll(seen).toBe(1);
+  await prompt.getByText(TOUR).tap();
   await prompt.getByRole("button", { name: "Keep today" }).tap();
   await expect(prompt).toHaveCount(0);
 
@@ -61,12 +62,18 @@ test("answering a prompt from the keyboard goes on to the next", async ({ horizo
   await horizon.addToday("Alpha", "Bravo");
   horizon.setClock("2027-03-04T09:00:00Z");
   const page = await desktop();
-  const keep = page.getByRole("button", { name: "Keep today" });
-  await keep.first().focus();
+  const prompt = page.getByRole("region", { name: "Is this still a priority?" });
+  const keep = prompt.getByRole("button", { name: "Keep today" });
+  await expect(prompt).toContainText("Alpha");
+  await expect(keep).toHaveCount(0);
+  await prompt.locator("summary", { hasText: "Alpha" }).focus();
   await page.keyboard.press("Enter");
   await expect(keep).toHaveCount(1);
-  const prompt = page.getByRole("region", { name: "Is this still a priority?" });
-  await expect(prompt.getByRole("button", { name: "Bravo" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(prompt.getByRole("listitem")).toHaveCount(1);
+  await expect(prompt.locator("summary", { hasText: "Bravo" })).toBeFocused();
 });
 
 test("Tomorrow becomes Today by itself", async ({ horizon, phone }) => {
@@ -111,6 +118,7 @@ test("work released after its day asks for a new one", async ({ horizon, desktop
   await page.getByRole("checkbox", { name: "Complete Visit the site" }).click();
   const available = page.getByRole("region", { name: "Newly available" });
   await expect(available).toContainText("Compare quotes");
+  await available.getByText("Compare quotes").click();
   await expect(available).toContainText("Was planned for Mon, Mar 1");
   await expect(available).toContainText("Overdue: Yesterday");
   await available.getByRole("button", { name: "Tomorrow" }).click();
@@ -173,6 +181,7 @@ test("a check-in reminds without ending the wait", async ({ horizon, desktop }) 
   await page.reload();
   const checkin = page.getByRole("region", { name: "Check in" });
   await expect(checkin).toContainText("Any news on the estimate?");
+  await checkin.getByText("Any news on the estimate?").click();
   await checkin.getByRole("button", { name: "Ask again Fri, Mar 12" }).click();
   await expect(checkin).toHaveCount(0);
   await expect(page.getByText("Still waiting from earlier cards (1)")).toBeVisible();

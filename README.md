@@ -55,14 +55,17 @@ later cards, and the calendar button goes to a date.
 | Complete | Tap the checkbox | Click it, or press Space on it |
 | Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, or press Alt+↑ and Alt+↓ on it |
 | Circle a must-do, or number it | ⋯ menu | ⋯ menu, or press `c` or `n` on the task |
-| Move | ⋯ menu, or drag the handle to a tab | ⋯ menu, or drag to another card |
+| Move | ⋯ menu, then the card, or drag the handle to a tab | ⋯ menu, or drag to another card |
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
 | See details and history | Tap the task | Click the task |
 
 Pressing `m` on a task opens its menu. Completing and removing both offer Undo. Removed tasks stay under
 Settings, where you can restore them.
 
-**Unfinished work** carries forward by itself. The third time, Today asks whether it is still a priority. If
+**Reminders** sit above your tasks on Today, one line each: work to review, deadlines, tasks that are ready to
+start, check-ins and people. Open a line to see its choices.
+
+**Unfinished work** carries forward by itself. The third time, Today asks whether to keep it. If
 you skip the question, it stays available under “Reviews you skipped” and does not ask again. Weeks and months
 work the same way, and you can review either one whenever you like. Someday never asks.
 

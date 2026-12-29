@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
-import type { CardView, Delay, Task } from "./api.ts";
+import type { CardRef, CardView, Delay, Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { nextFriday } from "./labels.ts";
 import { useNavigation, type MenuStep } from "./navigation.ts";
-import { CardPicker, DelayFields, NO_DELAY, TaskPicker } from "./pickers.tsx";
+import { CardByDate, CardPicker, DelayFields, NearCards, NO_DELAY, TaskPicker } from "./pickers.tsx";
 import { usePlanner } from "./usePlanner.ts";
 import { stepTarget, useTaskActions } from "./useTaskActions.ts";
 
@@ -16,7 +16,7 @@ export function TaskMenu({ task, card, start }: { task: Task; card: CardView | n
   return (
     <Dialog title={task.text} onClose={close}>
       {step === "actions" && <Actions task={task} card={card} onStep={setStep} />}
-      {step === "move" && <Move task={task} />}
+      {(step === "move" || step === "move-date") && <Move task={task} byDate={step === "move-date"} />}
       {step === "follow-up" && <FollowUp task={task} />}
       {step === "wait-task" && <WaitForTask task={task} />}
       {step === "wait-other" && <WaitForOther task={task} />}
@@ -42,6 +42,14 @@ function Actions({ task, card, onStep }: { task: Task; card: CardView | null; on
   };
   return (
     <div className="menu">
+      <section aria-label="Move to">
+        <h3>Move to</h3>
+        <NearCards current={placeOf(task)} onPick={(to) => run(() => actions.move(task, to))()}>
+          <button type="button" onClick={() => onStep("move-date")}>
+            Another date…
+          </button>
+        </NearCards>
+      </section>
       <button type="button" onClick={() => open({ kind: "task", taskId: task.id })}>
         Details and history
       </button>
@@ -52,18 +60,15 @@ function Actions({ task, card, onStep }: { task: Task; card: CardView | null; on
         {task.numbered ? "Remove number" : "Number"}
       </button>
       {card && task.status === "open" && (
-        <>
+        <div className="pair">
           <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, card, up.beforeId))}>
             Move up
           </ActionButton>
           <ActionButton type="button" disabled={!down} onClick={run(async () => down && actions.place(task, card, down.beforeId))}>
             Move down
           </ActionButton>
-        </>
+        </div>
       )}
-      <button type="button" onClick={() => onStep("move")}>
-        Move to another card…
-      </button>
       <button type="button" onClick={() => onStep("follow-up")}>
         Add a follow-up task…
       </button>
@@ -80,19 +85,22 @@ function Actions({ task, card, onStep }: { task: Task; card: CardView | null; on
   );
 }
 
-function Move({ task }: { task: Task }) {
+/** The card to leave out of the choices. Newly available work may stay where it is. */
+function placeOf(task: Task): CardRef | undefined {
+  return task.newlyAvailable ? undefined : task.card;
+}
+
+function Move({ task, byDate }: { task: Task; byDate: boolean }) {
   const { open } = useNavigation();
   const actions = useTaskActions();
+  const onPick = (card: CardRef) => {
+    open(null);
+    void actions.move(task, card);
+  };
   return (
     <>
       <h3>Move to</h3>
-      <CardPicker
-        current={task.newlyAvailable ? undefined : task.card}
-        onPick={(card) => {
-          open(null);
-          void actions.move(task, card);
-        }}
-      />
+      {byDate ? <CardByDate onPick={onPick} /> : <CardPicker current={placeOf(task)} onPick={onPick} />}
     </>
   );
 }

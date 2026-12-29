@@ -116,6 +116,13 @@ button,
   align-items: center;
 }
 
+/* The one button that carries out what a form is for. */
+button[type="submit"]:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--card);
+  background: var(--accent);
+}
+
 button:disabled,
 button[aria-disabled="true"] {
   opacity: 0.5;
@@ -550,8 +557,57 @@ summary {
   margin-block: 0.5rem 0.75rem;
 }
 
-.attention strong {
-  display: block;
+.attention .reminder {
+  margin-block: -0.35rem;
+}
+
+.reminder > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.35rem;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.reminder > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reminder > summary::before {
+  content: "›";
+  flex: none;
+  width: 0.6rem;
+  color: var(--accent);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.reminder[open] > summary::before {
+  rotate: 90deg;
+}
+
+.reminder > summary span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder > summary small {
+  flex: none;
+  max-width: 50%;
+}
+
+.reminder[open] {
+  padding-bottom: 0.35rem;
+}
+
+.reminder[open] > summary span {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .attention:not(:has(li)) {
@@ -663,7 +719,22 @@ dialog footer {
   display: grid;
 }
 
-.menu button {
+.menu section {
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.menu h3 {
+  margin-top: 0;
+}
+
+.menu .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.menu > button,
+.menu .pair button {
   min-height: 2.9rem;
   border-width: 0 0 1px;
   border-color: var(--rule);
@@ -780,5 +851,16 @@ dd {
 @media (min-width: 900px) and (pointer: fine) {
   :root {
     --tap: 2.5rem;
+  }
+}
+
+/* A mouse drags the whole row; only a finger needs the handle. */
+@media not all and (any-pointer: coarse) {
+  .grip {
+    display: none;
+  }
+
+  .task[data-task-id] {
+    cursor: grab;
   }
 }

@@ -365,6 +365,18 @@ func TestChangingOneSettingKeepsTheOthers(t *testing.T) {
 	equal(t, "settings", r.board().Settings, want)
 }
 
+func TestUnusableSettingsAreRefused(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	before := r.board().Settings
+	for _, change := range []planner.SettingsChange{
+		{TimeZone: ptr("Nowhere/Special")}, {TimeZone: ptr("Local")},
+		{WeekDays: ptr(1)}, {WeekDays: ptr(61)}, {TodayDays: ptr(-1)}, {BirthdayLead: ptr(61)},
+	} {
+		r.refused(planner.CodeInvalid, planner.Command{Type: "settings", Settings: &change})
+	}
+	equal(t, "settings", r.board().Settings, before)
+}
+
 func TestMovingTheZoneWestKeepsTheDayInView(t *testing.T) {
 	r := newRig(t, "2027-03-01 23:30")
 	r.visit("2027-03-02 00:30")

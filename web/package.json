@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
-    "e2e": "npm run build && go build -o ../bin/ ../cmd/horizon ./e2e/clockserver && playwright test"
+    "e2e": "npm run build && npm run e2e:built",
+    "e2e:built": "go build -o ../bin/ ../cmd/horizon ./e2e/clockserver && playwright test"
   },
   "dependencies": {
     "react": "^19.2.0",

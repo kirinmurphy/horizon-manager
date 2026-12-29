@@ -1,6 +1,8 @@
 package store
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,6 +154,44 @@ func TestSeveralRequirements(t *testing.T) {
 	r.on(id, planner.Command{Type: "resolve_condition", ConditionID: x.ConditionID})
 	equal(t, "status", r.task(id).Status, "open")
 	equal(t, "unlocks", r.count(id, "unlocked"), 1)
+}
+
+func TestStoppingOneWaitKeepsTheOthers(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	today := day("2027-03-01")
+	first := r.add(today, "Measure")
+	id := r.add(today, "Order", after(first, planner.Delay{}))
+	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a reply")})
+	link, condition := r.task(id).Blockers[0].LinkID, r.task(id).Blockers[1].ConditionID
+
+	r.on(id, planner.Command{Type: "unlink", LinkID: link})
+	equal(t, "still waiting for the reply", r.task(id).Status, "waiting")
+	r.on(id, planner.Command{Type: "resolve_condition", ConditionID: condition})
+	equal(t, "actionable", ids(r.card(today).Open), []string{first, id})
+
+	r.on(id, planner.Command{Type: "reopen_condition", ConditionID: condition})
+	equal(t, "waiting again", r.task(id).Status, "waiting")
+	r.refused(planner.CodeNotFound, planner.Command{Type: "unlink", LinkID: link, Rev: ptr(r.task(id).Rev)})
+}
+
+func TestChangingADelayCountsFromTheCompletion(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Paint")
+	id := r.add(day("2027-03-01"), "Second coat", after(first, planner.Delay{}))
+	link := r.task(id).Blockers[0].LinkID
+	setDelay := func(d planner.Delay) { r.on(id, planner.Command{Type: "set_delay", LinkID: link, Delay: &d}) }
+
+	setDelay(planner.Delay{Kind: planner.DelayDays, N: 1})
+	complete(r, first)
+	r.at("2027-03-01 12:00")
+	equal(t, "one day", r.task(id).Status, "waiting")
+	setDelay(planner.Delay{Kind: planner.DelayHours, N: 2})
+	equal(t, "two hours, already over", r.task(id).Status, "open")
+	setDelay(planner.Delay{Kind: planner.DelayHours, N: 5})
+	r.at("2027-03-01 13:59")
+	equal(t, "five hours", r.task(id).Status, "waiting")
+	r.at("2027-03-01 14:00")
+	equal(t, "five hours", r.task(id).Status, "open")
 }
 
 func TestRemovingAPrerequisiteAsksFirst(t *testing.T) {
@@ -360,4 +400,33 @@ func TestBlockedWorkWarnsFromTheDayARuleWouldMoveIt(t *testing.T) {
 	equal(t, "early", len(r.visit("2027-03-12 09:00").Attention.Warnings), 0)
 	equal(t, "warnings", ids(r.visit("2027-03-13 09:00").Attention.Warnings), []string{id})
 	r.wantCard(id, month("2027-03-01"))
+}
+
+func TestDeletedPeopleLeaveNoTrace(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	birthday := r.do(planner.Command{Type: "save_birthday", Name: ptr("Robin Example"), Month: 3, Day: 1}).SubjectID
+	contact := r.do(planner.Command{Type: "save_contact", Name: ptr("Kim Example"), Flagged: ptr(true)}).SubjectID
+	b, f := r.board().Attention.Birthdays[0], r.board().Attention.FollowUps[0]
+	r.do(planner.Command{Type: "birthday_contacted", PersonID: birthday, Rev: &b.Rev, On: b.On})
+	p, err := r.s.People()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.refused(planner.CodeConflict, planner.Command{Type: "delete_birthday", PersonID: birthday, Rev: &b.Rev})
+	r.do(planner.Command{Type: "delete_birthday", PersonID: birthday, Rev: &p.Birthdays[0].Rev})
+	r.do(planner.Command{Type: "delete_contact", PersonID: contact, Rev: &f.Rev})
+
+	e, err := r.s.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, trace := range []string{"Robin Example", "Kim Example", birthday, contact} {
+		if strings.Contains(string(raw), trace) {
+			t.Errorf("%q is still stored: %s", trace, raw)
+		}
+	}
 }

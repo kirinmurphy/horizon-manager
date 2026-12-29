@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.." || exit 1
 python=${PYTHON:-python3.11}
 logs=$(mktemp -d)
 
-# The Go service embeds the built client, so this comes first.
+# The Go service embeds the built client, so this comes first, and only once:
+# rebuilding while Go compiles would take files away from it.
 (cd web && npm run build) >"$logs/build" 2>&1 || {
   cat "$logs/build"
   echo "FAIL web build"
@@ -20,7 +21,7 @@ python_job=$!
 go_job=$!
 (cd web && npm test) >"$logs/web" 2>&1 &
 web_job=$!
-(cd web && npm run e2e) >"$logs/browser" 2>&1 &
+(cd web && npm run e2e:built) >"$logs/browser" 2>&1 &
 browser_job=$!
 
 failed=0

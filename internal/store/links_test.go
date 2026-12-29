@@ -1,0 +1,266 @@
+package store
+
+import (
+	"testing"
+
+	"github.com/kirinmurphy/horizon-manager/internal/planner"
+)
+
+func complete(r *rig, id string) { r.t.Helper(); r.on(id, planner.Command{Type: "complete"}) }
+
+func TestFollowUpWaitsForItsPrerequisite(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	today := day("2027-03-01")
+	measure := r.add(today, "Measure the office")
+	desk := r.add(today, "Order a desk", after(measure, planner.Delay{}))
+	shelves := r.add(today, "Order shelves")
+	r.on(shelves, planner.Command{Type: "link", PrereqID: measure})
+
+	v := r.card(today)
+	equal(t, "actionable", ids(v.Open), []string{measure})
+	equal(t, "waiting", ids(v.Waiting), []string{desk, shelves})
+	r.refused(planner.CodeBlocked, planner.Command{Type: "complete", TaskID: desk, Rev: ptr(r.task(desk).Rev)})
+
+	before := r.task(measure).Rev
+	r.refused(planner.CodeCycle, planner.Command{Type: "link", TaskID: measure, Rev: &before, PrereqID: desk})
+	r.refused(planner.CodeCycle, planner.Command{Type: "link", TaskID: measure, Rev: &before, PrereqID: measure})
+	equal(t, "unchanged", r.task(measure).Rev, before)
+
+	complete(r, measure)
+	equal(t, "actionable", ids(r.card(today).Open), []string{desk, shelves})
+	equal(t, "unlocks", r.count(desk, "unlocked")+r.count(shelves, "unlocked"), 2)
+
+	complete(r, shelves)
+	r.on(measure, planner.Command{Type: "reopen", Undo: true})
+	v = r.card(today)
+	equal(t, "waiting again", ids(v.Waiting), []string{desk})
+	equal(t, "finished stays finished", ids(v.Completed), []string{shelves})
+	equal(t, "history", r.history(measure), []string{"created", "completed", "completion_undone"})
+}
+
+func TestDelaysAcrossClockChange(t *testing.T) {
+	// Clocks go forward at 02:00 on 2027-03-14 in this zone.
+	r := newRig(t, "2027-03-13 18:00")
+	first := r.add(day("2027-03-13"), "Prime the wall")
+	calendar := r.add(day("2027-03-14"), "Next day", after(first, planner.Delay{Kind: planner.DelayDays, N: 1}))
+	hours := r.add(day("2027-03-14"), "A day later", after(first, planner.Delay{Kind: planner.DelayHours, N: 24}))
+	complete(r, first)
+	r.at("2027-03-13 23:59")
+	equal(t, "calendar", r.task(calendar).Status, "waiting")
+	r.at("2027-03-14 00:00")
+	equal(t, "calendar", r.task(calendar).Status, "open")
+	r.at("2027-03-14 18:59")
+	equal(t, "24 hours", r.task(hours).Status, "waiting")
+	r.at("2027-03-14 19:00")
+	equal(t, "24 hours", r.task(hours).Status, "open")
+}
+
+func TestReopeningRestartsTheDelay(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Glue the joint")
+	next := r.add(day("2027-03-05"), "Remove the clamps", after(first, planner.Delay{Kind: planner.DelayDays, N: 2}))
+	complete(r, first)
+	r.at("2027-03-02 09:00")
+	r.on(first, planner.Command{Type: "reopen"})
+	complete(r, first)
+	r.at("2027-03-03 09:00")
+	equal(t, "earlier timer", r.task(next).Status, "waiting")
+	r.at("2027-03-04 00:00")
+	equal(t, "new timer", r.task(next).Status, "open")
+	r.wantCard(next, day("2027-03-05"))
+}
+
+func TestLateReleaseWaitsForScheduling(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-04"), "Get the key")
+	late := r.add(day("2027-03-02"), "Open the shed", after(first, planner.Delay{}))
+	undated := r.add(someday, "Sort the shed", after(first, planner.Delay{}))
+	future := r.add(day("2027-03-09"), "Paint the shed", after(first, planner.Delay{}))
+	b := r.visit("2027-03-04 09:00")
+	equal(t, "waiting behind", ids(b.Attention.WaitingBehind), []string{late})
+	complete(r, first)
+	for _, at := range []string{"2027-03-04 10:00", "2027-03-05 10:00"} {
+		b = r.visit(at)
+		equal(t, "available", ids(b.Attention.Available), []string{late, undated})
+	}
+	r.wantCard(late, day("2027-03-02"))
+	r.wantCard(undated, someday)
+	r.wantCard(future, day("2027-03-09"))
+	equal(t, "no retroactive carryovers", r.count(late, "carried_over"), 0)
+
+	r.on(late, planner.Command{Type: "move", Card: ptr(day("2027-03-12"))})
+	r.on(undated, planner.Command{Type: "dismiss_available"})
+	b = r.board()
+	equal(t, "available", len(b.Attention.Available), 0)
+	equal(t, "one active task", ids(r.card(day("2027-03-12")).Open), []string{late})
+	r.wantCard(undated, someday)
+}
+
+func TestBlockedWorkStaysPutAndWarns(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(someday, "Hear back")
+	id := r.add(day("2027-03-01"), "Sign the lease", due("2027-03-05"), after(first, planner.Delay{}))
+	b := r.visit("2027-03-04 09:00")
+	r.wantCard(id, day("2027-03-01"))
+	equal(t, "warnings", ids(b.Attention.Warnings), []string{id})
+	equal(t, "actionable today", len(b.Cards[0].Open), 0)
+	equal(t, "carryovers", r.task(id).Carryovers, 0)
+	equal(t, "reviews", len(b.Attention.Reviews), 0)
+}
+
+func TestSeveralRequirements(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	visit := r.add(day("2027-03-01"), "Site visit")
+	id := r.add(day("2027-03-05"), "Compare quotes", after(visit, planner.Delay{Kind: planner.DelayHours, N: 24}))
+	r.on(id, planner.Command{Type: "add_condition", Text: ptr("the estimate"), Checkin: ptr("2027-03-05")})
+	complete(r, visit)
+	r.at("2027-03-02 10:00")
+	r.restart()
+	equal(t, "estimate still missing", r.task(id).Status, "waiting")
+
+	b := r.visit("2027-03-05 09:00")
+	equal(t, "check-ins", len(b.Attention.Checkins), 1)
+	x := b.Attention.Checkins[0]
+	equal(t, "check-in", []any{x.Task.ID, x.Text, x.Due}, []any{id, "the estimate", "2027-03-05"})
+	// Acknowledging the reminder leaves the task waiting.
+	r.on(id, planner.Command{Type: "set_checkin", ConditionID: x.ConditionID, Checkin: ptr("2027-03-12")})
+	equal(t, "check-ins", len(r.board().Attention.Checkins), 0)
+	equal(t, "status", r.task(id).Status, "waiting")
+	r.on(id, planner.Command{Type: "resolve_condition", ConditionID: x.ConditionID})
+	equal(t, "status", r.task(id).Status, "open")
+	equal(t, "unlocks", r.count(id, "unlocked"), 1)
+}
+
+func TestRemovingAPrerequisiteAsksFirst(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	today := day("2027-03-01")
+	gone, other := r.add(today, "Old plan"), r.add(today, "New plan")
+	free := r.add(today, "Released", after(gone, planner.Delay{}))
+	drop := r.add(today, "Removed too", after(gone, planner.Delay{}))
+	swap := r.add(today, "Replaced", after(gone, planner.Delay{Kind: planner.DelayDays, N: 1}))
+	r.on(free, planner.Command{Type: "add_condition", Text: ptr("a reply")})
+
+	remove := planner.Command{Type: "remove", TaskID: gone, Rev: ptr(r.task(gone).Rev)}
+	e := r.refused(planner.CodeNeedsResolution, remove)
+	affected := e.Details.([]planner.Affected)
+	equal(t, "affected", len(affected), 3)
+	equal(t, "nothing changed", ids(r.card(today).Waiting), []string{free, drop, swap})
+
+	answers := map[string]planner.Resolution{}
+	for _, a := range affected {
+		answers[a.LinkID] = map[string]planner.Resolution{
+			free: {Do: "release"}, drop: {Do: "remove"}, swap: {Do: "replace", ReplacementID: other},
+		}[a.TaskID]
+	}
+	remove.Resolutions = answers
+	ack := r.do(remove)
+	equal(t, "removed too", r.task(drop).Status, "archived")
+	equal(t, "keeps its other condition", r.task(free).Status, "waiting")
+	b := r.task(swap).Blockers
+	equal(t, "replacement", []any{len(b), b[0].PrereqID, b[0].Delay.N}, []any{1, other, 1})
+
+	r.do(planner.Command{Type: "undo_remove", UndoActionID: ack.ID})
+	v := r.card(today)
+	equal(t, "open", ids(v.Open), []string{gone, other})
+	equal(t, "waiting", ids(v.Waiting), []string{free, drop, swap})
+	b = r.task(swap).Blockers
+	equal(t, "original link", []any{len(b), b[0].PrereqID}, []any{1, gone})
+}
+
+func TestReplacementCannotLoop(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	today := day("2027-03-01")
+	a := r.add(today, "A")
+	b := r.add(today, "B", after(a, planner.Delay{}))
+	c := r.add(today, "C", after(b, planner.Delay{}))
+	link := r.task(b).Blockers[0].LinkID
+	r.refused(planner.CodeCycle, planner.Command{Type: "remove", TaskID: a, Rev: ptr(r.task(a).Rev),
+		Resolutions: map[string]planner.Resolution{link: {Do: "replace", ReplacementID: c}}})
+	equal(t, "still there", r.task(a).Status, "open")
+}
+
+func TestSharedPrerequisiteUnlocksEachDependentOnce(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Measure")
+	a := r.add(day("2027-03-01"), "Desk", after(first, planner.Delay{}))
+	b := r.add(day("2027-03-01"), "Shelf", after(first, planner.Delay{}))
+	failing := true
+	r.s.opt.BeforeCommit = func() error {
+		if failing {
+			return errInterrupted
+		}
+		return nil
+	}
+	finish := planner.Command{ID: "finish-measuring", Type: "complete", TaskID: first, Rev: ptr(r.task(first).Rev)}
+	if _, err := r.s.Do(finish); err == nil {
+		t.Fatal("the interrupted action reported success")
+	}
+	failing = false
+	equal(t, "nothing saved", []any{r.task(first).Status, r.count(first, "completed"), r.task(a).Status}, []any{"open", 0, "waiting"})
+	r.do(finish)
+	equal(t, "duplicate", r.do(finish).Duplicate, true)
+	for _, id := range []string{a, b} {
+		equal(t, "status", r.task(id).Status, "open")
+		equal(t, "unlocks", r.count(id, "unlocked"), 1)
+	}
+	equal(t, "completions", r.count(first, "completed"), 1)
+}
+
+// ---- people ----
+
+func TestLeapDayBirthday(t *testing.T) {
+	r := newRig(t, "2027-01-10 09:00")
+	r.do(planner.Command{Type: "save_birthday", Name: ptr("Robin Example"), Month: 2, Day: 29})
+	want := map[string]string{
+		"2027-02-26": "advance", "2027-02-27": "", "2027-02-28": "today", "2027-03-01": "",
+		"2028-02-26": "", "2028-02-27": "advance", "2028-02-28": "", "2028-02-29": "today", "2028-03-01": "",
+	}
+	for _, d := range []string{"2027-02-26", "2027-02-27", "2027-02-28", "2027-03-01",
+		"2028-02-26", "2028-02-27", "2028-02-28", "2028-02-29", "2028-03-01"} {
+		got := ""
+		if x := r.visit(d + " 09:00").Attention.Birthdays; len(x) > 0 {
+			got = x[0].Kind
+		}
+		equal(t, d, got, want[d])
+	}
+	p, err := r.s.People()
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "stored date", []int{p.Birthdays[0].Month, p.Birthdays[0].Day}, []int{2, 29})
+	equal(t, "next", p.Birthdays[0].Next, "2029-02-28")
+}
+
+func TestBirthdayAcrossNewYear(t *testing.T) {
+	r := newRig(t, "2026-12-01 09:00")
+	r.do(planner.Command{Type: "save_birthday", Name: ptr("Sam Example"), Month: 1, Day: 2})
+	kinds := func(dates ...string) (out []string) {
+		for _, d := range dates {
+			for _, b := range r.visit(d + " 09:00").Attention.Birthdays {
+				out = append(out, d+" "+b.Kind)
+			}
+		}
+		return out
+	}
+	equal(t, "reminders", kinds("2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"),
+		[]string{"2026-12-31 advance", "2027-01-02 today"})
+
+	b := r.visit("2027-12-31 09:00").Attention.Birthdays[0]
+	r.do(planner.Command{Type: "birthday_contacted", PersonID: b.ID, Rev: &b.Rev})
+	equal(t, "handled", len(kinds("2027-12-31", "2028-01-02")), 0)
+	settings := r.board().Settings
+	settings.BirthdayLead = 5
+	r.do(planner.Command{Type: "settings", Settings: &settings})
+	equal(t, "next year", kinds("2028-12-28", "2028-12-31", "2029-01-02"),
+		[]string{"2028-12-28 advance", "2029-01-02 today"})
+}
+
+func TestFlaggedContactAppearsOnce(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	r.do(planner.Command{Type: "save_contact", Name: ptr("Alex Example"), Flagged: ptr(true)})
+	r.do(planner.Command{Type: "save_contact", Name: ptr("Kim Example")})
+	f := r.board().Attention.FollowUps
+	equal(t, "follow-ups", []any{len(f), f[0].Name}, []any{1, "Alex Example"})
+	r.do(planner.Command{Type: "contact_contacted", PersonID: f[0].ID, Rev: &f[0].Rev})
+	equal(t, "follow-ups", len(r.board().Attention.FollowUps), 0)
+}

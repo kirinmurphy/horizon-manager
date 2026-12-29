@@ -1,0 +1,102 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/kirinmurphy/horizon-manager/internal/planner"
+)
+
+// HasPlanner reports whether dir already holds an active v1 store.
+func HasPlanner(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, dbFile))
+	return err == nil
+}
+
+// OpenReadOnly opens another program's SQLite file without changing it.
+func OpenReadOnly(path string) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
+// CreateImported builds a new store in dir from records another planner held.
+// The store becomes active only after check accepts what was read back from
+// disk; until then dir has no planner to open.
+func CreateImported(dir string, state *planner.State, events []planner.Event, originals []LegacyRecord,
+	now time.Time, check func(*planner.State) error) (err error) {
+	if HasPlanner(dir) {
+		return fmt.Errorf("%s already holds a planner; import into an unused directory", dir)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, backupDir), 0o700); err != nil {
+		return err
+	}
+	pending := filepath.Join(dir, dbFile+".importing")
+	removeDB(pending)
+	defer func() {
+		if err != nil {
+			removeDB(pending)
+		}
+	}()
+	db, err := openDB(pending)
+	if err != nil {
+		return err
+	}
+	err = fillImported(db, state, events, originals, now, check)
+	if err = errors.Join(err, db.Close()); err != nil {
+		return err
+	}
+	if err := os.Chmod(pending, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(pending, filepath.Join(dir, dbFile))
+}
+
+func fillImported(db *sql.DB, state *planner.State, events []planner.Event, originals []LegacyRecord,
+	now time.Time, check func(*planner.State) error) error {
+	if err := migrate(db, 0, migrations); err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := saveState(tx, snapshot{}, state, now.UTC().Round(0)); err != nil {
+		return err
+	}
+	for _, e := range events {
+		if err := writeEvent(tx, e); err != nil {
+			return err
+		}
+	}
+	for _, r := range originals {
+		if _, err := tx.Exec("INSERT INTO legacy_records VALUES (?,?,?)", r.RecordID, r.Kind, string(r.Payload)); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if err := checkIntegrity(db); err != nil {
+		return err
+	}
+	read, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer read.Rollback()
+	saved, err := loadState(read)
+	if err != nil {
+		return err
+	}
+	return check(saved)
+}

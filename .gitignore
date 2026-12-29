@@ -35,3 +35,12 @@ snapshots/
 *.snapshot.json
 horizon-export*.json
 snapshot*.json
+
+# Horizon v1 dependencies and build output
+/bin/
+node_modules/
+/web/dist/*
+!/web/dist/placeholder.txt
+/web/test-results/
+/web/playwright-report/
+*.tsbuildinfo

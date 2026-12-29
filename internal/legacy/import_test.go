@@ -1,0 +1,286 @@
+package legacy
+
+import (
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kirinmurphy/horizon-manager/internal/planner"
+	"github.com/kirinmurphy/horizon-manager/internal/store"
+)
+
+const zone = "America/Chicago"
+
+var now = time.Date(2027, 3, 3, 15, 0, 0, 0, time.UTC) // a Wednesday
+
+// original is a fictional Python planner on disk, made with that planner's own
+// schema and example configuration. Its connection stays open, so recent
+// commits live only in the write-ahead log.
+type original struct {
+	t   *testing.T
+	dir string
+	db  *sql.DB
+}
+
+func readRepoFile(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func newOriginal(t *testing.T) *original {
+	t.Helper()
+	dir := t.TempDir()
+	_, rest, _ := strings.Cut(readRepoFile(t, "horizon/db.py"), `SCHEMA = """`)
+	schema, _, ok := strings.Cut(rest, `"""`)
+	if !ok {
+		t.Fatal("no schema in horizon/db.py")
+	}
+	if err := os.WriteFile(filepath.Join(dir, sourceConfig), []byte(readRepoFile(t, "config.example.yaml")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, sourceDB)+"?_pragma=journal_mode(WAL)&_pragma=wal_autocheckpoint(0)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	o := &original{t, dir, db}
+	o.exec(schema)
+	return o
+}
+
+func (o *original) exec(q string, args ...any) {
+	o.t.Helper()
+	if _, err := o.db.Exec(q, args...); err != nil {
+		o.t.Fatal(err)
+	}
+}
+
+func (o *original) add(i item) {
+	o.t.Helper()
+	null := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	if i.Section == "" {
+		i.Section = "todo"
+	}
+	if i.Status == "" {
+		i.Status = "active"
+	}
+	if i.CreatedAt == "" {
+		i.CreatedAt = "2027-01-05T08:30:00"
+	}
+	if i.UpdatedAt == "" {
+		i.UpdatedAt = i.CreatedAt
+	}
+	o.exec("INSERT INTO items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", i.ID, i.ListID, i.Section, null(i.Subheader),
+		i.Text, null(i.Icon), i.High, i.Warn, i.Status, null(i.Due), null(i.CompletedAt), null(i.SourceList),
+		i.CreatedAt, i.UpdatedAt, i.SortOrder)
+}
+
+func (o *original) fill() {
+	for _, i := range []item{
+		{ID: "t2", ListID: "today", Text: "Second", SortOrder: 2, Subheader: "Errands", Icon: "🧰", Warn: true},
+		{ID: "t1", ListID: "today", Text: "First", SortOrder: 1, High: true},
+		{ID: "t0", ListID: "today", Text: "Dated", Section: "deadlines", SortOrder: 9, Due: "2027-03-04 14:30"},
+		{ID: "w1", ListID: "this-week", Text: "Weekly", SortOrder: 1},
+		{ID: "m1", ListID: "this-month", Text: "Monthly", SortOrder: 1, Due: "2027-03-30"},
+		{ID: "p1", ListID: "example-project", Text: "Project step", Section: "top", SortOrder: 1},
+		{ID: "d1", ListID: "today", Text: "Finished", Section: "completed", Status: "done", CompletedAt: "2027-02-20", SourceList: "example-project", SortOrder: 1},
+		{ID: "c1", ListID: "contacts", Text: "Alex Example", Section: "top", High: true},
+		{ID: "c2", ListID: "contacts", Text: "Kim Example", Section: "top"},
+		{ID: "b1", ListID: "birthdays", Text: "Sam Example", Section: "top", Due: "02-29"},
+		{ID: "b2", ListID: "birthdays", Text: "Robin Example @01-02", Section: "top"},
+	} {
+		o.add(i)
+	}
+	o.exec("INSERT INTO list_meta VALUES ('this-month', '[\"# This Month\"]', '{\"90-day win\":[\"Finish\"]}')")
+}
+
+func options(o *original, to string) Options {
+	return Options{From: o.dir, To: to, Zone: zone, Date: "2027-03-03", Now: now, Accept: map[string]bool{},
+		Place: map[string]planner.Card{"example-project": {Kind: planner.Someday}}}
+}
+
+func readBack(t *testing.T, dir string) store.Export {
+	t.Helper()
+	s, err := store.Open(store.Options{Dir: dir, Zone: zone, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	e, err := s.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestImportAccountsForEverything(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	if info, err := os.Stat(filepath.Join(o.dir, sourceDB+"-wal")); err != nil || info.Size() == 0 {
+		t.Fatal("the fixture should hold its commits in the write-ahead log")
+	}
+	before, err := os.ReadFile(filepath.Join(o.dir, sourceDB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := filepath.Join(t.TempDir(), "v1")
+	report, err := Import(options(o, to))
+	if err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	after, _ := os.ReadFile(filepath.Join(o.dir, sourceDB))
+	if string(before) != string(after) {
+		t.Fatal("the original database changed")
+	}
+
+	e := readBack(t, to)
+	today := planner.Card{Kind: planner.Day, Period: "2027-03-03"}
+	for id, want := range map[string]planner.Task{
+		"t0": {Text: "Dated", Card: today, Position: 0, Deadline: "2027-03-04", DeadlineTime: "14:30"},
+		"t1": {Text: "First", Card: today, Position: 1, Circled: true},
+		"t2": {Text: "Second", Card: today, Position: 2, Group: "Errands", Icon: "🧰", Warn: true},
+		"w1": {Text: "Weekly", Card: planner.Card{Kind: planner.Week, Period: "2027-03-01"}},
+		"m1": {Text: "Monthly", Card: planner.Card{Kind: planner.Month, Period: "2027-03-01"}, Deadline: "2027-03-30"},
+		"p1": {Text: "Project step", Card: planner.Card{Kind: planner.Someday}, Project: "Example Project"},
+		"d1": {Text: "Finished", Card: planner.Card{Kind: planner.Day, Period: "2027-02-20"}, Project: "Example Project",
+			Done: true, CompletedOn: "2027-02-20", CompletedAt: time.Date(2027, 2, 20, 6, 0, 0, 0, time.UTC)},
+	} {
+		got := *e.Tasks[id]
+		if created := time.Date(2027, 1, 5, 14, 30, 0, 0, time.UTC); got.CreatedAt != created || got.UpdatedAt != created {
+			t.Errorf("%s: timestamps %v, %v", id, got.CreatedAt, got.UpdatedAt)
+		}
+		want.ID, want.CreatedAt, want.UpdatedAt, want.Rev = id, got.CreatedAt, got.UpdatedAt, got.Rev
+		if got != want {
+			t.Errorf("%s:\n got %+v\nwant %+v", id, got, want)
+		}
+	}
+	if b := e.Birthdays["b1"]; b.Month != 2 || b.Day != 29 {
+		t.Errorf("leap birthday: %+v", b)
+	}
+	if b := e.Birthdays["b2"]; b.Name != "Robin Example" || b.Month != 1 || b.Day != 2 {
+		t.Errorf("birthday from text: %+v", b)
+	}
+	if len(report.Corrections) != 1 || report.Corrections[0].RecordID != "b2" {
+		t.Errorf("corrections: %+v", report.Corrections)
+	}
+	if !e.Contacts["c1"].Flagged || e.Contacts["c2"].Flagged {
+		t.Error("contact flags changed")
+	}
+	if len(e.History) != 11 {
+		t.Errorf("history has %d events, want one per record", len(e.History))
+	}
+	for _, h := range e.History {
+		if h.Action != "imported" {
+			t.Errorf("inferred past action %q", h.Action)
+		}
+	}
+	if len(e.Legacy) != 13 { // 11 rows, one list header, the configuration
+		t.Errorf("kept %d originals", len(e.Legacy))
+	}
+
+	// Repeating the import never duplicates or replaces work.
+	if _, err := Import(options(o, to)); err == nil {
+		t.Fatal("imported over an existing planner")
+	}
+	if again := readBack(t, to); len(again.Tasks) != len(e.Tasks) {
+		t.Fatal("the repeated import changed the planner")
+	}
+}
+
+func TestImportStopsOnWhatItCannotPlace(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	o.add(item{ID: "x1", ListID: "mystery", Text: "Whose list?"})
+	o.add(item{ID: "x2", ListID: "today", Text: "Half a date", Due: "03-15"})
+	o.add(item{ID: "x3", ListID: "birthdays", Text: "No Date Example", Section: "top"})
+	o.add(item{ID: "x4", ListID: "today", Text: "Finished sometime", Status: "done", SourceList: "today"})
+	to := filepath.Join(t.TempDir(), "v1")
+	opt := options(o, to)
+	opt.Place = map[string]planner.Card{}
+	report, err := Import(opt)
+	if !errors.Is(err, ErrUnresolved) {
+		t.Fatalf("got %v", err)
+	}
+	found := map[string]bool{}
+	for _, f := range report.Unresolved {
+		found[f.RecordID] = true
+	}
+	for _, id := range []string{"p1", "x1", "x2", "x3", "x4"} {
+		if !found[id] {
+			t.Errorf("%s was not reported", id)
+		}
+	}
+	if store.HasPlanner(to) {
+		t.Fatal("an incomplete import was activated")
+	}
+	if _, err := os.Stat(filepath.Join(to, ReportFile)); err != nil {
+		t.Fatal(err)
+	}
+
+	// The same directory works once every question is answered.
+	opt.Place = map[string]planner.Card{"example-project": {Kind: planner.Someday}, "mystery": {Kind: planner.Someday}}
+	opt.Accept = map[string]bool{"x2": true, "x3": true, "x4": true}
+	if report, err = Import(opt); err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	e := readBack(t, to)
+	if e.Tasks["x2"].Deadline != "" || e.Contacts["x3"] == nil || !e.Tasks["x4"].Done || e.Tasks["x1"].Project != "mystery" {
+		t.Error("accepted fallbacks were not applied")
+	}
+	// The original still opens and holds everything.
+	var n int
+	if err := o.db.QueryRow("SELECT count(*) FROM items").Scan(&n); err != nil || n != 15 {
+		t.Fatalf("original has %d rows, %v", n, err)
+	}
+}
+
+func TestImportStopsOnUnknownColumns(t *testing.T) {
+	o := newOriginal(t)
+	o.exec("ALTER TABLE items ADD COLUMN mood TEXT")
+	if _, err := Import(options(o, filepath.Join(t.TempDir(), "v1"))); err == nil || !strings.Contains(err.Error(), "items.mood") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSavedRecordsAreCheckedAgainstTheSource(t *testing.T) {
+	o := newOriginal(t)
+	o.fill()
+	loc, _ := time.LoadLocation(zone)
+	for name, damage := range map[string]func(*planner.State){
+		"missing": func(s *planner.State) { delete(s.Tasks, "w1") },
+		"text":    func(s *planner.State) { s.Tasks["w1"].Text = "Changed" },
+		"mark":    func(s *planner.State) { s.Tasks["t1"].Circled = false },
+		"time":    func(s *planner.State) { s.Tasks["t0"].DeadlineTime = "" },
+		"order":   func(s *planner.State) { s.Tasks["t0"].Position = 7 },
+		"date":    func(s *planner.State) { s.Birthdays["b1"].Day = 28 },
+		"flag":    func(s *planner.State) { s.Contacts["c1"].Flagged = false },
+	} {
+		src, err := takeSource(o.dir, filepath.Join(t.TempDir(), "copy"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := newMapper(options(o, ""), loc, src)
+		m.mapAll()
+		if err := reconcile(src, m, m.state); err != nil {
+			t.Fatal(err)
+		}
+		damage(m.state)
+		if reconcile(src, m, m.state) == nil {
+			t.Errorf("%s: damage went unnoticed", name)
+		}
+	}
+}

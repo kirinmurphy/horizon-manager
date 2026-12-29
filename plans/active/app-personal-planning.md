@@ -460,6 +460,24 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 - [ ] Other devices are refused. With Serve running, open the address and `/api/health` from a device the policy does not allow, and from the phone with Tailscale off. Expected: neither loads from either device. Needs a person: it needs a second physical device and another network.
 - [ ] The planner is comfortable to use through a real day, with made-up or copied tasks. Expected: adding, checking off and reordering feel quick, text is easy to read in light and dark, and nothing needed daily is hard to find. Needs a person: it is a human judgment of feel.
 
+## Review
+
+### Findings
+
+- [x] A retried change the service refused lost its typed text — fixed (efca189)
+- [x] Two questions at once: the second replaced the first and left the app busy — fixed (efca189)
+- [x] Quick menu actions raised a false "Changed on another device" — fixed (efca189)
+- [x] A typed check-in date saved after the first digit — fixed (efca189)
+- [x] A typed "Go to date" moved to the wrong week — fixed (efca189)
+- [x] Keyboard focus was lost after dialogs and after completing a task — fixed (efca189)
+- [x] Pending day delays kept the old midnight after a time zone change — fixed (efca189)
+- [x] Two birthday text shapes stopped the import without an explanation — fixed (efca189)
+
+### Verification
+
+- Validation pass 1 at 6b71a2a (fresh-context subagent): 1 blocking, 7 actionable, 6 notes. All were fixed, notes included.
+- `scripts/check.sh` at efca189: Python 85 tests, Go vet and tests, 4 unit tests and 33 browser tests passed. The repository has no CI.
+
 ## Follow-up discussion after using v1
 
 Return here only once the owner can plan on desktop and use the iPhone throughout a real day. Start with friction observed in that workflow. Everything below is undecided. None of it is required for v1 acceptance, architecture or delivery.

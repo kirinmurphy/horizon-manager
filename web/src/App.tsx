@@ -46,11 +46,17 @@ export function App() {
   );
 }
 
+/** The card a column was stepped to, and the current card it was stepped from. */
+interface Stepped {
+  from: string;
+  card: CardRef | null;
+}
+
 function Planner({ board }: { board: Board }) {
   const { question, notify } = usePlanner();
   const actions = useTaskActions();
   const [active, setActive] = useState<number>(TODAY);
-  const [viewing, setViewing] = useState<Record<number, CardRef | null>>({});
+  const [viewing, setViewing] = useState<Record<number, Stepped>>({});
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const { dragging, start } = useTaskDrag({
     onOrder: (task, card, beforeId) => void actions.place(task, card, beforeId),
@@ -71,12 +77,18 @@ function Planner({ board }: { board: Board }) {
   }, []);
   const top = layers.at(-1);
 
+  const current = (column: number) => cardKey(board.cards[column]?.card ?? { kind: "someday" });
+  const view = (column: number, card: CardRef | null) =>
+    setViewing((all) => ({ ...all, [column]: { from: current(column), card } }));
+  // Once the current card moves on, as at midnight, the column shows it again.
+  const viewed = (column: number) => (viewing[column]?.from === current(column) ? viewing[column].card : null);
+
   const showCard = (card: CardRef) => {
-    const current = board.cards.findIndex((c) => cardKey(c.card) === cardKey(card));
+    const found = board.cards.findIndex((c) => cardKey(c.card) === cardKey(card));
     const later = card.kind === "day" && (card.period ?? "") > board.planningDate;
-    const column = current >= 0 ? current : { day: later ? TOMORROW : TODAY, week: WEEK, month: MONTH, someday: SOMEDAY }[card.kind];
-    setViewing((all) => ({ ...all, [column ?? TODAY]: current >= 0 ? null : card }));
-    setActive(column ?? TODAY);
+    const column = found >= 0 ? found : { day: later ? TOMORROW : TODAY, week: WEEK, month: MONTH, someday: SOMEDAY }[card.kind];
+    view(column, found >= 0 ? null : card);
+    setActive(column);
     window.scrollTo({ top: 0 });
   };
 
@@ -106,9 +118,9 @@ function Planner({ board }: { board: Board }) {
             key={COLUMNS[i]}
             name={COLUMNS[i] ?? ""}
             current={card}
-            viewing={viewing[i] ?? null}
+            viewing={viewed(i)}
             active={i === active}
-            onView={(next) => setViewing((all) => ({ ...all, [i]: next }))}
+            onView={(next) => view(i, next)}
           >
             {i === TODAY && <Attention attention={board.attention} />}
             {i === SOMEDAY && <Upcoming board={board} />}
@@ -126,7 +138,7 @@ function Planner({ board }: { board: Board }) {
               data-card-key={card && cardKey(card.card)}
               onClick={() => {
                 // Tapping the open tab again returns from an earlier or later card.
-                if (i === active) setViewing((all) => ({ ...all, [i]: null }));
+                if (i === active) view(i, null);
                 setActive(i);
                 window.scrollTo({ top: 0 });
               }}

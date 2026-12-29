@@ -99,6 +99,7 @@ function draftOf(task: Task): Draft {
 }
 
 function EditForm({ task, gone }: { task: Task; gone: boolean }) {
+  const { onlyOwnChanges } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
   // Once editing starts, the draft stays tied to the version it started from,
@@ -131,7 +132,7 @@ function EditForm({ task, gone }: { task: Task; gone: boolean }) {
           {gone ? "This task was deleted, so your edit can’t be saved." : "This task was removed. Restore it to save your edit."}
         </p>
       )}
-      {!removed && task.rev !== base.rev && (
+      {!removed && !onlyOwnChanges(task.id, base.rev, task.rev) && (
         <p role="status">
           This task changed since you started editing.{" "}
           <button type="button" onClick={() => setEdit(null)}>

@@ -79,6 +79,21 @@ test("Tomorrow becomes Today by itself", async ({ horizon, phone }) => {
   await expect(card(page, "Today").getByRole("list", { name: "Moved from here" })).toHaveCount(0);
 });
 
+test("a column left on a later card returns to Today overnight", async ({ horizon, phone }) => {
+  await horizon.act({ type: "create", text: "Old work", card: { kind: "day", period: "2027-03-02" } });
+  await horizon.act({ type: "save_birthday", name: "Sam Example", month: 3, day: 2 });
+  const page = await phone();
+  await page.getByRole("button", { name: "Later than Today" }).tap();
+  await expect(page.getByRole("button", { name: "Back to Today" })).toBeVisible();
+  for (const day of ["02", "03"]) {
+    horizon.setClock(`2027-03-${day}T00:00:01Z`);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(list(page, "Today", "To do")).toHaveText([/Old work/]);
+    await expect(page.getByRole("button", { name: "Back to Today" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Birthdays" })).toHaveCount(day === "02" ? 1 : 0);
+  }
+});
+
 test("a completed task from a past day reopens on Today", async ({ horizon, phone }) => {
   await horizon.addToday("Send the parcel");
   const page = await phone();
@@ -181,7 +196,6 @@ test("a check-in reminds without ending the wait", async ({ horizon, desktop }) 
 test("restoring an older backup brings back an erased task", async ({ horizon, desktop }) => {
   await horizon.addToday("Old secret plan");
   const page = await desktop();
-  page.on("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Back up now" }).click();
   await expect(page.getByRole("status").getByText("Backup saved")).toBeVisible();

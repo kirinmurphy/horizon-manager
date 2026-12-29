@@ -121,11 +121,14 @@ func (p *Planner) settle() {
 	after := p.blockedTasks()
 	for _, t := range p.sortedTasks() {
 		was, is := p.blocked[t.ID], after[t.ID]
+		if is {
+			// Finished and removed work too: it may come back while still blocked.
+			t.NewlyAvailable = false
+		}
 		if was == is || !t.Open() {
 			continue
 		}
 		if is {
-			t.NewlyAvailable = false
 			p.record(t.ID, "blocked", Rule, Event{})
 			continue
 		}

@@ -331,3 +331,33 @@ func TestUndoingARemovalKeepsWorkThatWasNotDue(t *testing.T) {
 	r.wantCard(second, day("2027-03-02"))
 	equal(t, "newly available", ids(r.board().Attention.Available), []string{second})
 }
+
+func TestWorkThatComesBackBlockedIsNotOffered(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Measure")
+	finished := r.add(someday, "Order", after(first, planner.Delay{}))
+	removed := r.add(day("2027-03-02"), "Paint", after(first, planner.Delay{}))
+	r.at("2027-03-04 09:00")
+	complete(r, first)
+	equal(t, "available", len(r.board().Attention.Available), 2)
+	complete(r, finished)
+	r.on(removed, planner.Command{Type: "remove"})
+	r.on(first, planner.Command{Type: "reopen"})
+	r.on(finished, planner.Command{Type: "reopen"})
+	r.on(removed, planner.Command{Type: "restore"})
+	for _, id := range []string{finished, removed} {
+		equal(t, "status", r.task(id).Status, "waiting")
+	}
+	b := r.board()
+	equal(t, "available", len(b.Attention.Available), 0)
+	equal(t, "waiting behind", ids(b.Attention.WaitingBehind), []string{removed})
+}
+
+func TestBlockedWorkWarnsFromTheDayARuleWouldMoveIt(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(someday, "Hear back")
+	id := r.add(month("2027-03-01"), "Sign the lease", due("2027-03-20"), after(first, planner.Delay{}))
+	equal(t, "early", len(r.visit("2027-03-12 09:00").Attention.Warnings), 0)
+	equal(t, "warnings", ids(r.visit("2027-03-13 09:00").Attention.Warnings), []string{id})
+	r.wantCard(id, month("2027-03-01"))
+}

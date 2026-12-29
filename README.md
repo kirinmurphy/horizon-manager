@@ -132,8 +132,9 @@ Do these steps yourself, in this order, before adding personal data.
    tailscale serve --bg 8790
    ```
 
-6. **Check it.** The first command should show the address going to `http://127.0.0.1:8790`. The second should
-   list nothing: Funnel would make Horizon public, so never use it.
+6. **Check it.** The first command should show the address going to `http://127.0.0.1:8790`. The second may
+   repeat that address, marked `tailnet only`. It must never say `Funnel on`: Funnel would make Horizon
+   public, so never use it.
 
    ```bash
    tailscale serve status

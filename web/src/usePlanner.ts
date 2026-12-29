@@ -49,6 +49,8 @@ export interface Planner {
   retry: (item: Unsaved) => Promise<Outcome>;
   discard: (item: Unsaved) => void;
   refresh: () => Promise<void>;
+  /** Whether only this page's own changes took a record from one revision to another. */
+  onlyOwnChanges: (id: string, from: number, to: number) => boolean;
   notify: (notice: Notice | null) => void;
 }
 
@@ -126,13 +128,17 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       items.some((other) => other.id === item.id) ? items.map((other) => (other.id === item.id ? item : other)) : [...items, item],
     );
 
+  const followOwn = (id: string, from: number): number => {
+    let rev = from;
+    for (let next = ownChanges.current.get(`${id}:${rev}`); next; next = ownChanges.current.get(`${id}:${rev}`)) rev = next;
+    return rev;
+  };
+
   /** Uses the newest revision when only this page has changed the record since. */
   const latestOwn = (command: Command): Command => {
     const subject = command.taskId ?? command.personId;
-    let rev = command.rev;
-    if (!subject || rev === undefined) return command;
-    for (let next = ownChanges.current.get(`${subject}:${rev}`); next; next = ownChanges.current.get(`${subject}:${rev}`)) rev = next;
-    return { ...command, rev };
+    if (!subject || command.rev === undefined) return command;
+    return { ...command, rev: followOwn(subject, command.rev) };
   };
 
   const deliver = useCallback(
@@ -212,6 +218,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
         void refresh();
       },
       refresh,
+      onlyOwnChanges: (id, from, to) => followOwn(id, from) === to,
       notify: setNotice,
     }),
     [board, version, offline, running, unsaved, question, notice, send, refresh],

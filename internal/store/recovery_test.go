@@ -358,3 +358,44 @@ func TestFailedRecoveryKeepsTheOriginal(t *testing.T) {
 	r.open()
 	equal(t, "text", r.task(id).Text, "Original")
 }
+
+func TestStoppedFirstStartsAndRecoveriesCanBeRepeated(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.add(day("2027-03-01"), "Kept")
+	backup, err := r.s.BackUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := t.TempDir()
+	db, err := openDB(filepath.Join(first, dbFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(migrate(db, 0, migrations), db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(Options{Dir: first, Zone: testZone, Now: r.opt.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Board(); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	recovered := t.TempDir()
+	if err := os.WriteFile(filepath.Join(recovered, dbFile+incomingSuffix), []byte("half a copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RestoreTo(r.s.backupPath(backup.Name), recovered); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Open(Options{Dir: recovered, Zone: testZone, Now: r.opt.Now}); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Task(id); err != nil {
+		t.Fatal(err)
+	}
+}

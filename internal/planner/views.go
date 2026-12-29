@@ -144,6 +144,9 @@ func (p *Planner) deadlineState(t *Task) string {
 		return ""
 	}
 	left := p.today.DaysUntil(t.Deadline)
+	// The deadline rules leave these tasks where they are, so a warning takes
+	// over from the day a rule would first have moved them.
+	held := t.Pinned || p.blocked[t.ID]
 	pastTime := t.DeadlineTime != "" && p.now.In(p.loc).Format("15:04") > t.DeadlineTime
 	switch {
 	case left < 0 || left == 0 && pastTime:
@@ -152,7 +155,7 @@ func (p *Planner) deadlineState(t *Task) string {
 		return "today"
 	case p.conflictsWithDeadline(t.Card, t.Deadline):
 		return "conflict"
-	case left <= p.State.Settings.TodayDays, t.Pinned && left <= p.State.Settings.WeekDays:
+	case left <= p.State.Settings.TodayDays, held && left <= p.State.Settings.WeekDays:
 		return "soon"
 	}
 	return ""

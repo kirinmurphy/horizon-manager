@@ -90,7 +90,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       setBoard(next);
       setVersion((v) => v + 1);
     } catch {
-      setOffline(true);
+      // One left from before the device slept can fail after a newer one worked.
+      if (turn >= applied.current) setOffline(true);
     }
   }, []);
 

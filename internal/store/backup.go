@@ -326,7 +326,11 @@ func (s *Store) swapIn(incoming string) error {
 	}
 	if err != nil {
 		removeDB(s.dbPath())
-		return errors.Join(err, os.Rename(s.previousPath(), s.dbPath()), s.openDatabase())
+		// Opening without the original in place would create an empty database.
+		if back := os.Rename(s.previousPath(), s.dbPath()); back != nil {
+			return errors.Join(err, back)
+		}
+		return errors.Join(err, s.openDatabase())
 	}
 	return os.Remove(s.previousPath())
 }

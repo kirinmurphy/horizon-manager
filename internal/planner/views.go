@@ -152,7 +152,7 @@ func (p *Planner) deadlineState(t *Task) string {
 		return "today"
 	case p.conflictsWithDeadline(t.Card, t.Deadline):
 		return "conflict"
-	case left <= p.State.Settings.TodayDays:
+	case left <= p.State.Settings.TodayDays, t.Pinned && left <= p.State.Settings.WeekDays:
 		return "soon"
 	}
 	return ""

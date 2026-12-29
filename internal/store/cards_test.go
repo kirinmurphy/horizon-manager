@@ -390,3 +390,12 @@ func TestSomedayDropsNotesOfFinishedWork(t *testing.T) {
 	complete(r, id)
 	equal(t, "note after completing", len(r.card(someday).Notes), 0)
 }
+
+func TestDeferringPastTheWeekWarnsAtOnce(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.add(week("2027-03-01"), "Send the form", due("2027-03-06"))
+	r.on(id, planner.Command{Type: "move", Card: ptr(month("2027-03-01"))})
+	b := r.visit("2027-03-02 09:00")
+	r.wantCard(id, month("2027-03-01"))
+	equal(t, "warnings", ids(b.Attention.Warnings), []string{id})
+}

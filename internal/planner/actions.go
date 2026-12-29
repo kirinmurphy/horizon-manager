@@ -46,11 +46,13 @@ type Command struct {
 	Resolutions  map[string]Resolution `json:"resolutions,omitempty"`
 	UndoActionID string                `json:"undoActionId,omitempty"`
 
-	PersonID string          `json:"personId,omitempty"`
-	Name     *string         `json:"name,omitempty"`
-	Month    int             `json:"month,omitempty"`
-	Day      int             `json:"day,omitempty"`
-	Flagged  *bool           `json:"flagged,omitempty"`
+	PersonID string  `json:"personId,omitempty"`
+	Name     *string `json:"name,omitempty"`
+	Month    int     `json:"month,omitempty"`
+	Day      int     `json:"day,omitempty"`
+	Flagged  *bool   `json:"flagged,omitempty"`
+	// On is the occurrence a birthday reminder was about.
+	On       Date            `json:"on,omitempty"`
 	Settings *SettingsChange `json:"settings,omitempty"`
 }
 

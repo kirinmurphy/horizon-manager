@@ -269,7 +269,7 @@ func TestBirthdayAcrossNewYear(t *testing.T) {
 		[]string{"2026-12-31 advance", "2027-01-02 today"})
 
 	b := r.visit("2027-12-31 09:00").Attention.Birthdays[0]
-	r.do(planner.Command{Type: "birthday_contacted", PersonID: b.ID, Rev: &b.Rev})
+	r.do(planner.Command{Type: "birthday_contacted", PersonID: b.ID, Rev: &b.Rev, On: b.On})
 	equal(t, "handled", len(kinds("2027-12-31", "2028-01-02")), 0)
 	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{BirthdayLead: ptr(5)}})
 	equal(t, "next year", kinds("2028-12-28", "2028-12-31", "2029-01-02"),
@@ -298,4 +298,36 @@ func TestUndoingARemovalUsesThePrerequisitesNewState(t *testing.T) {
 	complete(r, first)
 	r.do(planner.Command{Type: "undo_remove", UndoActionID: removal})
 	equal(t, "status", r.task(second).Status, "open")
+}
+
+func TestLateBirthdayAnswerKeepsNextYear(t *testing.T) {
+	r := newRig(t, "2027-01-02 09:00")
+	r.do(planner.Command{Type: "save_birthday", Name: ptr("Sam Example"), Month: 1, Day: 2})
+	b := r.board().Attention.Birthdays[0]
+	contacted := planner.Command{Type: "birthday_contacted", PersonID: b.ID, Rev: &b.Rev, On: b.On}
+	r.at("2027-01-03 09:00")
+	r.do(contacted)
+	equal(t, "next year", len(r.visit("2027-12-31 09:00").Attention.Birthdays), 1)
+	contacted.Rev, contacted.On = nil, "2027-01-05"
+	r.refused(planner.CodeInvalid, contacted)
+}
+
+func TestUndoingARemovalKeepsWorkThatWasNotDue(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first := r.add(day("2027-03-01"), "Measure")
+	second := r.add(day("2027-03-02"), "Order", after(first, planner.Delay{}))
+	removeAndUndo := func() {
+		id := r.nextID()
+		r.on(second, planner.Command{ID: id, Type: "remove"})
+		r.do(planner.Command{Type: "undo_remove", UndoActionID: id})
+	}
+	r.at("2027-03-04 09:00")
+	removeAndUndo()
+	r.wantCard(second, day("2027-03-02"))
+	equal(t, "waiting", r.task(second).Status, "waiting")
+
+	complete(r, first)
+	removeAndUndo()
+	r.wantCard(second, day("2027-03-02"))
+	equal(t, "newly available", ids(r.board().Attention.Available), []string{second})
 }

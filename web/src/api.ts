@@ -197,6 +197,7 @@ export interface Command {
   month?: number;
   day?: number;
   flagged?: boolean;
+  on?: string;
   settings?: Partial<Settings>;
 }
 

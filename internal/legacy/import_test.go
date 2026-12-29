@@ -373,3 +373,23 @@ func TestImportStartsOverAfterStoppingPartway(t *testing.T) {
 		t.Fatal("the second import is incomplete")
 	}
 }
+
+func TestDatedWorkKeepsTheOrderItWasShownIn(t *testing.T) {
+	o := newOriginal(t)
+	for _, i := range []item{
+		{ID: "later", ListID: "today", Text: "Later", Section: "deadlines", Due: "2027-03-20", SortOrder: 1},
+		{ID: "sooner", ListID: "today", Text: "Sooner", Section: "deadlines", Due: "2027-03-10", SortOrder: 2},
+		{ID: "undated", ListID: "example-project", Text: "Undated", Section: "top", SortOrder: 1},
+		{ID: "dated", ListID: "example-project", Text: "Dated", Section: "top", Due: "2027-04-01", SortOrder: 2},
+	} {
+		o.add(i)
+	}
+	to := filepath.Join(t.TempDir(), "v1")
+	if report, err := Import(options(o, to)); err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	tasks := readBack(t, to).Tasks
+	if tasks["sooner"].Position > tasks["later"].Position || tasks["dated"].Position > tasks["undated"].Position {
+		t.Error("dated work is out of order")
+	}
+}

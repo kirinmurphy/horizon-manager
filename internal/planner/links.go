@@ -320,14 +320,14 @@ func (p *Planner) remove(c Command) (string, error) {
 // undoRemove reverses one removal completely: the tasks it archived, the links
 // it dropped and the replacements it added.
 func (p *Planner) undoRemove(c Command) (string, error) {
-	subject := ""
+	var tasks []*Task
 	for _, t := range p.sortedTasks() {
 		if t.Archived && t.ArchivedBy == c.UndoActionID && c.UndoActionID != "" {
-			p.unarchive(t)
-			subject = t.ID
+			t.Archived = false
+			tasks = append(tasks, t)
 		}
 	}
-	if subject == "" {
+	if len(tasks) == 0 {
 		return "", refuse(CodeNotFound, "There is nothing left to undo.")
 	}
 	for _, l := range p.sortedLinks() {
@@ -339,22 +339,36 @@ func (p *Planner) undoRemove(c Command) (string, error) {
 				p.linkBetween(l.TaskID, l.PrereqID) != nil {
 				continue
 			}
-			l.DetachedBy = ""
-			// The prerequisite may have been completed or reopened in the meantime.
-			if prereq := p.State.Tasks[l.PrereqID]; !prereq.Done {
-				l.Released, l.ReleaseAt = false, time.Time{}
-			} else if l.ReleaseAt.IsZero() {
-				p.schedule(l, prereq.CompletedAt)
-			}
+			p.reattach(l)
 		}
 	}
-	return subject, nil
+	for _, t := range tasks {
+		p.unarchive(t)
+	}
+	return tasks[len(tasks)-1].ID, nil
 }
 
+// reattach puts a dropped link back in force. Its prerequisite may have been
+// completed or reopened in the meantime.
+func (p *Planner) reattach(l *Link) {
+	l.DetachedBy = ""
+	prereq := p.State.Tasks[l.PrereqID]
+	if !prereq.Done {
+		l.Released, l.ReleaseAt = false, time.Time{}
+		return
+	}
+	if l.ReleaseAt.IsZero() {
+		p.schedule(l, prereq.CompletedAt)
+	}
+	l.Released = !l.ReleaseAt.After(p.now)
+}
+
+// unarchive brings a task back. Work that was waiting, or that still needs a
+// new date, stays on its card; other open work never returns to an ended one.
 func (p *Planner) unarchive(t *Task) {
 	t.Archived, t.ArchivedAt, t.ArchivedBy = false, time.Time{}, ""
 	from := t.Card
-	if t.Open() {
+	if t.Open() && !t.NewlyAvailable && !p.blockedTasks()[t.ID] {
 		p.returnToCard(t)
 	}
 	p.record(t.ID, "restored", Owner, Event{From: from.String(), To: t.Card.String()})

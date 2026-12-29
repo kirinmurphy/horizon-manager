@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Attention as AttentionData, BirthdayReminder, CardKind, CardRef, Checkin, Task } from "./api.ts";
+import {
+  api,
+  type Attention as AttentionData,
+  type BirthdayReminder,
+  type CardKind,
+  type CardRef,
+  type Checkin,
+  type Task,
+} from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
@@ -115,9 +123,10 @@ function Reminder({
 }
 
 /** Tells the service that prompts were shown, so that they turn quiet tomorrow.
+ * The owner did not ask for this, so a failure is only tried again later.
  * Returns the ref of the element that shows them: a phone hides other tabs. */
 function useMarkSeen(prompts: Task[]) {
-  const { act, offline } = usePlanner();
+  const { offline } = usePlanner();
   const ref = useRef<HTMLDivElement>(null);
   const reported = useRef<string[]>([]);
   useEffect(() => {
@@ -127,8 +136,10 @@ function useMarkSeen(prompts: Task[]) {
     const fresh = shown.filter((id) => !reported.current.includes(id));
     if (offline || fresh.length === 0 || document.visibilityState !== "visible" || !ref.current?.offsetParent) return;
     reported.current.push(...fresh);
-    void act({ type: "review_seen", tasks: fresh }, "Note that the review was shown");
-  }, [prompts, act, offline]);
+    api.act(crypto.randomUUID(), { type: "review_seen", tasks: fresh }).catch(() => {
+      reported.current = reported.current.filter((id) => !fresh.includes(id));
+    });
+  }, [prompts, offline]);
   return ref;
 }
 
@@ -312,7 +323,7 @@ function BirthdayItem({ birthday }: { birthday: BirthdayReminder }) {
   const { board } = usePlanner();
   const { id, name, on, kind, rev } = birthday;
   const text = kind === "today" ? `${name}’s birthday is today` : `${name}’s birthday is ${dateLabel(on, board.planningDate)}`;
-  return <PersonItem name={text} text={text} type="birthday_contacted" id={id} rev={rev} />;
+  return <PersonItem name={text} text={text} type="birthday_contacted" id={id} rev={rev} on={on} />;
 }
 
 function PersonItem({
@@ -321,19 +332,22 @@ function PersonItem({
   type,
   id,
   rev,
+  on,
 }: {
   name: string;
   text: string;
   type: "contact_contacted" | "birthday_contacted";
   id: string;
   rev: number;
+  /** The birthday's date in the year the reminder is about. */
+  on?: string;
 }) {
   const item = useKeptFocus<HTMLLIElement>();
   const { act } = usePlanner();
   return (
     <li ref={item} className="person">
       <span>{text}</span>
-      <ActionButton type="button" onClick={() => void act({ type, personId: id, rev }, `Mark as contacted: ${name}`)}>
+      <ActionButton type="button" onClick={() => void act({ type, personId: id, rev, on }, `Mark as contacted: ${name}`)}>
         Contacted
       </ActionButton>
     </li>

@@ -204,7 +204,8 @@ func (s *source) read(db *sql.DB) error {
 var sectionOrder = []string{"deadlines", "todo", "top", "contacts"}
 
 // sortItems puts rows in the order the Python planner shows them: by list, then
-// section, then position.
+// section, then position. Its deadlines sections, and lists without sections,
+// show dated rows first, by date.
 func (s *source) sortItems() {
 	rank := func(order []string, v string) int {
 		if i := slices.Index(order, v); i >= 0 {
@@ -223,8 +224,16 @@ func (s *source) sortItems() {
 		if d := strings.Compare(a.ListID, b.ListID); d != 0 {
 			return d
 		}
-		if d := rank(sectionOrder, a.Section) - rank(sectionOrder, b.Section); d != 0 {
+		list, _ := s.config.list(a.ListID)
+		sectioned := list.Kind != "adhoc" && list.Kind != "registry"
+		if d := rank(sectionOrder, a.Section) - rank(sectionOrder, b.Section); sectioned && d != 0 {
 			return d
+		}
+		if a.Due != b.Due && (!sectioned || a.Section == "deadlines") {
+			if a.Due == "" || b.Due == "" {
+				return -strings.Compare(a.Due, b.Due)
+			}
+			return strings.Compare(a.Due, b.Due)
 		}
 		if d := a.SortOrder - b.SortOrder; d != 0 {
 			return d

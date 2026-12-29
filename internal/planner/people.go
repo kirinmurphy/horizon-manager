@@ -113,14 +113,19 @@ func (p *Planner) deleteBirthday(c Command) (string, error) {
 	return "", nil
 }
 
+// birthdayContacted settles one occurrence. The answer can arrive after that day
+// has passed, and must not settle the next year's as well.
 func (p *Planner) birthdayContacted(c Command) (string, error) {
 	b, err := p.birthdayAt(c)
 	if err != nil {
 		return "", err
 	}
-	b.ContactedFor = b.Next(p.today)
-	p.record(b.ID, "contacted", Owner, Event{SubjectType: "birthday",
-		Data: map[string]any{"occurrence": b.ContactedFor}})
+	on, err := ParseDate(string(c.On))
+	if err != nil || b.observedIn(on.utc().Year()) != on {
+		return "", refuse(CodeInvalid, "That is not a day this birthday falls on.")
+	}
+	b.ContactedFor = max(b.ContactedFor, on)
+	p.record(b.ID, "contacted", Owner, Event{SubjectType: "birthday", Data: map[string]any{"occurrence": on}})
 	return b.ID, nil
 }
 

@@ -29,6 +29,26 @@ test.describe("across midnight", () => {
   });
 });
 
+test.describe("a birthday answered late", () => {
+  test.use({ at: "2027-01-02T20:00:00Z" });
+
+  test("still reminds next year", async ({ horizon, phone }) => {
+    await horizon.act({ type: "save_birthday", name: "Sam Example", month: 1, day: 2 });
+    const page = await phone();
+    await horizon.stop();
+    await page.getByRole("button", { name: "Contacted" }).tap();
+    const unsaved = page.getByRole("list", { name: "Unsaved changes" });
+    await expect(unsaved).toBeVisible();
+    horizon.setClock("2027-01-03T09:00:00Z");
+    await horizon.start();
+    await unsaved.getByRole("button", { name: "Retry" }).tap();
+    await expect(unsaved).toHaveCount(0);
+    horizon.setClock("2027-12-31T09:00:00Z");
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Birthdays" })).toContainText("Sam Example");
+  });
+});
+
 test("a refused follow-up keeps its form", async ({ horizon, desktop }) => {
   const [id = ""] = await horizon.addToday("Alpha");
   const page = await desktop();

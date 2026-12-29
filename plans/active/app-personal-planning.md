@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: Run /plan-execute to test upgrading an existing Horizon database, document starting Horizon at login, then check the redesigned planner in a fresh review pass that concentrates on keeping the owner's tasks safe.
+next_action: Run /plan-execute to finish checking the redesigned planner in fresh review passes that concentrate on keeping the owner's tasks safe, then hand its pull request over for review.
 blocked_by: []
 depends_on: []
 related: [xk8h19n5]
@@ -294,8 +294,8 @@ Build and verify v1 with disposable data in its own private directory. The imple
 - [x] Finish the installable client with manifest, icons, standalone launch, draft recovery and connection warnings. Test the built app in two browser sessions, one at iPhone size. Then prepare the owner's device steps listed under Validation.
 - [x] Document setup, daily use, recovery and any remaining consumer checks. Record evidence for the validation scenarios without personal data.
 - [x] Flatten the lists, replace circles and numbers with a highlight, show one card at a time on both devices, list the week's later days on This Week, and move tasks by dragging them to a tab.
-- [ ] Test upgrading a filled-in database made before the `contacted_before` column existed. The existing upgrade test covers a failed upgrade, not this one.
-- [ ] Document starting Horizon at login in `README.md`, including where its Tailscale name goes. The current steps start it by hand and say it does not keep running after a restart.
+- [x] Test upgrading a filled-in database made before the `contacted_before` column existed.
+- [x] Document starting Horizon at login in `README.md`, including where its Tailscale name goes.
 
 ## Validation
 
@@ -444,11 +444,11 @@ Searched the owner's project folders, LaunchAgents and user crontab for the plan
 
 | Consumer | Uses | State |
 | --- | --- | --- |
-| Generated dashboard and its live refresh script | Rendered `.md` lists | Code found; current use not confirmed |
-| Morning and evening briefing agents | Rendered lists to read, the command line to write | Described in their instructions; no crontab or LaunchAgent entry found, so their schedule is unknown |
+| Generated dashboard and its live refresh script | Rendered `.md` lists | Code found; the owner no longer uses it |
+| Morning and evening briefing agents | Rendered lists to read, the command line to write | Described in their instructions; the owner no longer uses them |
 | Other callers of the command line or HTTP API | Commands or port 8765 | None found |
 
-V1 renders no Markdown. Each of these must be settled with the owner before the Python planner is removed; none blocks v1. The owner has not yet said whether the dashboard and briefings are still used, or whether anything in the Python planner still needs importing.
+V1 renders no Markdown. None of these holds up v1 or removing the Python planner.
 
 | Python example | V1 |
 | --- | --- |
@@ -475,6 +475,7 @@ V1 renders no Markdown. Each of these must be settled with the owner before the 
 | Someday holds dated work silently until a deadline rule calls for it. Moving dated work there asks only once a rule would | Warn on Today every day | The owner objected to Someday work showing on Today, 2026-12-29 |
 | User decision, 2026-12-29: Horizon replaces the Python planner, and `horizon/` can go | Run both | The owner now keeps real tasks in Horizon. When to remove the folder is not decided |
 | User decision, 2026-12-29: Horizon starts when the owner logs in, on this Mac | Start it by hand | The owner asked for it. The login item runs an installed copy of the program, so a new build has to be installed before it takes effect |
+| User decision, 2026-12-29: the dashboard and the morning and evening briefings are no longer used, and nothing more is expected to be needed from the Python planner | Replace them, or import first | The owner said so |
 | User decision, 2026-12-29: bring this plan up to date first. Larger breaking changes go in a separate plan | Build them into v1 | It keeps a working version to return to. The owner has not yet described those changes |
 | No service worker | Cache the app shell | Nothing personal can persist, and offline use is a separate plan |
 | Deadline rules run before rollover at midnight | Rollover first | A task moved by a deadline starts its new card without inheriting a count |
@@ -489,7 +490,7 @@ V1 renders no Markdown. Each of these must be settled with the owner before the 
 
 ## Not tested
 
-- [ ] Private access is set up safely. Follow "Reach it from your phone" in `README.md`, steps 1 to 3: check the Mac's name, enable HTTPS and limit access. For step 4, do not start Horizon by hand: the copy started at login already holds the data, so a second one stops with "another Horizon process is already using". Give the login item the Tailscale name instead, with `plutil -insert EnvironmentVariables -json '{"HORIZON_V1_HOSTS":"<your Tailscale name>"}' ~/Library/LaunchAgents/local.horizon.plist`, then `launchctl bootout gui/$(id -u)/local.horizon`, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist`. Then run `tailscale serve --bg 8790`. Expected: `tailscale serve status` shows the address going to `http://127.0.0.1:8790`, `tailscale funnel status` never says `Funnel on` (it may repeat the address, marked `tailnet only`), and the address opens Horizon. If Horizon answers "does not answer to this address", the name does not match. Needs a person: it changes the owner's Tailscale account and publishes a machine name, which the owner reserved.
+- [ ] Private access is set up safely. Follow "Reach it from your phone" in `README.md`, steps 1 to 3: check the Mac's name, enable HTTPS and limit access. For step 4, use the commands for a Horizon that starts at login, because that is how it runs on this Mac. Then run `tailscale serve --bg 8790`. Expected: `tailscale serve status` shows the address going to `http://127.0.0.1:8790`, `tailscale funnel status` never says `Funnel on` (it may repeat the address, marked `tailnet only`), and the address opens Horizon. If Horizon answers "does not answer to this address", the name does not match. Needs a person: it changes the owner's Tailscale account and publishes a machine name, which the owner reserved.
 - [ ] Horizon installs and works one-handed on the real devices. Open the address in Safari, choose Share, then Add to Home Screen, and open it from there; install it from the desktop browser too. On the phone add "Measure the office" to Today and highlight it. On the desktop add the follow-up "Order a desk". On the phone complete the measurement. On the desktop undo it. Then, on the phone, drag "Measure the office" by its handle onto the Week tab and choose Undo. Expected: both open without browser controls or a login; only the measurement counts as work to do until it is completed; the dragged copy follows the finger, the tab lights up, and Undo brings the task back to Today; the history shows one completion and one undo. Remove both tasks afterwards. Needs a person: it needs the physical iPhone.
 - [ ] Other devices are refused. With Serve running, open the address and `/api/health` from a device the policy does not allow, and from the phone with Tailscale off. Expected: neither loads from either device. Needs a person: it needs a second physical device and another network.
 - [ ] Horizon comes back after the Mac restarts. Restart the Mac, log in and open http://localhost:8790. Expected: it opens with the same tasks, without starting anything by hand. Needs a person: restarting the Mac closes the owner's work, and only they can log in.
@@ -540,6 +541,7 @@ V1 renders no Markdown. Each of these must be settled with the owner before the 
 - Validation pass 4 at 04f75b5 (fresh-context subagent): 0 blocking, 4 actionable, 4 notes. All were fixed, notes included.
 - Validation pass 5 at 6a591ee (fresh-context subagent): 0 blocking, 2 actionable, 4 notes. All were addressed, notes included.
 - `scripts/check.sh` at 1bde908, with the interface audit, added tests and CI workflow merged in: Python 85 tests, Go vet and tests, 4 unit tests and 64 browser tests passed.
+- `scripts/check.sh` at 06776de: Python 85 tests, Go vet and tests, 8 unit tests and 81 browser tests passed. The new upgrade test was also seen to fail when the upgrade dropped links.
 - GitHub CI at a070408, with the redesign: `scripts/check.sh` and the browser tests in WebKit both passed. No fresh validation pass has covered the changes since 6a591ee, including the fixes from pass 5 and the redesign.
 
 ## Follow-up discussion after using v1

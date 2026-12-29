@@ -442,6 +442,9 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 | --- | --- | --- |
 | Planning rules run on an in-memory copy of the state and the store saves the difference in one transaction | Rules as SQL updates | Rules stay independent of SQLite and test with a controlled clock. The data is small enough to load per action |
 | A card's revision is a fingerprint of its visible order | A counter per card | Automatic moves and releases change it without extra bookkeeping |
+| Restoring a removed task from Settings does not bring back dropped waits, and says so. Immediate Undo still brings them back | Reattach them once both tasks are back | The record does not say whether a wait was dropped with both tasks or released on purpose, so reattaching could block work the owner had freed |
+| User decision, 2026-12-29: simplify the interface. A filled highlight replaces circling and also marks near deadlines, numbers and the Completed heading go, reminders use checkmarks, deadlines read relative to now, and waiting tasks open from the task they wait for instead of a Waiting section | The earlier circles, numbers and Waiting section | The owner found the screens too busy. In progress on the same branch |
+| User decision, 2026-12-29: This Week also lists the week's later days, except today | Only tasks placed on the week itself | The owner wants one view of the rest of the week. In progress on the same branch |
 | No service worker | Cache the app shell | Nothing personal can persist, and offline use is a separate plan |
 | Deadline rules run before rollover at midnight | Rollover first | A task moved by a deadline starts its new card without inheriting a count |
 | Carried work goes above work already planned for the new day | Append it | It keeps the owner's priority order |
@@ -494,6 +497,8 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 - [x] Work that came back while blocked was offered as newly available — fixed (6a591ee)
 - [x] Blocked work showed no warning for a deadline three to seven days away — fixed (6a591ee)
 - [x] The Tailscale check expected an empty Funnel status — fixed (6a591ee)
+- [x] Ticking a second task while the first was saving did nothing — fixed (16e1c74)
+- [x] A completion without a recorded date was shown as completed today — fixed (16e1c74)
 
 ### Verification
 
@@ -501,7 +506,8 @@ V1 renders no Markdown. Each of these must be settled with the owner before a sw
 - Validation pass 2 at efca189 (fresh-context subagent): 4 blocking, 11 actionable, 5 notes. All were fixed, notes included.
 - Validation pass 3 at fa5b3d5 (fresh-context subagent): 1 blocking, 2 actionable, 4 notes. All were fixed, notes included.
 - Validation pass 4 at 04f75b5 (fresh-context subagent): 0 blocking, 4 actionable, 4 notes. All were fixed, notes included.
-- `scripts/check.sh` at 6a591ee: Python 85 tests, Go vet and tests, 4 unit tests and 46 browser tests passed. The repository has no CI.
+- Validation pass 5 at 6a591ee (fresh-context subagent): 0 blocking, 2 actionable, 4 notes. All were addressed, notes included.
+- `scripts/check.sh` at 1bde908, with the interface audit, added tests and CI workflow merged in: Python 85 tests, Go vet and tests, 4 unit tests and 64 browser tests passed.
 
 ## Follow-up discussion after using v1
 

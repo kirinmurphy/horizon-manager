@@ -298,5 +298,5 @@ The longest run stays at 8 minutes 15 seconds.
 ### Verification
 
 - CI: both GitHub checks passed at e8c199b. At e963722 one update test failed: the time limit could end during a `launchctl` call, which was then reported instead. Fixed in 40f67d4
-- On the Mac at e8c199b: 29 of 29 update tests passed, including both real `launchctl` cases
-- Validation: passes 1, 2, 3, 5 and 6 had findings, all fixed. Pass 4 was clean, but the fix for the CI failure came after it. Pass 7 at e8c199b was clean, with one optional note: four refusals (a login item that would not start by itself, names a second program or has no fixed port, and a backup outside its data directory) were read but have no test of their own
+- On the Mac at db3ab03: 31 of 31 update tests passed, including both real `launchctl` cases
+- Validation: passes 1, 2, 3, 5 and 6 had findings, all fixed. Pass 4 was clean, but the fix for the CI failure came after it. Pass 7 at e8c199b was clean, with one optional note: four refusals (a login item that would not start by itself, names a second program or has no fixed port, and a backup outside its data directory) were read but had no test of their own. The user asked for them: db3ab03 adds two tests, which fail when any one of those refusals is removed. It changes only the test file and came after the last validation pass

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { AnnualReminder, Ask, Attention as AttentionData, Checkin, Command, Contact, Held, Task } from "./api.ts";
+import type { AnnualReminder, Ask, Attention as AttentionData, Blocker, Checkin, Command, Contact, Held, Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { useKeptFocus } from "./focus.ts";
 import { annualLabel, blockerLabel, dateLabel, dayLabel, nextFriday } from "./labels.ts";
@@ -75,18 +75,27 @@ function HeldItem({ held: { task, blockers } }: { held: Held }) {
       <TaskLink task={task} before="Open" />
       {task.needed && <DateNote task={task} />}
       {blockers.map((blocker) => (
-        <div key={blocker.linkId ?? blocker.conditionId}>
-          <span className="meta">{blockerLabel(blocker, board.settings.timeZone)}</span>
-          {blocker.linkId ? (
-            <WaitAnswer task={task} linkId={blocker.linkId} prereqText={blocker.text} yes="It came through" />
-          ) : (
-            <div className="choices">
-              <Got task={task} conditionId={blocker.conditionId} text={blocker.text} />
-            </div>
-          )}
-        </div>
+        <HeldBy key={blocker.linkId ?? blocker.conditionId} task={task} blocker={blocker} />
       ))}
     </Reminder>
+  );
+}
+
+/** One of the things that hold a task up, with its answers. */
+function HeldBy({ task, blocker }: { task: Task; blocker: Blocker }) {
+  const { board } = usePlanner();
+  const item = useKeptFocus<HTMLDivElement>();
+  return (
+    <div ref={item}>
+      <span className="meta">{blockerLabel(blocker, board.settings.timeZone)}</span>
+      {blocker.linkId ? (
+        <WaitAnswer task={task} linkId={blocker.linkId} prereqText={blocker.text} yes="It came through" />
+      ) : (
+        <div className="choices">
+          <Got task={task} conditionId={blocker.conditionId} text={blocker.text} />
+        </div>
+      )}
+    </div>
   );
 }
 

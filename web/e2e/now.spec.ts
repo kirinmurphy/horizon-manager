@@ -333,6 +333,26 @@ test("a held-up task is one line, which opens to say what its date is for", asyn
   }
 });
 
+test("the keyboard goes on to what else holds a task up", async ({ horizon, desktop }) => {
+  const desk = await horizon.act({ type: "create", text: "Order the desk", home: SOON, deadline: "2027-03-05" });
+  for (const text of ["the estimate", "the permit", "the measurements"]) {
+    await horizon.act({ type: "add_condition", taskId: desk, rev: await horizon.rev(desk), text });
+  }
+  const page = await desktop();
+  const held = reminders(page, "Held up");
+  const got = (text: string) => held.getByRole("button", { name: `Got ${text}` });
+  await openReminders(page, "Held up");
+  await got("the permit").press("Enter");
+  await expect(got("the permit")).toHaveCount(0);
+  await expect(got("the measurements")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(got("the measurements")).toHaveCount(0);
+  await expect(got("the estimate")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(held).toHaveCount(0);
+  await expect(card(page, "Now").getByRole("heading", { name: "Now" })).toBeFocused();
+});
+
 test("a check-in reminds without ending the wait", async ({ horizon, desktop }) => {
   await horizon.addNow("Compare quotes");
   const page = await desktop();

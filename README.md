@@ -133,6 +133,8 @@ Soon. A task that others wait for shows how many; press that to list them.
 - **Needed by.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
   three days, or the wait if that is longer, between one and the next. It shows as “Needed by Friday for Order the
   desk”, and brings a task into Now like a deadline.
+- **Held up.** When a task's date is close and it still waits for a set time or for something outside Horizon, Now shows
+  it as a folded line. Open the line to say that what it waits for has come.
 - **At risk** means that the waits still ahead of a task end after its date. A wait in hours counts as whole days
   here and for Needed by, so an hour counts as a day until it starts.
 

@@ -126,8 +126,8 @@ Soon. A task that others wait for shows how many; press that to list them.
 
 - **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
   while 24 hours means exactly that. When the time is up, Now asks whether it came through, in one line that opens to
-  show the answers. **Yes** frees the next task, and **More time** asks again on a day you choose. Nothing is freed until you say so. A link with no wait
-  frees the next task at once, and it shows **Ready**.
+  show the answers. **Yes** frees the next task, and **More time** asks again on a day you choose. Nothing is freed
+  until you say so. A link with no wait frees the next task at once, and it shows **Ready**.
 - **Outside Horizon.** For something like an estimate, you say when it arrives. An optional check-in date only
   reminds you to ask, with a line in Now such as “Any news on the estimate?”.
 - **Needed by.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving

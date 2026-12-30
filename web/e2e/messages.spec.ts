@@ -95,6 +95,32 @@ test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) 
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeFocused();
 });
 
+for (const answer of ["Undo", "Dismiss"]) {
+  test(`${answer} over a topic keeps the keyboard in the dialog on top`, async ({ horizon, desktop }) => {
+    await horizon.topic("Trip", "soon", "Alpha", "Bravo");
+    const page = await desktop();
+    await openTopic(page, "Soon", "Trip");
+    await page.getByRole("checkbox", { name: "Complete Alpha" }).press("Space");
+    await expect(page.getByRole("checkbox", { name: "Reopen Alpha" })).toBeVisible();
+    await page.getByRole("button", { name: "Bravo", exact: true }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Task", exact: true });
+    await dialog.getByRole("button", { name: answer }).press("Enter");
+    await expect(dialog.getByRole("heading", { name: "Task", exact: true })).toBeFocused();
+  });
+}
+
+test("a message that times out does not take the keyboard's place with it", async ({ horizon, desktop }) => {
+  await horizon.addNow("Alpha");
+  const page = await desktop();
+  await page.clock.install();
+  await page.getByRole("checkbox", { name: "Complete Alpha" }).press("Space");
+  const undo = page.getByRole("button", { name: "Undo" });
+  await undo.press("Shift");
+  await page.clock.fastForward("00:30");
+  await expect(undo).toHaveCount(0);
+  await expect(card(page, "Now").getByRole("heading", { name: "Now" })).toBeFocused();
+});
+
 test("opening Horizon while it cannot be reached says so, then recovers", async ({ horizon, phone }) => {
   await horizon.addNow("Alpha");
   const page = await phone();

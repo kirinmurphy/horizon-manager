@@ -5,7 +5,7 @@ import { AnnualPanel } from "./AnnualPanel.tsx";
 import { Attention, remindersDone } from "./Attention.tsx";
 import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { useFocusOnShown } from "./focus.ts";
+import { useFocusOnShown, useFocusRecovery } from "./focus.ts";
 import { isHighlighted, LIST_NAMES, topicsOf } from "./labels.ts";
 import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
@@ -124,6 +124,7 @@ function Planner({ board }: { board: Board }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const drafts = { all: typed, set: setTyped };
   useFocusOnShown(active);
+  useFocusRecovery();
 
   const dropKey = dragging?.target?.kind === "home" ? dragging.target.key : null;
   const navigation: Navigation = {

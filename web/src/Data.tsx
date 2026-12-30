@@ -235,7 +235,8 @@ function Backups() {
       <h3>Backups and export</h3>
       <p className="muted">Made every day and kept for 30 days. An export is a readable file with everything; Horizon never deletes it.</p>
       <div className="choices">
-        <button type="button" disabled={working} onClick={() => void run(api.backUp, "Backup saved")}>
+        {/* Disabling it would drop keyboard focus on every backup. */}
+        <button type="button" aria-disabled={working || undefined} onClick={() => !working && void run(api.backUp, "Backup saved")}>
           Back up now
         </button>
         <a className="button" href="/api/export" download>

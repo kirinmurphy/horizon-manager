@@ -353,6 +353,45 @@ test("the keyboard goes on to what else holds a task up", async ({ horizon, desk
   await expect(card(page, "Now").getByRole("heading", { name: "Now" })).toBeFocused();
 });
 
+test("the keyboard keeps its place in a task as what it used goes away", async ({ horizon, desktop }) => {
+  await finishedWait(horizon);
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  await openWaiting(page, "Soon");
+  const dialog = await details(page, "Build the desk");
+  const wait = dialog.getByRole("button", { name: "Open “Order the desk”" });
+  await dialog.getByRole("button", { name: "Change wait" }).press("Enter");
+  await dialog.getByRole("button", { name: "Save wait" }).press("Enter");
+  await expect(wait).toBeFocused();
+  await dialog.getByRole("button", { name: "It came through" }).press("Enter");
+  await expect(dialog.getByRole("button", { name: "It came through" })).toHaveCount(0);
+  await expect(wait).toBeFocused();
+  await dialog.getByRole("button", { name: "Stop waiting" }).press("Enter");
+  await expect(wait).toHaveCount(0);
+  await expect(dialog.getByRole("heading", { name: "Task", exact: true })).toBeFocused();
+});
+
+test("the keyboard keeps its place as a check-in date is saved", async ({ horizon, desktop }) => {
+  const [desk = ""] = await horizon.add(SOON, "Order the desk");
+  await horizon.act({ type: "add_condition", taskId: desk, rev: await horizon.rev(desk), text: "the estimate" });
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  await openWaiting(page, "Soon");
+  const dialog = await details(page, "Order the desk");
+  await dialog.getByLabel("Check in on").fill("2027-03-20");
+  await dialog.getByRole("button", { name: "Save date" }).press("Enter");
+  await expect(dialog.getByLabel("Check in on")).toBeFocused();
+});
+
+test("the keyboard keeps its place as a task is reopened", async ({ horizon, desktop }) => {
+  const [alpha = ""] = await horizon.addNow("Alpha");
+  await horizon.act({ type: "complete", taskId: alpha, rev: await horizon.rev(alpha) });
+  const page = await desktop();
+  const dialog = await details(page, "Alpha");
+  await dialog.getByRole("button", { name: "Reopen" }).press("Enter");
+  await expect(dialog.getByRole("button", { name: "Show in Now" })).toBeFocused();
+});
+
 test("a check-in reminds without ending the wait", async ({ horizon, desktop }) => {
   await horizon.addNow("Compare quotes");
   const page = await desktop();

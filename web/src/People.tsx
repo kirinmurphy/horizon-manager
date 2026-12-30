@@ -52,8 +52,10 @@ function ContactRow({ contact }: { contact: Contact }) {
           <input
             type="checkbox"
             checked={flagged}
-            disabled={busy}
+            // Disabling it would drop keyboard focus on every save.
+            aria-disabled={busy || undefined}
             onChange={() =>
+              !busy &&
               void act(
                 { type: "save_contact", personId: id, rev, flagged: !flagged },
                 `${flagged ? "Stop reminding" : "Remind"} me about ${name}`,

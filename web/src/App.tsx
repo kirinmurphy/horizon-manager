@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Board, type Home, type ListKind } from "./api.ts";
 import { AnnualPanel } from "./AnnualPanel.tsx";
+import { Archive } from "./Archive.tsx";
 import { Attention, remindersDone } from "./Attention.tsx";
 import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -159,6 +160,9 @@ function Planner({ board }: { board: Board }) {
         <h1>
           <Logo />
         </h1>
+        <button type="button" className="icon quiet" aria-label="Archive" title="Archive" onClick={() => open({ kind: "archive" })}>
+          <Icon path={ICONS.cabinet} />
+        </button>
         <button type="button" className="icon quiet" aria-label="Settings" title="Settings" onClick={() => open({ kind: "data" })}>
           <Icon path={ICONS.settings} />
         </button>
@@ -221,6 +225,8 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
       return <TopicMenu key={overlay.topic.id} topic={topicsOf(board).find(({ id }) => id === overlay.topic.id) ?? overlay.topic} />;
     case "new-topic":
       return <NewTopic list={overlay.list} />;
+    case "archive":
+      return <Archive />;
     case "data":
       return <Data />;
   }

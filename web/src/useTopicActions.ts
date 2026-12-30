@@ -43,7 +43,7 @@ export function useTopicActions() {
         const rev = outcome.rev ?? topic.rev;
         const undo = () => act({ type: "restore_topic", topicId: topic.id, rev, beforeId }, `Restore “${topic.name}”`);
         notify({
-          text: `Archived “${topic.name}”. You can find it in Settings.`,
+          text: `Archived “${topic.name}”. You can find it in the Archive.`,
           // Restoring the topic would not bring back open tasks that left it.
           undo: outcome.command.choice ? undefined : undo,
         });

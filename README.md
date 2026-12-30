@@ -104,7 +104,8 @@ Pressing `m` on a task opens its menu. Completing, moving and removing all offer
 dragging a task in among them highlights it, and dragging it out removes the highlight.
 
 Each list is one flat list: highlighted tasks, then the rest in your order, and what you completed there today.
-Settings holds everything completed earlier, by date, and the tasks you removed, which you can restore.
+The Archive, behind the file cabinet at the top, holds everything completed earlier, by date, and the tasks you removed,
+which you can restore.
 
 **Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Soon or Eventually, in the
 same order, so you can put it before or after any task that is not highlighted. Where a task has its checkbox, a topic
@@ -114,7 +115,7 @@ many tasks are ready to start.
 Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list with their ⋯ menu. You
 can also put one of them in Next: it is still one task, shown in both places. When everything in a topic is done, it
 offers to archive itself. Drag a topic to put it in order or in the other list, or use its ⋯ menu. Archiving a topic
-with open tasks asks whether to keep or remove them. Settings lists archived topics, to restore or delete.
+with open tasks asks whether to keep or remove them. The Archive lists archived topics, to restore or delete.
 
 When you link two tasks and one is in a topic, the other joins it. When neither is, they stay where they are, unless you
 choose to make a topic for them and name it. Tasks in different topics stay where they are too, and so does a task in
@@ -128,7 +129,7 @@ so it goes first. Point at the text, or open the task, for the exact deadline.
 **Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
 such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
 menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
-has none. A task that others wait for shows how many, beside an hourglass. Press that to open their topic, or to show
+has none. A task that others wait for shows how many after its name, with an hourglass. Press that to open their topic, or to show
 them below the task when it has none. A waiting task can itself have others waiting for it, to any depth. A waiting task
 whose list does not show what it waits for is in a folded line at the end, such as “1 waiting”.
 

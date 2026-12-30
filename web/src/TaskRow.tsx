@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { Icon, ICONS } from "./icons.tsx";
+import { Hourglass } from "./icons.tsx";
 import { blockerLabel, dueOf, homeKey, homeLabel, isHighlighted, neededLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { NoteMarks } from "./NoteLinks.tsx";
@@ -92,7 +92,7 @@ export function TaskRow({
       >
         {task.status === "waiting" ? (
           <span className="blocked-mark">
-            <Icon path={ICONS.hourglass} />
+            <Hourglass />
           </span>
         ) : (
           <label className="check">
@@ -108,29 +108,17 @@ export function TaskRow({
         )}
         <div className="body">
           <div className="main">
-            <button
-              type="button"
-              className="text"
-              aria-keyshortcuts={active ? "Alt+ArrowUp Alt+ArrowDown c m" : undefined}
-              onClick={() => open({ kind: "task", taskId: task.id })}
-            >
-              {task.icon && `${task.icon} `}
-              {task.text}
-              {task.circled && active && <span className="hidden"> (high priority)</span>}
-            </button>
-            <div className="facts">
-              {active && task.ready && <small className="ready">Ready</small>}
-              {active && task.atRisk && <small className="urgent">At risk</small>}
-              {needed && (
-                <small className={needed.urgent ? "urgent" : undefined} title={inTopic ? undefined : needed.text}>
-                  {inTopic ? needed.text : needed.short}
-                </small>
-              )}
-              {due && (inTopic || !needed) && (
-                <small className={due.urgent ? "urgent" : due.near ? "near" : undefined} title={due.exact}>
-                  {due.text}
-                </small>
-              )}
+            <div className="name">
+              <button
+                type="button"
+                className="text"
+                aria-keyshortcuts={active ? "Alt+ArrowUp Alt+ArrowDown c m" : undefined}
+                onClick={() => open({ kind: "task", taskId: task.id })}
+              >
+                {task.icon && `${task.icon} `}
+                {task.text}
+                {task.circled && active && <span className="hidden"> (high priority)</span>}
+              </button>
               {queue.length > 0 &&
                 (inTopic ? (
                   <small className="queue-count">
@@ -149,6 +137,20 @@ export function TaskRow({
                     <QueueCount task={task} />
                   </button>
                 ))}
+            </div>
+            <div className="facts">
+              {active && task.ready && <small className="ready">Ready</small>}
+              {active && task.atRisk && <small className="urgent">At risk</small>}
+              {needed && (
+                <small className={needed.urgent ? "urgent" : undefined} title={inTopic ? undefined : needed.text}>
+                  {inTopic ? needed.text : needed.short}
+                </small>
+              )}
+              {due && (inTopic || !needed) && (
+                <small className={due.urgent ? "urgent" : due.near ? "near" : undefined} title={due.exact}>
+                  {due.text}
+                </small>
+              )}
               {task.group && <small>{task.group}</small>}
               <NoteMarks task={task} />
             </div>
@@ -157,12 +159,12 @@ export function TaskRow({
           {(elsewhere || shownInNext) && (
             <div className="places">
               {elsewhere && (
-                <small className="place" data-kind={task.home.kind} title={homeLabel(task)}>
+                <small className="place badge" data-kind={task.home.kind} title={homeLabel(task)}>
                   {homeLabel(task)}
                 </small>
               )}
               {shownInNext && (
-                <small className="place" data-kind="now">
+                <small className="place badge" data-kind="now">
                   In Next
                 </small>
               )}
@@ -194,11 +196,11 @@ export function TaskRow({
 /** How many tasks a task holds up. */
 function QueueCount({ task }: { task: Task }) {
   return (
-    <>
+    <span className="badge">
       {task.queue?.length}
-      <Icon path={ICONS.hourglass} />
+      <Hourglass />
       <span className="hidden"> waiting for {task.text}</span>
-    </>
+    </span>
   );
 }
 

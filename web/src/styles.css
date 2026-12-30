@@ -332,18 +332,8 @@ form {
 /* The line under the header is its horizon. */
 .logo {
   display: block;
-  height: 2.75rem;
-  margin-top: 0.6rem;
-}
-
-.logo .sun {
+  height: 2rem;
   fill: #d9822b;
-}
-
-.logo .lines {
-  stroke: var(--faint);
-  stroke-width: 12;
-  stroke-linecap: round;
 }
 
 .connection {
@@ -444,6 +434,12 @@ dialog .toast {
   justify-content: end;
   min-height: calc(var(--tap) + 0.5rem);
   margin-top: -0.25rem;
+}
+
+/* With nothing to press, it only keeps the first row off the tabs. */
+.list-head:empty {
+  min-height: 1.25rem;
+  margin-top: 0;
 }
 
 .list-head button {
@@ -585,9 +581,23 @@ label.task .body {
   max-width: 50%;
 }
 
+.task .name {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
 .task .text {
   flex: 1 1 auto;
+  min-width: 2.75rem;
   min-height: 2.75rem;
+}
+
+/* What it holds up is counted right after its name. */
+.task .name:has(.queue-count) .text {
+  flex-grow: 0;
 }
 
 .task small {
@@ -595,18 +605,22 @@ label.task .body {
   margin-block: -0.3rem 0.1rem;
 }
 
-.task .place {
+.badge {
   padding: 0 0.45rem;
   border: 1px solid var(--hue);
-  border-radius: 0.6rem;
+  border-radius: 0.7rem;
   color: var(--hue);
+  background: color-mix(in srgb, var(--hue) 14%, var(--card));
+}
+
+.highlighted .badge {
+  color: inherit;
+}
+
+.task .place {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.highlighted .place {
-  color: inherit;
 }
 
 .ready {
@@ -679,36 +693,41 @@ label.task .body {
   margin-bottom: 0.4rem;
 }
 
-.queue-count {
+/* Its drawing fills 0.8 of its box, so beside text the box is lowered to stand on the line. */
+.hourglass {
+  width: 1.25cap;
+  height: 1.25cap;
+  stroke-width: 2.2;
+}
+
+.queue-count .hourglass,
+.waiting > summary .hourglass {
+  translate: 0 0.125cap;
+}
+
+.task .queue-count {
+  --hue: var(--faint);
+  flex: none;
+  margin-block: 0;
+  font-weight: 600;
+}
+
+.queue-count .badge {
   display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
+  align-items: baseline;
+  gap: 0.25rem;
 }
 
-.queue-count .mark,
-.waiting > summary .mark {
-  width: 1.05rem;
-  height: 1.05rem;
-}
-
-.waiting > summary .mark {
-  vertical-align: -0.15rem;
-}
-
-button.queue-count {
+/* The part to press is larger than the part to see. */
+.task button.queue-count {
+  --hue: var(--accent);
   min-width: 2.75rem;
-  /* The room it needs for a finger is part of the space after it. */
-  margin-inline-end: -0.6rem;
   min-height: 2.75rem;
-  /* The part to press is taller than the part to see. */
-  margin-block: -0.5rem;
-  margin-inline-start: -0.3rem;
-  padding: 0 0.3rem;
+  padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
   font-size: 0.85rem;
-  font-weight: 600;
+  text-align: start;
 }
 
 /* It starts under the checkbox of the task it belongs to. */
@@ -978,6 +997,7 @@ dialog .panel li:last-child {
   top: 0;
   z-index: 1;
   display: flex;
+  padding-top: 0.4rem;
   background: var(--desk);
 }
 
@@ -1272,7 +1292,7 @@ dt {
       display: contents;
     }
 
-    & .text {
+    & .name {
       flex-basis: 100%;
     }
 
@@ -1295,7 +1315,7 @@ dt {
   }
 
   .tabs {
-    padding: 0.25rem 1rem 0;
+    padding-inline: 1rem;
   }
 
   .tabs button {

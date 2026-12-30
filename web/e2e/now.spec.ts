@@ -107,7 +107,7 @@ test("a deadline passes back through the tasks that must come first", async ({ h
   await horizon.act({ type: "create", text: "Build the desk", prereqId: order, deadline: "2027-03-12" });
   const page = await desktop();
   // Three days are left between tasks unless the wait itself is longer.
-  await expect(list(page, "Next", "To do")).toHaveText([/Measure the room\s*Due Saturday\s*2 waiting/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Measure the room\s*2 waiting.*Due Saturday/]);
   await expect(list(page, "Next", "To do")).not.toContainText("for Order the desk");
   await expect(await queue(page, "Next", "Measure the room")).toHaveText([
     /Order the desk.*Due Tuesday/,
@@ -440,7 +440,7 @@ test("a task that must come first is an ordinary one, with a date of its own", a
   await form.getByLabel("Topic name").fill("New roof");
   await form.getByRole("button", { name: "Add task" }).click();
   // The task that has to wait leaves Next, and the one before it shows there for its date.
-  await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*1 waiting.*New roof/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*1 waiting.*Due Friday\s*New roof/]);
 
   await expect(await queue(page, "Next", "Get the second estimate")).toHaveText([/Compare quotes/]);
   await card(page, "New roof").getByRole("checkbox", { name: "Complete Get the second estimate" }).click();
@@ -521,6 +521,23 @@ test("a yearly date within a week stands out, and none shows a year", async ({ h
   expect(weights).toEqual(["700", "700", "400", "400"]);
 });
 
+test("the count of waiting tasks stands right after the name", async ({ horizon, desktop, phone }) => {
+  const { tasks } = await horizon.topic("Trip", "soon", "Get photos");
+  const [photos = ""] = tasks;
+  await horizon.act({ type: "edit", taskId: photos, rev: await horizon.rev(photos), deadline: "2027-03-05" });
+  await horizon.act({ type: "create", text: "Get the visa", prereqId: photos });
+  for (const page of [await desktop(), await phone()]) {
+    const next = card(page, "Next");
+    const name = await next.getByRole("button", { name: "Get photos", exact: true }).boundingBox();
+    const count = await next.getByRole("button", { name: "1 waiting for Get photos" }).boundingBox();
+    if (!name || !count) throw new Error("not shown");
+    const gap = count.x - (name.x + name.width);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(12);
+    expect(Math.abs(count.y - name.y)).toBeLessThan(4);
+  }
+});
+
 test("a row outside its topic gives one date, and its count opens the topic in place", async ({ horizon, desktop }) => {
   const { home, tasks } = await horizon.topic("Trip", "eventually", "Get passport photos");
   const [photos = ""] = tasks;
@@ -528,7 +545,7 @@ test("a row outside its topic gives one date, and its count opens the topic in p
   await horizon.act({ type: "create", text: "Apply for the visa", home, prereqId: photos, deadline: "2027-03-08" });
   const page = await desktop();
   const inNow = list(page, "Next", "To do");
-  await expect(inNow).toHaveText([/^\s*Get passport photos\s*Due Friday\s*1 waiting for Get passport photos\s*Trip\s*⋯\s*⠿\s*$/]);
+  await expect(inNow).toHaveText([/^\s*Get passport photos\s*1 waiting for Get passport photos\s*Due Friday\s*Trip\s*⋯\s*⠿\s*$/]);
 
   const count = card(page, "Next").getByRole("button", { name: "1 waiting for Get passport photos" });
   await count.press("Enter");
@@ -570,7 +587,7 @@ test("highlighted tasks go first, whatever highlights them", async ({ horizon, p
   await expect(page.getByText("(high priority)")).toHaveCount(0);
 });
 
-test("a completed task from a past day is found in Settings, and reopens in its list", async ({ horizon, phone }) => {
+test("a completed task from a past day is found in the Archive, and reopens in its list", async ({ horizon, phone }) => {
   await horizon.addNow("Send the parcel");
   const page = await phone();
   await page.getByRole("checkbox", { name: "Complete Send the parcel" }).tap();
@@ -579,7 +596,7 @@ test("a completed task from a past day is found in Settings, and reopens in its 
   await page.reload();
   await expect(list(page, "Next", "Completed")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Settings" }).tap();
+  await page.getByRole("button", { name: "Archive", exact: true }).tap();
   await page.getByRole("dialog").getByText("Completed tasks").tap();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Wed, Mar 3" })).toBeVisible();
   await page.getByRole("button", { name: "Send the parcel" }).tap();
@@ -639,6 +656,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByRole("dialog").getByRole("heading", { level: 3 }).first()).toBeVisible();
     expect(await faint(), "Settings").toEqual([]);
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Archive", exact: true }).click();
+    await page.getByRole("dialog").getByText("Completed tasks").click();
+    await expect(page.getByRole("dialog").getByRole("heading", { level: 4 }).first()).toBeVisible();
+    expect(await faint(), "Archive").toEqual([]);
     await page.getByRole("button", { name: "Close" }).click();
     await tab(page, "Next").click();
     await details(page, "Send the letter");

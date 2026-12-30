@@ -191,11 +191,11 @@ test("a removed prerequisite can be replaced", async ({ horizon, desktop }) => {
   await expect(await queue(page, "Next", "New plan")).toHaveText([/Order a desk/]);
 });
 
-test("a removed task can be restored from Settings", async ({ horizon, desktop }) => {
+test("a removed task can be restored from the Archive", async ({ horizon, desktop }) => {
   await horizon.addNow("Water the plants");
   const page = await desktop();
   await menu(page, "Water the plants", "Remove");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByText("Removed tasks").click();
   // The row in Next can still be there for a moment.
   await page.getByRole("dialog").getByRole("button", { name: "Water the plants" }).click();

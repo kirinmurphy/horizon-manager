@@ -354,7 +354,7 @@ test("the keyboard follows a task to its list", async ({ horizon, desktop }) => 
   await expect(tab(page, "Soon")).toBeFocused();
 });
 
-test("a finished topic is archived with one press, and restored from Settings", async ({ horizon, desktop }) => {
+test("a finished topic is archived with one press, and restored from the Archive", async ({ horizon, desktop }) => {
   await horizon.topic("Bicycle", "soon", "Collect it");
   const page = await desktop();
   await openTopic(page, "Soon", "Bicycle");
@@ -364,7 +364,7 @@ test("a finished topic is archived with one press, and restored from Settings", 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(list(page, "Soon", "To do")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByRole("dialog").getByText("Archived topics").click();
   await page.getByRole("button", { name: "Restore Bicycle" }).click();
   await expect(page.getByRole("button", { name: "Restore Bicycle" })).toHaveCount(0);
@@ -446,7 +446,7 @@ test("deleting an archived topic asks first and keeps its completed tasks", asyn
   await horizon.act({ type: "complete", taskId: collect, rev: await horizon.rev(collect) });
   await horizon.act({ type: "archive_topic", topicId: id, rev: 1 });
   const page = await desktop();
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByRole("dialog").getByText("Archived topics").click();
   await page.getByRole("button", { name: "Delete Bicycle permanently" }).click();
   await page.getByRole("button", { name: "Delete topic permanently" }).click();

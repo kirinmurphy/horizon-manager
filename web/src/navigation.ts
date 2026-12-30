@@ -8,6 +8,7 @@ export type Overlay =
   | { kind: "link"; task: Task; prereq: Task }
   | { kind: "topic"; topic: TopicRow }
   | { kind: "new-topic"; list: TopicList }
+  | { kind: "archive" }
   | { kind: "data" };
 
 /** The part of a task's menu that is showing. */

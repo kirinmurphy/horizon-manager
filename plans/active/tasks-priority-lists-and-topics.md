@@ -489,6 +489,8 @@ None.
 - [x] The folded line of a held-up task takes up to three lines and cuts off the task's name — fixed (cce8af5)
 - [x] No test covers that imported topics and tasks share one order — fixed (cce8af5)
 - [x] Keyboard focus is lost after answering one of several things that hold a task up — fixed (51cd0f5)
+- [x] Undo or Dismiss in a dialog over an open topic loses keyboard focus — fixed (fdcf4be)
+- [x] Keyboard focus is lost in a task's details after "It came through" — fixed (fdcf4be)
 
 ### Verification
 
@@ -525,3 +527,5 @@ None.
 - Flat lists, validation pass 2 at 31b5470 (fresh-context subagent): no blocking findings, two actionable, above. Its note was also fixed in cce8af5: a title of three lines still covered a little of what had keyboard focus. The new import test fails when the ordering code is switched off. All 141 browser tests passed after the fixes.
 - GitHub checks passed at cce8af5, including browser tests in WebKit.
 - Flat lists, validation pass 3 at cce8af5 (fresh-context subagent): no blocking findings, one actionable, above. Its note was also fixed in 51cd0f5: the README did not describe the line that Now shows for a held-up task. The new test failed before the fix; all 142 browser tests passed after it.
+- GitHub checks passed at 51cd0f5, including browser tests in WebKit.
+- Flat lists, validation pass 4 at 51cd0f5 (fresh-context subagent): no blocking findings, two actionable, above. Its note, a long README line, was also fixed in fdcf4be. Because lost focus kept turning up one control at a time, fdcf4be catches it for any control that goes away or is disabled. The six new tests failed before the fix. All 148 browser tests passed after it, and the 16 keyboard tests passed 15 times each.

@@ -134,6 +134,5 @@ func (p *Planner) asks(l *Link) bool {
 
 // ready reports whether a task was waiting and no longer is.
 func (p *Planner) ready(t *Task) bool {
-	waits := p.waits()
-	return t.Open() && !p.blocked[t.ID] && len(waits.of[t.ID])+len(waits.conditions[t.ID]) > 0
+	return t.Open() && !p.blocked[t.ID] && len(p.waits().of[t.ID]) > 0
 }

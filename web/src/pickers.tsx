@@ -43,6 +43,8 @@ export const NO_DELAY: Delay = { kind: "days", n: 0 };
 
 export function DelayFields({ value, onChange }: { value: Delay; onChange: (delay: Delay) => void }) {
   const hint = useId();
+  // A link without a wait is saved without a unit.
+  const kind = value.kind || "days";
   return (
     <fieldset className="inline" aria-describedby={hint}>
       <legend>Once that is done, wait</legend>
@@ -54,13 +56,13 @@ export function DelayFields({ value, onChange }: { value: Delay; onChange: (dela
           max={3650}
           inputMode="numeric"
           value={value.n}
-          onChange={(event) => onChange({ ...value, n: Math.max(0, Math.trunc(Number(event.target.value))) })}
+          onChange={(event) => onChange({ kind, n: Math.max(0, Math.trunc(Number(event.target.value))) })}
         />
       </label>
       <label className="medium">
         Unit
         <select
-          value={value.kind || "days"}
+          value={kind}
           onChange={(event) => onChange({ ...value, kind: event.target.value as Delay["kind"] })}
         >
           <option value="days">days</option>

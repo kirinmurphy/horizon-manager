@@ -157,14 +157,14 @@ const changeData = (statements) => `	if raw, err := sql.Open("sqlite", filepath.
 		_, _ = raw.Exec("${statements}")
 		_ = raw.Close()
 	}`;
-const deleteTasks = changeData("DELETE FROM links; DELETE FROM conditions; DELETE FROM tasks");
+const deleteTasks = changeData("DELETE FROM links; DELETE FROM tasks");
 const refuseToServe = '	if *port != "" {\n		return errors.New("made-up failure")\n	}';
 
 const versions = {
   works: [(clone) => appendFileSync(join(clone, MAIN), "\n// A newer version.\n")],
   wontStart: [beforeOpening(refuseToServe)],
   upgradesThenFails: [
-    edit("internal/store/schema.go", "{run: nameAnnualEvents}}", "{run: nameAnnualEvents}, {sql: `CREATE TABLE later (id TEXT)`}}"),
+    edit("internal/store/schema.go", "{run: gatherLinkedTasks}}", "{run: gatherLinkedTasks}, {sql: `CREATE TABLE later (id TEXT)`}}"),
     afterOpening(refuseToServe),
   ],
   deletesTasks: [withSQL, beforeOpening(deleteTasks)],
@@ -645,7 +645,7 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     assert.equal(statSync(join(horizon.data, aside)).mode & 0o777, 0o700);
     assert.equal(statSync(join(horizon.data, aside, "planner.db")).mode & 0o777, 0o600);
     const upgraded = new DatabaseSync(join(horizon.data, aside, "planner.db"));
-    assert.equal(upgraded.prepare("PRAGMA user_version").get().user_version, 7);
+    assert.equal(upgraded.prepare("PRAGMA user_version").get().user_version, 8);
     upgraded.close();
   });
 

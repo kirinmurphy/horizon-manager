@@ -1,23 +1,18 @@
 import type { ReactNode } from "react";
-import type { AnnualReminder, Ask, Attention as AttentionData, Blocker, Checkin, Command, Held, Task } from "./api.ts";
-import { ActionButton } from "./ActionButton.tsx";
+import type { AnnualReminder, Ask, Attention as AttentionData, Blocker, Command, Held, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, dateLabel, dayLabel, nextFriday } from "./labels.ts";
+import { blockerLabel, dayLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { usePlanner } from "./usePlanner.ts";
-import { useTaskActions } from "./useTaskActions.ts";
 import { WaitAnswer } from "./WaitAnswer.tsx";
 
 /** What Now points out besides the tasks that can be started. */
 export function Attention({ attention }: { attention: AttentionData }) {
-  const { asks, held, checkins, annual } = attention;
+  const { asks, held, annual } = attention;
   return (
     <div className="attention">
       <Group title="Did it come through?" items={asks}>
         {(ask) => <AskItem key={ask.linkId} ask={ask} />}
-      </Group>
-      <Group title="Check in" items={checkins}>
-        {(checkin) => <CheckinItem key={checkin.conditionId} checkin={checkin} />}
       </Group>
       <Group title="Held up" items={held}>
         {(item) => <HeldItem key={item.task.id} held={item} />}
@@ -72,64 +67,21 @@ function HeldItem({ held: { task, blockers } }: { held: Held }) {
       <TaskLink task={task} before="Open" />
       {task.needed && <DateNote task={task} />}
       {blockers.map((blocker) => (
-        <HeldBy key={blocker.linkId ?? blocker.conditionId} task={task} blocker={blocker} />
+        <HeldBy key={blocker.linkId} task={task} blocker={blocker} />
       ))}
     </Reminder>
   );
 }
 
-/** One of the things that hold a task up, with its answers. */
+/** One of the waits that hold a task up, with its answers. */
 function HeldBy({ task, blocker }: { task: Task; blocker: Blocker }) {
   const { board } = usePlanner();
   const item = useKeptFocus<HTMLDivElement>();
   return (
     <div ref={item}>
       <span className="meta">{blockerLabel(blocker, board.settings.timeZone)}</span>
-      {blocker.linkId ? (
-        <WaitAnswer task={task} linkId={blocker.linkId} prereqText={blocker.text} yes="It came through" />
-      ) : (
-        <div className="choices">
-          <Got task={task} conditionId={blocker.conditionId} text={blocker.text} />
-        </div>
-      )}
+      <WaitAnswer task={task} linkId={blocker.linkId} prereqText={blocker.text} yes="It came through" />
     </div>
-  );
-}
-
-function CheckinItem({ checkin }: { checkin: Checkin }) {
-  const { board } = usePlanner();
-  const { on } = useTaskActions();
-  const { task, conditionId, text } = checkin;
-  const again = nextFriday(board.planningDate);
-  const setCheckin = (date: string, label: string) => void on(task, { type: "set_checkin", conditionId, checkin: date }, label);
-  return (
-    <Reminder title={`Any news on ${text}?`} reason="Check in">
-      <TaskLink task={task} before="Needed for" />
-      <DateNote task={task} />
-      <div className="choices">
-        <Got task={task} conditionId={conditionId} text={text} />
-        <ActionButton subject={task.id} type="button" onClick={() => setCheckin(again, `Ask about ${text} again`)}>
-          Ask again {dateLabel(again, board.planningDate)}
-        </ActionButton>
-        <ActionButton subject={task.id} type="button" onClick={() => setCheckin("", `Stop asking about ${text}`)}>
-          Stop asking
-        </ActionButton>
-      </div>
-    </Reminder>
-  );
-}
-
-/** Says that something outside Horizon has arrived. */
-function Got({ task, conditionId, text }: { task: Task; conditionId?: string; text: string }) {
-  const { on } = useTaskActions();
-  return (
-    <ActionButton
-      subject={task.id}
-      type="button"
-      onClick={() => void on(task, { type: "resolve_condition", conditionId }, `Stop waiting for ${text}`)}
-    >
-      Got {text}
-    </ActionButton>
   );
 }
 

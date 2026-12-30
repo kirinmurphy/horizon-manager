@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openTopic, openWaiting, queue, reminders, tab, test, typeDate } from "./horizon.ts";
+import { card, closeTopic, details, expect, list, menu, openTopic, queue, reminders, tab, test, typeDate } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -88,23 +88,20 @@ test("two outdated changes each get their question", async ({ horizon, desktop }
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeEnabled();
 });
 
-test("a typed check-in date is saved once, when it is complete", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addNow("Alpha");
-  await horizon.act({
-    type: "add_condition",
-    taskId: id,
-    rev: (await horizon.task(id)).task.rev,
-    text: "the estimate",
-    checkin: "2099-03-05",
-  });
+test("a typed date to ask again is saved once, when it is complete", async ({ horizon, desktop }) => {
+  const [alpha = ""] = await horizon.addNow("Alpha");
+  const bravo = await horizon.act({ type: "create", text: "Bravo", prereqId: alpha, delay: { kind: "days", n: 5 } });
+  await horizon.act({ type: "complete", taskId: alpha, rev: await horizon.rev(alpha) });
   const page = await desktop();
-  await openWaiting(page, "Soon");
-  const dialog = await details(page, "Alpha");
-  await dialog.getByLabel("Check in on").focus();
+  await openTopic(page, "Soon", "Bravo");
+  const dialog = await details(page, "Bravo");
+  await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
+  await dialog.getByLabel("Ask again on").focus();
+  const before = (await horizon.task(bravo)).history.length;
   await typeDate(page, "12", "24", "2098");
   await page.keyboard.press("Enter");
-  await expect(dialog.getByText("Changed a check-in")).toHaveCount(1);
-  expect((await horizon.task(id)).task.blockers?.[0]?.checkin).toBe("2098-12-24");
+  await expect.poll(async () => (await horizon.task(bravo)).task.blockers?.[0]?.asksAt).toContain("2098-12-24");
+  expect((await horizon.task(bravo)).history).toHaveLength(before + 1);
 });
 
 test("the keyboard keeps its place", async ({ horizon, desktop }) => {
@@ -149,7 +146,8 @@ test("tasks ticked off in quick succession are all completed", async ({ horizon,
   // Completing Alpha changes Charlie too, which is still this page's own doing.
   await queue(page, "Now", "Alpha");
   await menu(page, "Charlie", "Highlight");
-  await expect(list(page, "Now", "Completed")).toHaveCount(2);
   await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/);
+  await closeTopic(page, "Charlie");
+  await expect(list(page, "Now", "Completed")).toHaveCount(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

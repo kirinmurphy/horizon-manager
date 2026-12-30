@@ -68,7 +68,7 @@ func loadState(tx *sql.Tx) (*planner.State, error) {
 	}
 	s.LastDate = planner.Date(last)
 	for _, load := range []func(*sql.Tx, *planner.State) error{
-		loadTopics, loadTasks, loadLinks, loadConditions, loadAnnual, loadContacts,
+		loadTopics, loadTasks, loadLinks, loadAnnual, loadContacts,
 	} {
 		if err := load(tx, s); err != nil {
 			return nil, err
@@ -139,20 +139,6 @@ func loadLinks(tx *sql.Tx, s *planner.State) error {
 	})
 }
 
-func loadConditions(tx *sql.Tx, s *planner.State) error {
-	return each(tx, "SELECT id, task_id, text, resolved, resolved_at, checkin_on FROM conditions", func(r *sql.Rows) error {
-		c := &planner.Condition{}
-		var resolved string
-		err := r.Scan(&c.ID, &c.TaskID, &c.Text, &c.Resolved, &resolved, &c.CheckinOn)
-		if err != nil {
-			return err
-		}
-		s.Conditions[c.ID] = c
-		c.ResolvedAt, err = parseTime(resolved)
-		return err
-	})
-}
-
 func loadAnnual(tx *sql.Tx, s *planner.State) error {
 	return each(tx, `SELECT id, name, month, day, notice_days, settled_for, settled_on, rev
 		FROM annual`, func(r *sql.Rows) error {
@@ -178,12 +164,11 @@ func loadContacts(tx *sql.Tx, s *planner.State) error {
 
 // snapshot is a value copy of a loaded state, used to write only what changed.
 type snapshot struct {
-	tasks      map[string]planner.Task
-	topics     map[string]planner.Topic
-	links      map[string]planner.Link
-	conditions map[string]planner.Condition
-	annual     map[string]planner.Annual
-	contacts   map[string]planner.Contact
+	tasks    map[string]planner.Task
+	topics   map[string]planner.Topic
+	links    map[string]planner.Link
+	annual   map[string]planner.Annual
+	contacts map[string]planner.Contact
 }
 
 func copyValues[T any](m map[string]*T) map[string]T {
@@ -195,7 +180,7 @@ func copyValues[T any](m map[string]*T) map[string]T {
 }
 
 func takeSnapshot(s *planner.State) snapshot {
-	return snapshot{copyValues(s.Tasks), copyValues(s.Topics), copyValues(s.Links), copyValues(s.Conditions),
+	return snapshot{copyValues(s.Tasks), copyValues(s.Topics), copyValues(s.Links),
 		copyValues(s.Annual), copyValues(s.Contacts)}
 }
 
@@ -227,7 +212,7 @@ func topicContentOf(t planner.Topic) planner.Topic {
 }
 
 // saveState writes the difference between before and s, giving every task whose
-// content, links or conditions changed a new revision. Revisions come from one
+// content or links changed a new revision. Revisions come from one
 // ever-increasing sequence, so a value is never reused.
 func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) error {
 	seq, err := revSeq(tx)
@@ -237,19 +222,12 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 	next := func() int64 { seq++; return seq }
 
 	links, removedLinks := diff(before.links, s.Links)
-	conditions, removedConditions := diff(before.conditions, s.Conditions)
 	touched := map[string]bool{}
 	for _, l := range links {
 		touched[l.TaskID] = true
 	}
 	for _, id := range removedLinks {
 		touched[before.links[id].TaskID] = true
-	}
-	for _, c := range conditions {
-		touched[c.TaskID] = true
-	}
-	for _, id := range removedConditions {
-		touched[before.conditions[id].TaskID] = true
 	}
 	for id, t := range s.Tasks {
 		old, existed := before.tasks[id]
@@ -289,12 +267,6 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 			return err
 		}
 	}
-	for _, c := range conditions {
-		if _, err := tx.Exec("INSERT OR REPLACE INTO conditions VALUES (?,?,?,?,?,?)", c.ID, c.TaskID, c.Text,
-			c.Resolved, formatTime(c.ResolvedAt), c.CheckinOn); err != nil {
-			return err
-		}
-	}
 	for _, a := range annual {
 		a.Rev = next()
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO annual (id, name, month, day, notice_days, settled_for,
@@ -311,7 +283,7 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 		}
 	}
 	for table, ids := range map[string][]string{
-		"links": removedLinks, "conditions": removedConditions, "tasks": removedTasks,
+		"links": removedLinks, "tasks": removedTasks,
 		"topics": removedTopics, "annual": removedAnnual, "contacts": removedContacts,
 	} {
 		for _, id := range ids {

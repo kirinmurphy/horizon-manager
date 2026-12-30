@@ -425,7 +425,7 @@ test("what is typed for a topic is still there after the topic moves", async ({ 
 test("a task waiting for a removed topic's task is offered only tasks that stay", async ({ horizon, desktop }) => {
   const { tasks } = await horizon.topic("Trip", "soon", "Book the train", "Pack the bags");
   const [train = ""] = tasks;
-  const [water = ""] = await horizon.add({ kind: "soon" }, "Water the plants", "Call the neighbor");
+  const [water = ""] = (await horizon.topic("Garden", "soon", "Water the plants", "Call the neighbor")).tasks;
   await horizon.act({ type: "link", taskId: water, prereqId: train, rev: await horizon.rev(water) });
   const page = await desktop();
   await tab(page, "Soon").click();
@@ -436,8 +436,9 @@ test("a task waiting for a removed topic's task is offered only tasks that stay"
   await expect(question.getByRole("list").getByRole("button")).toHaveText([/Call the neighbor/]);
   await question.getByRole("button", { name: /Call the neighbor/ }).click();
   await question.getByRole("button", { name: "Continue" }).click();
-  await expect(page.locator(".topic")).toHaveCount(0);
-  await expect(await queue(page, "Soon", "Call the neighbor")).toHaveText([/Water the plants/]);
+  await expect(list(page, "Soon", "To do")).toHaveText([/Garden/]);
+  await openTopic(page, "Soon", "Garden");
+  await expect(await queue(page, "Garden", "Call the neighbor")).toHaveText([/Water the plants/]);
 });
 
 test("deleting an archived topic asks first and keeps its completed tasks", async ({ horizon, desktop }) => {
@@ -522,10 +523,11 @@ test("tasks sit under the one they wait for, even if that one waits too", async 
   const [pack = "", book = "", choose = ""] = tasks;
   await horizon.act({ type: "link", taskId: pack, prereqId: book, rev: await horizon.rev(pack) });
   await horizon.act({ type: "link", taskId: book, prereqId: choose, rev: await horizon.rev(book) });
-  await horizon.act({ type: "add_condition", taskId: choose, rev: await horizon.rev(choose), text: "the school calendar" });
+  const [calendar = ""] = (await horizon.topic("School", "soon", "Ask for the calendar")).tasks;
+  await horizon.act({ type: "link", taskId: choose, prereqId: calendar, rev: await horizon.rev(choose) });
   const page = await phone();
   await openTopic(page, "Soon", "Trip");
-  await expect(card(page, "Trip")).toContainText("1 waiting on something else");
+  await expect(card(page, "Trip")).toContainText("1 waiting");
   await expect(page.getByRole("button", { name: "2 waiting for Choose the dates" })).toHaveAttribute("aria-expanded", "true");
   await expect(await queue(page, "Trip", "Choose the dates")).toHaveText([/Book the train/, /Pack the bags/]);
   await expect(card(page, "Trip").getByRole("button", { name: "Actions for Pack the bags" })).toHaveCount(1);

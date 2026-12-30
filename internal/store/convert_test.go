@@ -118,7 +118,17 @@ func TestCardsBecomeLists(t *testing.T) {
 		if held == inNow {
 			held = inSoon
 		}
-		for id, want := range map[string]planner.Home{"free": c.want, "dated": c.want, "held": held, "done": c.want, "removed": c.want} {
+		// Tasks that wait for each other now share a topic, in the list of the free one.
+		if topic := r.task("free").Home; topic.Kind == planner.InTopic {
+			list := held
+			if c.want == inNow {
+				equal(t, what+" stays in Now", r.task("free").InNow, true)
+			}
+			equal(t, what+" topic", []any{r.topic(topic).Topic.Name, r.topic(topic).Topic.List, r.task("held").Home}, []any{"Text of held", list.Kind, topic})
+		} else {
+			t.Fatalf("%s: linked tasks are apart", what)
+		}
+		for id, want := range map[string]planner.Home{"dated": c.want, "done": c.want, "removed": c.want} {
 			equal(t, what+" "+id, r.task(id).Home, want)
 		}
 		equal(t, what+" deadline", r.task("free").Deadline, c.deadline)
@@ -214,9 +224,10 @@ func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			equal(t, "records", []int{len(e.Tasks), len(e.Links), len(e.Conditions), len(e.Annual), len(e.Contacts), len(e.Topics)},
-				[]int{3, 1, 1, 2, 1, 0})
-			equal(t, "events", len(e.History), 3+3)
+			equal(t, "records", []int{len(e.Tasks), len(e.Links), len(e.Annual), len(e.Contacts), len(e.Topics)},
+				[]int{3, 1, 2, 1, 1})
+			equal(t, "what a removed task waited for", e.Tasks["gone"].Note, "Waited for a reply")
+			equal(t, "events", len(e.History), 3+3+3)
 			equal(t, "settings", e.Settings, planner.Settings{TimeZone: testZone, DueSoonDays: 9, GapDays: 3, AnnualNotice: 4})
 			equal(t, "birthday", *e.Annual["b"], planner.Annual{ID: "b", Name: "Sam Example Birthday", Month: 3, Day: 5,
 				SettledFor: "2027-03-05", Rev: e.Annual["b"].Rev})
@@ -232,7 +243,7 @@ func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
 		}
 		check(r.s)
 		history := r.detail("second").History
-		last := history[len(history)-1]
+		last := history[len(history)-2] // before it joined its topic
 		equal(t, "converted entry", []any{last.Action, last.Source, last.From, last.To}, []any{"converted", planner.Rule, "day:2027-03-03", "soon"})
 		equal(t, "old entry", history[1].From, "day:2027-03-01")
 		equal(t, "retry", r.do(planner.Command{ID: "old-action", Type: "complete", TaskID: "second"}).Duplicate, true)
@@ -284,6 +295,61 @@ func TestTheTypeOfAYearlyDateJoinsItsName(t *testing.T) {
 	equal(t, "names", names, []string{"Sam Birthday", "Dan and Em Anniversary", "Renew the pass", "Robin’s BIRTHDAY"})
 	equal(t, "still settled", len(r.board().Attention.AnnualDone), 1)
 	equal(t, "own notice", *r.annual()[0].Notice, 4)
+}
+
+func TestOutsideWaitsBecomeTasksAndLinkedTasksShareATopic(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	trip := r.newTopic("Trip", planner.Eventually)
+	roofer := r.add(inSoon, "Choose a roofer")
+	pack := r.add(trip, "Pack")
+	bake, eat := r.add(inEventually, "Bake"), r.add(inEventually, "Eat")
+	bags := r.add(inNow, "Buy bags")
+	alone := r.add(inSoon, "Alone")
+	finished := r.add(inSoon, "Finished", func(c *planner.Command) { c.Note = ptr("By the door") })
+	complete(r, finished)
+	if err := r.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openDB(filepath.Join(r.opt.Dir, dbFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := func(task, prereq string) string {
+		return fmt.Sprintf(`INSERT INTO links (id, task_id, prereq_id, delay_kind, delay_n, ends_at, ask_on, released, detached_by, created_by)
+			VALUES ('%s-%s', '%s', '%s', '', 0, '', '', 0, '', '')`, task, prereq, task, prereq)
+	}
+	for _, statement := range []string{
+		`CREATE TABLE conditions (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) DEFERRABLE INITIALLY DEFERRED,
+			text TEXT NOT NULL, resolved INTEGER NOT NULL, resolved_at TEXT NOT NULL, checkin_on TEXT NOT NULL)`,
+		fmt.Sprintf(`INSERT INTO conditions VALUES ('a', '%s', 'the second estimate', 0, '', '2027-03-05'), ('b', '%s', 'a reply', 1, '', ''),
+			('c', '%s', 'the paint', 0, '', '')`, roofer, alone, finished),
+		link(eat, bake), link(pack, bags),
+		fmt.Sprintf("PRAGMA user_version=%d", len(migrations)-1),
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(statement, err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r.open()
+
+	topic := r.task(roofer).Home
+	v := r.topic(topic)
+	equal(t, "topic", []any{v.Topic.Name, v.Topic.List}, []any{"Choose a roofer", "soon"})
+	estimate := v.Open[0]
+	equal(t, "ordinary task", []any{len(v.Open), estimate.Text, estimate.Deadline, ids(v.Waiting)}, []any{1, "Get the second estimate", "2027-03-05", []string{roofer}})
+	complete(r, estimate.ID)
+	equal(t, "freed", r.task(roofer).Status, "open")
+
+	r.wantHome(bags, trip)
+	equal(t, "still in Now", ids(r.list(inNow).Open), []string{bags})
+	eaten := r.topic(r.task(bake).Home)
+	equal(t, "kept in Eventually", []any{eaten.Topic.Name, eaten.Topic.List, ids(eaten.Waiting)}, []any{"Eat", "eventually", []string{eat}})
+	r.wantHome(alone, inSoon)
+	equal(t, "nothing new to wait for", r.task(alone).Status, "open")
+	equal(t, "note", r.task(finished).Note, "By the door\nWaited for the paint")
 }
 
 func TestAFailedConversionLeavesTheOldPlannerUsable(t *testing.T) {

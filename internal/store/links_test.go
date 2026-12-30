@@ -18,7 +18,8 @@ func TestFollowUpWaitsForItsPrerequisite(t *testing.T) {
 	shelves := r.add(inSoon, "Order shelves")
 	r.on(shelves, planner.Command{Type: "link", PrereqID: measure})
 
-	v := r.list(inSoon)
+	topic := r.task(desk).Home
+	v := r.list(topic)
 	equal(t, "actionable", ids(v.Open), []string{measure})
 	equal(t, "waiting", ids(v.Waiting), []string{desk, shelves})
 	r.refused(planner.CodeBlocked, planner.Command{Type: "complete", TaskID: desk, Rev: ptr(r.task(desk).Rev)})
@@ -29,15 +30,15 @@ func TestFollowUpWaitsForItsPrerequisite(t *testing.T) {
 	equal(t, "unchanged", r.task(measure).Rev, before)
 
 	complete(r, measure)
-	equal(t, "actionable", ids(r.list(inSoon).Open), []string{desk, shelves})
+	equal(t, "actionable", ids(r.list(topic).Open), []string{desk, shelves})
 	equal(t, "unlocks", r.count(desk, "unlocked")+r.count(shelves, "unlocked"), 2)
 
 	complete(r, shelves)
 	r.on(measure, planner.Command{Type: "reopen", Undo: true})
-	v = r.list(inSoon)
+	v = r.list(topic)
 	equal(t, "waiting again", ids(v.Waiting), []string{desk})
 	equal(t, "finished stays finished", ids(v.Completed), []string{shelves})
-	equal(t, "history", r.history(measure), []string{"created", "completed", "completion_undone"})
+	equal(t, "history", r.history(measure), []string{"created", "joined_topic", "completed", "completion_undone"})
 }
 
 func TestATaskListsTheQueueBehindIt(t *testing.T) {
@@ -47,14 +48,14 @@ func TestATaskListsTheQueueBehindIt(t *testing.T) {
 	build := r.add(inEventually, "Build the desk", after(desk, planner.Delay{}))
 	r.on(build, planner.Command{Type: "link", PrereqID: measure})
 	paint := r.add(inEventually, "Paint the desk", after(build, planner.Delay{}))
-	equal(t, "queue", ids(r.list(inNow).Open[0].Queue), []string{build, desk, paint})
+	equal(t, "queue", ids(r.list(inNow).Open[0].Queue), []string{desk, build, paint})
 
 	// Until the wait is answered, the finished task still leads to the desk.
 	complete(r, measure)
 	equal(t, "after completing", ids(r.list(inNow).Completed[0].Queue), []string{desk, build, paint})
 	r.on(desk, planner.Command{Type: "end_wait", LinkID: r.task(desk).Blockers[0].LinkID})
 	equal(t, "after the answer", len(r.list(inNow).Completed[0].Queue), 0)
-	equal(t, "behind the desk", ids(r.list(inSoon).Open[0].Queue), []string{build, paint})
+	equal(t, "behind the desk", ids(r.list(r.task(desk).Home).Open[0].Queue), []string{build, paint})
 }
 
 func TestWaitsAskAndNeverEndByThemselves(t *testing.T) {
@@ -87,7 +88,7 @@ func TestWaitsAskAndNeverEndByThemselves(t *testing.T) {
 	equal(t, "answered", []any{r.task(calendar).Status, r.task(calendar).Ready}, []any{"open", true})
 	r.on(calendar, planner.Command{Type: "end_wait", LinkID: link, Undo: true})
 	equal(t, "undone", len(r.board().Attention.Asks), 2)
-	equal(t, "history", r.history(calendar), []string{"created", "linked", "blocked", "wait_ended", "unlocked", "wait_end_undone", "blocked"})
+	equal(t, "history", r.history(calendar), []string{"created", "linked", "joined_topic", "blocked", "wait_ended", "unlocked", "wait_end_undone", "blocked"})
 }
 
 func TestMoreTimeAsksAgainLater(t *testing.T) {
@@ -169,32 +170,35 @@ func TestWaitingWorkNeverReachesNow(t *testing.T) {
 	}
 	r.refused(planner.CodeBlocked, planner.Command{Type: "create", Text: ptr("New"), Home: &inNow, PrereqID: first})
 
-	// Starting to wait takes a task out of Now: a new link, something outside,
-	// a reopened prerequisite.
+	// Starting to wait takes a task out of Now: a new link, a new
+	// task before it, a reopened prerequisite.
 	single, both := r.add(inNow, "Single"), r.add(topic, "Both")
 	r.move(both, inNow)
 	r.on(single, planner.Command{Type: "link", PrereqID: first})
-	r.on(both, planner.Command{Type: "add_condition", Text: ptr("a reply")})
-	outOfNow(single, inSoon)
+	r.on(both, planner.Command{Type: "create_before", Text: ptr("Get a reply")})
+	outOfNow(single, topic)
 	outOfNow(both, topic)
 	complete(r, first)
-	outOfNow(single, inSoon)
+	outOfNow(single, topic)
 	r.move(single, inNow)
 	r.on(first, planner.Command{Type: "reopen"})
-	outOfNow(single, inSoon)
+	outOfNow(single, topic)
 
 	// So does taking back a move or a removal, and restoring.
 	free := r.add(inNow, "Free")
-	moved := r.move(free, inEventually).ID
 	r.on(free, planner.Command{Type: "link", PrereqID: first})
+	complete(r, first)
+	r.move(free, inNow)
+	moved := r.move(free, inEventually).ID
+	r.on(first, planner.Command{Type: "reopen"})
 	r.do(planner.Command{Type: "undo_move", TaskID: free, Rev: ptr(r.task(free).Rev), UndoActionID: moved})
-	outOfNow(free, inSoon)
+	outOfNow(free, topic)
 	complete(r, first)
 	r.move(single, inNow)
 	r.on(single, planner.Command{Type: "remove"})
 	r.on(first, planner.Command{Type: "reopen"})
 	r.on(single, planner.Command{Type: "restore"})
-	outOfNow(single, inSoon)
+	outOfNow(single, topic)
 
 	link := r.task(single).Blockers[0].LinkID
 	removal := r.nextID()
@@ -202,7 +206,7 @@ func TestWaitingWorkNeverReachesNow(t *testing.T) {
 		link: {Do: "release"}, r.task(free).Blockers[0].LinkID: {Do: "release"}, r.task(next).Blockers[0].LinkID: {Do: "release"}}})
 	r.move(single, inNow)
 	r.do(planner.Command{Type: "undo_remove", UndoActionID: removal})
-	outOfNow(single, inSoon)
+	outOfNow(single, topic)
 }
 
 func TestAFollowUpStartsBesideTheTaskItFollows(t *testing.T) {
@@ -212,24 +216,27 @@ func TestAFollowUpStartsBesideTheTaskItFollows(t *testing.T) {
 		return r.do(planner.Command{Type: "create", Text: ptr("Next"), PrereqID: id}).SubjectID
 	}
 	r.wantHome(follow(r.add(topic, "Photos")), topic)
-	r.wantHome(follow(r.add(inEventually, "Someday")), inEventually)
-	r.wantHome(follow(r.add(inNow, "Today")), inSoon)
+	for home, list := range map[planner.Home]planner.HomeKind{inEventually: planner.Eventually, inNow: planner.Soon} {
+		first := r.add(home, "First")
+		together := r.task(follow(first)).Home
+		r.wantHome(first, together)
+		equal(t, "list of the new topic", r.topic(together).Topic.List, list)
+	}
 	r.refused(planner.CodeInvalid, planner.Command{Type: "create", Text: ptr("Nowhere")})
 }
 
-func TestCloseWorkHeldUpByTheOutsideIsNamedInNow(t *testing.T) {
+func TestCloseWorkHeldUpByAWaitIsNamedInNow(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	first, other := r.add(inSoon, "Submit"), r.add(inSoon, "Something else")
 	next := r.add(inEventually, "Book", due("2027-03-20"), after(first, planner.Delay{Kind: planner.DelayDays, N: 14}))
 	r.on(next, planner.Command{Type: "link", PrereqID: other})
-	r.on(next, planner.Command{Type: "add_condition", Text: ptr("the quote"), Checkin: ptr("2027-03-16")})
 	complete(r, first)
 	equal(t, "early", len(r.visit("2027-03-12 09:00").Attention.Held), 0)
 	held := r.visit("2027-03-13 09:00").Attention.Held
-	equal(t, "one line", []any{len(held), held[0].Task.ID, held[0].Date, len(held[0].Blockers)}, []any{1, next, "2027-03-20", 2})
-	// What Horizon asks about, or reminds to check, has its own line.
+	equal(t, "one line", []any{len(held), held[0].Task.ID, held[0].Date, len(held[0].Blockers)}, []any{1, next, "2027-03-20", 1})
+	// What Horizon asks about has its own line.
 	a := r.visit("2027-03-16 09:00").Attention
-	equal(t, "own lines", []int{len(a.Held), len(a.Asks), len(a.Checkins)}, []int{0, 1, 1})
+	equal(t, "own lines", []int{len(a.Held), len(a.Asks)}, []int{0, 1})
 }
 
 func TestDayDelaysFollowTheTimeZone(t *testing.T) {
@@ -271,39 +278,90 @@ func TestSeveralRequirements(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	visit := r.add(inSoon, "Site visit")
 	id := r.add(inSoon, "Compare quotes", after(visit, planner.Delay{Kind: planner.DelayHours, N: 24}))
-	r.on(id, planner.Command{Type: "add_condition", Text: ptr("the estimate"), Checkin: ptr("2027-03-05")})
+	r.on(id, planner.Command{Type: "create_before", Text: ptr("Get the estimate"), Deadline: ptr("2027-03-05")})
+	estimate := r.task(id).Blockers[1].PrereqID
+	equal(t, "an ordinary task", []any{r.task(estimate).Text, r.task(estimate).Deadline, r.task(estimate).Topic}, []any{"Get the estimate", "2027-03-05", "Compare quotes"})
 	complete(r, visit)
 	r.at("2027-03-02 10:00")
 	r.on(id, planner.Command{Type: "end_wait", LinkID: r.task(id).Blockers[0].LinkID})
 	r.restart()
 	equal(t, "estimate still missing", r.task(id).Status, "waiting")
-
-	b := r.visit("2027-03-05 09:00")
-	equal(t, "check-ins", len(b.Attention.Checkins), 1)
-	x := b.Attention.Checkins[0]
-	equal(t, "check-in", []any{x.Task.ID, x.Text, x.Due}, []any{id, "the estimate", "2027-03-05"})
-	// Acknowledging the reminder leaves the task waiting.
-	r.on(id, planner.Command{Type: "set_checkin", ConditionID: x.ConditionID, Checkin: ptr("2027-03-12")})
-	equal(t, "check-ins", len(r.board().Attention.Checkins), 0)
-	equal(t, "status", r.task(id).Status, "waiting")
-	r.on(id, planner.Command{Type: "resolve_condition", ConditionID: x.ConditionID})
+	complete(r, estimate)
 	equal(t, "status", r.task(id).Status, "open")
 	equal(t, "unlocks", r.count(id, "unlocked"), 1)
+	r.refused(planner.CodeConflict, planner.Command{Type: "create_before", TaskID: id, Rev: ptr(int64(1)), Text: ptr("Unseen")})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "create_before", TaskID: id, Rev: ptr(r.task(id).Rev), Text: ptr(" ")})
+}
+
+func TestLinkedTasksShareATopic(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	above, estimate, below := r.add(inSoon, "Above"), r.add(inSoon, "Get an estimate"), r.add(inSoon, "Below")
+	r.move(estimate, inNow)
+	r.move(estimate, inSoon)
+	roofer := r.add(inEventually, "Choose a roofer")
+	photos := r.add(inNow, "Take photos")
+	r.on(roofer, planner.Command{Type: "link", PrereqID: estimate})
+	topic := r.task(roofer).Home
+	equal(t, "named after the last task", []any{r.task(roofer).Topic, r.task(estimate).Home}, []any{"Choose a roofer", topic})
+	equal(t, "in the place of its first task", r.list(inSoon).Order, []string{above, below, topic.TopicID})
+	equal(t, "nothing left alone", []int{len(r.list(inSoon).Waiting), len(r.list(inEventually).Waiting)}, []int{0, 0})
+
+	// A single task joins, and stays in Now while it can start.
+	r.on(estimate, planner.Command{Type: "link", PrereqID: photos})
+	r.wantHome(photos, topic)
+	equal(t, "still in Now", ids(r.list(inNow).Open), []string{photos})
+	equal(t, "history", r.history(photos), []string{"created", "joined_topic"})
+
+	// The first task of a topic decides for a follow-up too, and a list that all
+	// of them are in is kept.
+	bake := r.add(inEventually, "Bake")
+	eat := r.add(inEventually, "Eat", after(bake, planner.Delay{}))
+	equal(t, "topic in Eventually", []any{r.task(eat).Topic, r.task(bake).Home, len(r.list(inEventually).Topics)}, []any{"Eat", r.task(eat).Home, 1})
+
+	// Tasks of different topics stay where they are.
+	other := r.newTopic("Garden", planner.Soon)
+	dig := r.add(other, "Dig")
+	r.on(dig, planner.Command{Type: "link", PrereqID: roofer})
+	r.wantHome(dig, other)
+	r.wantHome(roofer, topic)
+
+	// Nothing waits behind a finished task, so there is nothing to follow.
+	done, free := r.add(inSoon, "Done"), r.add(inSoon, "Free")
+	complete(r, done)
+	r.on(free, planner.Command{Type: "link", PrereqID: done})
+	r.wantHome(free, inSoon)
+}
+
+func TestTasksTakenOutOfTheirTopicComeAlongAgain(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	a := r.add(inSoon, "A")
+	b := r.add(inSoon, "B", after(a, planner.Delay{}))
+	c := r.add(inSoon, "C", after(b, planner.Delay{}))
+	r.onTopic(r.task(a).Home, planner.Command{Type: "archive_topic", Choice: "keep"})
+	for _, id := range []string{a, b, c} {
+		r.wantHome(id, inSoon)
+	}
+	d := r.add(inSoon, "D")
+	r.on(b, planner.Command{Type: "link", PrereqID: d})
+	topic := r.task(b).Home
+	equal(t, "name", r.task(b).Topic, "C")
+	for _, id := range []string{a, b, c, d} {
+		r.wantHome(id, topic)
+	}
 }
 
 func TestStoppingOneWaitKeepsTheOthers(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	first := r.add(inSoon, "Measure")
+	first, reply := r.add(inSoon, "Measure"), r.add(inSoon, "Get a reply")
 	id := r.add(inSoon, "Order", after(first, planner.Delay{}))
-	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a reply")})
-	link, condition := r.task(id).Blockers[0].LinkID, r.task(id).Blockers[1].ConditionID
+	r.on(id, planner.Command{Type: "link", PrereqID: reply})
+	link := r.task(id).Blockers[0].LinkID
 
 	r.on(id, planner.Command{Type: "unlink", LinkID: link})
 	equal(t, "still waiting for the reply", r.task(id).Status, "waiting")
-	r.on(id, planner.Command{Type: "resolve_condition", ConditionID: condition})
-	equal(t, "actionable", ids(r.list(inSoon).Open), []string{first, id})
-
-	r.on(id, planner.Command{Type: "reopen_condition", ConditionID: condition})
+	complete(r, reply)
+	equal(t, "actionable", ids(r.list(r.task(id).Home).Open), []string{first, id})
+	r.on(reply, planner.Command{Type: "reopen"})
 	equal(t, "waiting again", r.task(id).Status, "waiting")
 	r.refused(planner.CodeNotFound, planner.Command{Type: "unlink", LinkID: link, Rev: ptr(r.task(id).Rev)})
 }
@@ -339,13 +397,14 @@ func TestRemovingAPrerequisiteAsksFirst(t *testing.T) {
 	free := r.add(inSoon, "Released", after(gone, planner.Delay{}))
 	drop := r.add(inSoon, "Removed too", after(gone, planner.Delay{}))
 	swap := r.add(inSoon, "Replaced", after(gone, planner.Delay{Kind: planner.DelayDays, N: 1}))
-	r.on(free, planner.Command{Type: "add_condition", Text: ptr("a reply")})
+	r.on(free, planner.Command{Type: "create_before", Text: ptr("Get a reply")})
+	reply := r.task(free).Blockers[1].PrereqID
 
 	remove := planner.Command{Type: "remove", TaskID: gone, Rev: ptr(r.task(gone).Rev)}
 	e := r.refused(planner.CodeNeedsResolution, remove)
 	affected := e.Details.([]planner.Affected)
 	equal(t, "affected", len(affected), 3)
-	equal(t, "nothing changed", ids(r.list(inSoon).Waiting), []string{free, drop, swap})
+	equal(t, "nothing changed", ids(r.list(r.task(gone).Home).Waiting), []string{free, drop, swap})
 
 	answers := map[string]planner.Resolution{}
 	for _, a := range affected {
@@ -356,13 +415,13 @@ func TestRemovingAPrerequisiteAsksFirst(t *testing.T) {
 	remove.Resolutions = answers
 	ack := r.do(remove)
 	equal(t, "removed too", r.task(drop).Status, "archived")
-	equal(t, "keeps its other condition", r.task(free).Status, "waiting")
+	equal(t, "keeps its other wait", r.task(free).Status, "waiting")
 	b := r.task(swap).Blockers
 	equal(t, "replacement", []any{len(b), b[0].PrereqID, b[0].Delay.N}, []any{1, other, 1})
 
 	r.do(planner.Command{Type: "undo_remove", UndoActionID: ack.ID})
-	v := r.list(inSoon)
-	equal(t, "open", ids(v.Open), []string{gone, other})
+	v := r.list(r.task(gone).Home)
+	equal(t, "open", ids(v.Open), []string{gone, reply, other})
 	equal(t, "waiting", ids(v.Waiting), []string{free, drop, swap})
 	b = r.task(swap).Blockers
 	equal(t, "original link", []any{len(b), b[0].PrereqID}, []any{1, gone})

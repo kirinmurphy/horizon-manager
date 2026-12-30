@@ -96,14 +96,14 @@ them. A task stays where you put it until you move it.
 | Highlight a high-priority task | ⋯ menu | ⋯ menu, or press `c` on the task |
 | Move | ⋯ menu, or drag the handle to a tab or a topic | ⋯ menu, or drag the row to a tab or a topic |
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
+| Add a task that has to be done first | ⋯ menu | ⋯ menu |
 | See details, note and history | Tap the task | Click the task |
 
 Pressing `m` on a task opens its menu. Completing, moving and removing all offer Undo. Highlighted tasks go first:
 dragging a task in among them highlights it, and dragging it out removes the highlight.
 
-Each list is one flat list: highlighted tasks, then the rest in your order, then a folded line for tasks that wait on
-something else, and what you completed there today. Settings holds everything completed earlier, by date, and the
-tasks you removed, which you can restore.
+Each list is one flat list: highlighted tasks, then the rest in your order, and what you completed there today.
+Settings holds everything completed earlier, by date, and the tasks you removed, which you can restore.
 
 **Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Soon or Eventually, in the
 same order, so you can put it before or after any task that is not highlighted. Where a task has its checkbox, a topic
@@ -115,26 +115,30 @@ can also put one of them in Now: it is still one task, shown in both places. Whe
 offers to archive itself. Drag a topic to put it in order or in the other list, or use its ⋯ menu. Archiving a topic
 with open tasks asks whether to keep or remove them. Settings lists archived topics, to restore or delete.
 
+Tasks that wait for each other share a topic. When you link two tasks and one is in a topic, the other joins it. When
+neither is, they get a new topic, named after the last task, which you can rename. Tasks in different topics stay where
+they are, and a task in Now that can start stays there too.
+
 **Deadlines** do not move a task. From seven days ahead, a task you can start also shows in Now, with the list or topic
 it lives in. It comes after Now's own tasks, by date, and cannot be reordered there. Tasks show the time that is left,
 such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by itself,
 so it goes first. Point at the text, or open the task, for the exact deadline.
 
-**Waiting.** A task can wait for other tasks, for something outside Horizon, or both. It cannot be in Now until its
-turn comes, and its menu says what is in the way. If a task in Now starts to wait, it goes back to its topic, or to
-Soon. A task that others wait for shows how many. Press that to open its topic, or to list them if it is in none.
+**Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
+such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Now until its turn comes, and its
+menu says what is in the way. If a task in Now starts to wait, it leaves Now and stays in its topic. A task that others
+wait for shows how many. Press that to open their topic. If you take a waiting task out of its topic, its list shows it
+in a folded line at the end, such as “1 waiting”.
 
 - **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
   while 24 hours means exactly that. When the time is up, Now asks whether it came through, in one line that opens to
   show the answers. **Yes** frees the next task, and **More time** asks again on a day you choose. Nothing is freed
   until you say so. A link with no wait frees the next task at once, and it shows **Ready**.
-- **Outside Horizon.** For something like an estimate, you say when it arrives. An optional check-in date only
-  reminds you to ask, with a line in Now such as “Any news on the estimate?”.
 - **Worked-out dates.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
   three days, or the wait if that is longer, between one and the next. It shows as “Due Friday”, and in the topic as
   “Due Friday for Order the desk”. It brings a task into Now like a deadline.
-- **Held up.** When a task's date is close and it still waits for a set time or for something outside Horizon, Now shows
-  it as a folded line. Open the line to say that what it waits for has come.
+- **Held up.** When a task's date is close and it still waits for a set time, Now shows it as a folded line. Open the
+  line to say that what it waits for has come.
 - **At risk** means that the waits still ahead of a task end after its date. A wait in hours counts as whole days
   here and for worked-out dates, so an hour counts as a day until it starts.
 

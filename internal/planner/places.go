@@ -92,8 +92,7 @@ func (p *Planner) followUpHome(prereqID string) *Home {
 
 // refuseWaitingInNow names what keeps a task out of Now, if anything does.
 func (p *Planner) refuseWaitingInNow(t *Task) error {
-	waits := p.waits()
-	for _, l := range waits.of[t.ID] {
+	for _, l := range p.waits().of[t.ID] {
 		if l.Released {
 			continue
 		}
@@ -102,11 +101,6 @@ func (p *Planner) refuseWaitingInNow(t *Task) error {
 			return refuse(CodeBlocked, "It cannot go in Now yet: the wait after “"+prereq.Text+"” is not over.")
 		}
 		return refuse(CodeBlocked, "It cannot go in Now yet: it waits for “"+prereq.Text+"”.")
-	}
-	for _, c := range waits.conditions[t.ID] {
-		if !c.Resolved {
-			return refuse(CodeBlocked, "It cannot go in Now yet: it waits for "+c.Text+".")
-		}
 	}
 	return nil
 }

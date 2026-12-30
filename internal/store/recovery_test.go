@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -51,26 +50,9 @@ func TestStaleEditIsRefusedWhole(t *testing.T) {
 
 	// Changes that other work caused count as changes too.
 	seen = r.task(id).Rev
-	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a reply")})
+	r.on(id, planner.Command{Type: "create_before", Text: ptr("Get a reply")})
 	r.refused(planner.CodeConflict, planner.Command{Type: "complete", TaskID: id, Rev: &seen})
 	r.refused(planner.CodeInvalid, planner.Command{Type: "complete", TaskID: id})
-}
-
-func TestTogetherDevicesPassEachMidnightOnce(t *testing.T) {
-	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(inSoon, "Sweep")
-	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a broom"), Checkin: ptr("2027-03-03")})
-	r.at("2027-03-04 00:00")
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() {
-			if _, err := r.s.Board(); err != nil {
-				t.Error(err)
-			}
-		})
-	}
-	wg.Wait()
-	equal(t, "check-ins", r.count(id, "checkin_due"), 1)
 }
 
 func TestArchiveRestoreAndErase(t *testing.T) {
@@ -87,7 +69,7 @@ func TestArchiveRestoreAndErase(t *testing.T) {
 	r.visit("2027-03-08 09:00")
 	equal(t, "archive", func() []string { a, _ := r.s.Archive(); return ids(a.Tasks) }(), []string{id})
 	r.on(id, planner.Command{Type: "restore"})
-	r.wantHome(id, inNow)
+	equal(t, "still in Now", []any{r.task(id).InNow, r.task(id).Topic}, []any{true, "Follow-up"})
 
 	erase := planner.Command{Type: "erase", TaskID: id, Rev: ptr(r.task(id).Rev)}
 	r.refused(planner.CodeConfirm, erase)
@@ -125,7 +107,7 @@ func TestClearingHistoryKeepsTheRulesRunning(t *testing.T) {
 	r.refused(planner.CodeConfirm, planner.Command{Type: "clear_history", TaskID: idle})
 	r.do(planner.Command{Type: "clear_history", TaskID: idle, Confirm: true})
 	equal(t, "cleared", len(r.history(idle)), 0)
-	equal(t, "others kept", len(r.history(first)), 2)
+	equal(t, "others kept", len(r.history(first)), 3)
 	r.do(planner.Command{Type: "clear_history", Confirm: true})
 	info, err := r.s.DataInfo()
 	if err != nil {
@@ -147,7 +129,7 @@ func TestHistoryHoldsNoTypedContent(t *testing.T) {
 	r.move(id, topic)
 	r.onTopic(topic, planner.Command{Type: "save_topic", Name: ptr("Platypus")})
 	r.do(planner.Command{Type: "save_annual", Name: ptr("Possum"), Month: 3, Day: 1})
-	r.on(id, planner.Command{Type: "add_condition", Text: ptr("Dingo")})
+	r.on(id, planner.Command{Type: "create_before", Text: ptr("Dingo")})
 	r.do(planner.Command{Type: "save_contact", Name: ptr("Emu"), Flagged: ptr(true)})
 	e, err := r.s.Export()
 	if err != nil {

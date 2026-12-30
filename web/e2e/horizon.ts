@@ -172,7 +172,10 @@ export async function menu(page: Page, task: string, ...path: string[]) {
 }
 
 export async function details(page: Page, task: string): Promise<Locator> {
-  await page.getByRole("button", { name: task }).filter({ visible: true }).first().click();
+  // An open topic is over the lists, and can have the name of the task.
+  const open = page.getByRole("dialog");
+  const top = (await open.count()) > 0 ? open.last() : page;
+  await top.getByRole("button", { name: task }).filter({ visible: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Task" });
   await expect(dialog.getByRole("list", { name: "History" })).toBeVisible();
   return dialog;
@@ -189,7 +192,7 @@ export async function typeDate(page: Page, month: string, day: string, year: str
 }
 
 /** One group of the reminders that Now starts with. */
-export function reminders(page: Page, group: "Did it come through?" | "Check in" | "Held up" | "Yearly dates"): Locator {
+export function reminders(page: Page, group: "Did it come through?" | "Held up" | "Yearly dates"): Locator {
   return card(page, "Now").getByRole("region", { name: group });
 }
 
@@ -214,18 +217,20 @@ export async function closeTopic(page: Page, topic: string) {
   await expect(card(page, topic)).toHaveCount(0);
 }
 
-/** Opens the queue of tasks behind one that is in no topic, or finds it in an open topic, and returns its rows. */
+/** Shows the tasks behind another one, and returns their rows. From a list, that opens the topic they are in. */
 export async function queue(page: Page, cardName: string, task: string): Promise<Locator> {
   const toggle = card(page, cardName).getByRole("button", { name: `waiting for ${task}` });
-  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-  return card(page, cardName).getByRole("list", { name: `Waiting for ${task}` }).getByRole("listitem");
+  const opensTopic = (await toggle.getAttribute("aria-haspopup")) === "dialog";
+  if (opensTopic || (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  const shown = opensTopic ? page.getByRole("dialog") : card(page, cardName);
+  return shown.getByRole("list", { name: `Waiting for ${task}` }).getByRole("listitem");
 }
 
 /** Opens a list, and in it the tasks that wait for something it does not show. */
 export async function openWaiting(page: Page, cardName: "Soon" | "Eventually") {
   await tab(page, cardName).click();
   // Browsers give the line of a details element no role to find it by.
-  await card(page, cardName).locator("summary", { hasText: "waiting on something else" }).click();
+  await card(page, cardName).locator("summary", { hasText: /\d waiting/ }).click();
 }
 
 /** The handle that a finger drags a task by. Screen readers do not see it. */

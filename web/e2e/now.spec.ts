@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Home } from "../src/api.ts";
-import { card, closeTopic, details, drag, expect, list, menu, openReminders, openTopic, openWaiting, queue, reminders, tab, test, type Horizon } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, list, menu, openReminders, openTopic, queue, reminders, tab, test, type Horizon } from "./horizon.ts";
 
 // The fixed clock reads Wednesday 3 March 2027, 15:00 UTC.
 const NOW = { kind: "now" } as const;
@@ -182,15 +182,17 @@ test("a finished wait asks before the next task can start", async ({ horizon, ph
   const page = await phone();
   const asks = reminders(page, "Did it come through?");
   await expect(asks).toContainText("Did “Order the desk” come through?");
-  await openWaiting(page, "Soon");
-  await expect(list(page, "Soon", "Waiting")).toHaveText([/Build the desk/]);
+  await openTopic(page, "Soon", "Build the desk");
+  await expect(list(page, "Build the desk", "Waiting")).toHaveText([/Build the desk/]);
+  await closeTopic(page, "Build the desk");
 
   await tab(page, "Now").tap();
   await openReminders(page, "Did it come through?");
   await asks.getByRole("button", { name: "Yes, “Order the desk” came through" }).tap();
   await expect(asks).toHaveCount(0);
-  await tab(page, "Soon").tap();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Build the desk\s*Ready/]);
+  await openTopic(page, "Soon", "Build the desk");
+  await expect(list(page, "Build the desk", "To do")).toHaveText([/Build the desk\s*Ready/]);
+  await closeTopic(page, "Build the desk");
   await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
   await tab(page, "Now").tap();
   await expect(asks).toBeVisible();
@@ -271,17 +273,13 @@ test("the keyboard keeps its place when a wait is given more time", async ({ hor
   await expect(tab(page, "Now")).toBeFocused();
 });
 
-test("a question about a wait or a check-in shows the date of the task behind it", async ({ horizon, desktop }) => {
+test("a question about a wait shows the date of the task behind it", async ({ horizon, desktop }) => {
   const [order = ""] = await horizon.add(SOON, "Order the desk");
   await horizon.act({ type: "create", text: "Build the desk", prereqId: order, delay: { kind: "days", n: 2 }, deadline: "2027-03-04" });
   await horizon.act({ type: "complete", taskId: order, rev: await horizon.rev(order) });
-  const offers = await horizon.act({ type: "create", text: "Compare offers", home: SOON });
-  await horizon.act({ type: "add_condition", taskId: offers, rev: await horizon.rev(offers), text: "the estimate", checkin: "2027-03-05" });
-  await horizon.act({ type: "create", text: "Choose a builder", prereqId: offers, deadline: "2027-03-10" });
   horizon.setClock("2027-03-05T09:00:00Z");
   const page = await desktop();
   await expect(reminders(page, "Did it come through?")).toContainText("Due yesterday, at risk");
-  await expect(reminders(page, "Check in")).toContainText("Due Sunday for Choose a builder");
 });
 
 test("the button that adds a task keeps its word whole", async ({ phone, desktop }) => {
@@ -300,25 +298,28 @@ test("a task that waits with a close date says what holds it up", async ({ horiz
   const [order = ""] = await horizon.add(SOON, "Order the desk");
   await horizon.act({ type: "create", text: "Build the desk", prereqId: order, delay: { kind: "days", n: 5 }, deadline: "2027-03-06" });
   await horizon.act({ type: "complete", taskId: order, rev: await horizon.rev(order) });
-  const offers = await horizon.act({ type: "create", text: "Compare offers", home: SOON, deadline: "2027-03-05" });
-  await horizon.act({ type: "add_condition", taskId: offers, rev: await horizon.rev(offers), text: "the estimate" });
   const page = await desktop();
   const held = reminders(page, "Held up").getByRole("listitem");
-  await expect(held.filter({ hasText: "Compare offers" })).toContainText("Due Friday");
-  await expect(held.filter({ hasText: "Build the desk" })).toContainText("Due Saturday, at risk");
+  await expect(held).toHaveText([/Build the desk.*Due Saturday, at risk/]);
 
   await openReminders(page, "Held up");
-  await held.getByRole("button", { name: "Got the estimate" }).click();
-  await expect(held).toHaveCount(1);
-  await expect(list(page, "Now", "To do")).toHaveText([/Compare offers/]);
   await held.getByRole("button", { name: "It came through, “Order the desk” came through" }).click();
   await expect(held).toHaveCount(0);
-  await expect(list(page, "Now", "To do")).toHaveText([/Compare offers/, /Build the desk/]);
+  await expect(list(page, "Now", "To do")).toHaveText([/Build the desk/]);
 });
 
+/** Adds a task that has to wait a day after others, which are done. */
+async function afterWaits(horizon: Horizon, text: string, ...before: string[]) {
+  const task = await horizon.act({ type: "create", text, home: SOON });
+  for (const prereqId of await horizon.add(SOON, ...before)) {
+    await horizon.act({ type: "link", taskId: task, prereqId, rev: await horizon.rev(task), delay: { kind: "days", n: 1 } });
+    await horizon.act({ type: "complete", taskId: prereqId, rev: await horizon.rev(prereqId) });
+  }
+  return task;
+}
+
 test("a held-up task is one line, which opens to say what its date is for", async ({ horizon, phone, desktop }) => {
-  const desk = await horizon.act({ type: "create", text: "Order the standing desk for the new office", home: SOON });
-  await horizon.act({ type: "add_condition", taskId: desk, rev: await horizon.rev(desk), text: "the estimate" });
+  const desk = await afterWaits(horizon, "Order the standing desk for the new office", "Ask for the estimate");
   await horizon.act({ type: "create", text: "Move the computer to the new office", prereqId: desk, deadline: "2027-03-08" });
   await horizon.addNow("Alpha");
   for (const page of [await phone(), await desktop()]) {
@@ -334,20 +335,18 @@ test("a held-up task is one line, which opens to say what its date is for", asyn
 });
 
 test("the keyboard goes on to what else holds a task up", async ({ horizon, desktop }) => {
-  const desk = await horizon.act({ type: "create", text: "Order the desk", home: SOON, deadline: "2027-03-05" });
-  for (const text of ["the estimate", "the permit", "the measurements"]) {
-    await horizon.act({ type: "add_condition", taskId: desk, rev: await horizon.rev(desk), text });
-  }
+  const desk = await afterWaits(horizon, "Order the desk", "Estimate", "Permit", "Measurements");
+  await horizon.act({ type: "edit", taskId: desk, rev: await horizon.rev(desk), deadline: "2027-03-05" });
   const page = await desktop();
   const held = reminders(page, "Held up");
-  const got = (text: string) => held.getByRole("button", { name: `Got ${text}` });
+  const got = (text: string) => held.getByRole("button", { name: `It came through, “${text}” came through` });
   await openReminders(page, "Held up");
-  await got("the permit").press("Enter");
-  await expect(got("the permit")).toHaveCount(0);
-  await expect(got("the measurements")).toBeFocused();
+  await got("Permit").press("Enter");
+  await expect(got("Permit")).toHaveCount(0);
+  await expect(got("Measurements")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(got("the measurements")).toHaveCount(0);
-  await expect(got("the estimate")).toBeFocused();
+  await expect(got("Measurements")).toHaveCount(0);
+  await expect(got("Estimate")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(held).toHaveCount(0);
   await expect(tab(page, "Now")).toBeFocused();
@@ -356,8 +355,7 @@ test("the keyboard goes on to what else holds a task up", async ({ horizon, desk
 test("the keyboard keeps its place in a task as what it used goes away", async ({ horizon, desktop }) => {
   await finishedWait(horizon);
   const page = await desktop();
-  await tab(page, "Soon").click();
-  await openWaiting(page, "Soon");
+  await openTopic(page, "Soon", "Build the desk");
   const dialog = await details(page, "Build the desk");
   const wait = dialog.getByRole("button", { name: "Open “Order the desk”" });
   await dialog.getByRole("button", { name: "Change wait" }).press("Enter");
@@ -376,18 +374,6 @@ test("the keyboard keeps its place in a task as what it used goes away", async (
   await expect(dialog.getByRole("heading", { name: "Task", exact: true })).toBeFocused();
 });
 
-test("the keyboard keeps its place as a check-in date is saved", async ({ horizon, desktop }) => {
-  const [desk = ""] = await horizon.add(SOON, "Order the desk");
-  await horizon.act({ type: "add_condition", taskId: desk, rev: await horizon.rev(desk), text: "the estimate" });
-  const page = await desktop();
-  await tab(page, "Soon").click();
-  await openWaiting(page, "Soon");
-  const dialog = await details(page, "Order the desk");
-  await dialog.getByLabel("Check in on").fill("2027-03-20");
-  await dialog.getByRole("button", { name: "Save date" }).press("Enter");
-  await expect(dialog.getByLabel("Check in on")).toBeFocused();
-});
-
 test("the keyboard keeps its place as a task is reopened", async ({ horizon, desktop }) => {
   const [alpha = ""] = await horizon.addNow("Alpha");
   await horizon.act({ type: "complete", taskId: alpha, rev: await horizon.rev(alpha) });
@@ -397,26 +383,22 @@ test("the keyboard keeps its place as a task is reopened", async ({ horizon, des
   await expect(dialog.getByRole("button", { name: "Show in Now" })).toBeFocused();
 });
 
-test("a check-in reminds without ending the wait", async ({ horizon, desktop }) => {
+test("a task that must come first is an ordinary one, with a date of its own", async ({ horizon, desktop }) => {
   await horizon.addNow("Compare quotes");
   const page = await desktop();
-  await menu(page, "Compare quotes", "Wait for something else…");
-  await page.getByLabel("Waiting for").fill("the estimate");
-  await page.getByLabel("Remind me to check in").check();
-  await expect(page.getByLabel("Check in on")).toHaveValue("2027-03-05");
-  await page.getByRole("button", { name: "Start waiting" }).click();
-  // A task that has to wait leaves Now.
-  await expect(list(page, "Now", "To do")).toHaveCount(0);
+  await menu(page, "Compare quotes", "Add a task to do first…");
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Task to do first").fill("Get the second estimate");
+  await form.getByLabel("Deadline").fill("2027-03-05");
+  await expect(form).toContainText("“Compare quotes” waits for “Get the second estimate”");
+  await expect(form).toContainText("They will share a topic.");
+  await form.getByRole("button", { name: "Add task" }).click();
+  // The task that has to wait leaves Now, and the one before it shows there for its date.
+  await expect(list(page, "Now", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*1 waiting.*Compare quotes/]);
 
-  horizon.setClock("2027-03-05T09:00:00Z");
-  await page.reload();
-  const checkin = reminders(page, "Check in");
-  await expect(checkin).toContainText("Any news on the estimate?");
-  await openReminders(page, "Check in");
-  await checkin.getByRole("button", { name: "Ask again Fri, Mar 12" }).click();
-  await expect(checkin).toHaveCount(0);
-  await openWaiting(page, "Soon");
-  await expect(list(page, "Soon", "Waiting")).toHaveText([/Compare quotes\s*Waiting for the estimate/]);
+  await expect(await queue(page, "Now", "Get the second estimate")).toHaveText([/Compare quotes/]);
+  await card(page, "Compare quotes").getByRole("checkbox", { name: "Complete Get the second estimate" }).click();
+  await expect(list(page, "Compare quotes", "To do")).toHaveText([/Compare quotes\s*Ready/]);
 });
 
 test("a yearly date is added, reminds before its day, and is ticked off", async ({ horizon, phone }) => {

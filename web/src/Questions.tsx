@@ -279,10 +279,7 @@ function LatestTask({ task }: { task: Task }) {
       {task.blockers
         ?.filter((blocker) => !blocker.satisfied)
         .map((blocker) => (
-          <dd key={blocker.linkId ?? blocker.conditionId}>
-            {blockerLabel(blocker, board.settings.timeZone)}
-            {blocker.checkin && `, check in ${dateLabel(blocker.checkin, today)}`}
-          </dd>
+          <dd key={blocker.linkId}>{blockerLabel(blocker, board.settings.timeZone)}</dd>
         ))}
     </dl>
   );
@@ -301,7 +298,6 @@ function Draft({ command }: { command: Command }) {
         ["Deadline", command.deadline && `${dateLabel(command.deadline, today)} ${command.deadlineTime ?? ""}`],
         ["Deadline time", command.deadline === undefined ? command.deadlineTime : undefined],
         ["List", command.list ? LIST_NAMES[command.list] : command.home && (command.name === undefined ? homeName(command.home, board) : undefined)],
-        ["Check in", command.checkin && dateLabel(command.checkin, today)],
         ["Ask again", command.askOn && dateLabel(command.askOn, today)],
         ["Wait", command.delay && delayLabel(command.delay)],
       ]}

@@ -12,11 +12,6 @@ export function addDays(date: string, days: number): string {
   return new Date(parse(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** The date of the next Friday after `date`. */
-export function nextFriday(date: string): string {
-  return addDays(date, ((5 - parse(date).getUTCDay() + 6) % 7) + 1);
-}
-
 function format(date: string, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat(undefined, { timeZone: "UTC", ...options }).format(parse(date));
 }
@@ -162,7 +157,6 @@ export function instantLabel(instant: string, zone: string): string {
 }
 
 export function blockerLabel(blocker: Blocker, zone: string): string {
-  if (blocker.kind === "external") return `Waiting for ${blocker.text}`;
   if (blocker.asks) return `Did “${blocker.text}” come through?`;
   if (blocker.asksAt) return `Waits after ${blocker.text}. Horizon asks ${instantLabel(blocker.asksAt, zone)}`;
   const delay = delayLabel(blocker.delay);
@@ -180,6 +174,7 @@ const ACTIONS: Record<string, string> = {
   reopened: "Reopened",
   converted: "Moved from its card to the new lists:",
   moved: "Moved",
+  joined_topic: "Joined the tasks it is linked to:",
   put_in_now: "Put in Now",
   taken_from_now: "Taken out of Now",
   left_now: "Left Now because it has to wait",

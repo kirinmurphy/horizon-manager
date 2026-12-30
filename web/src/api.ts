@@ -16,19 +16,17 @@ export interface Delay {
   n: number;
 }
 
+/** A task that another waits for, or waited for. */
 export interface Blocker {
-  kind: "task" | "external";
   text: string;
-  linkId?: string;
-  prereqId?: string;
+  linkId: string;
+  prereqId: string;
   prereqDone?: boolean;
   delay?: Delay;
   /** When a running wait is over, so that Horizon asks about it. */
   asksAt?: string;
   /** Whether it is over already. */
   asks?: boolean;
-  conditionId?: string;
-  checkin?: string;
   satisfied: boolean;
 }
 
@@ -106,17 +104,10 @@ export interface Ask {
   prereqText: string;
 }
 
-/** A waiting task whose date is close, and what has not arrived yet. */
+/** A waiting task whose date is close, and the running waits before it. */
 export interface Held {
   task: Task;
   blockers: Blocker[];
-}
-
-export interface Checkin {
-  task: Task;
-  conditionId: string;
-  text: string;
-  due: string;
 }
 
 /** A yearly date that Now shows. */
@@ -141,7 +132,6 @@ export interface Annual {
 export interface Attention {
   asks: Ask[];
   held: Held[];
-  checkins: Checkin[];
   annual: AnnualReminder[];
   /** What was checked off today. */
   annualDone: AnnualReminder[];
@@ -234,8 +224,6 @@ export interface Command {
   linkId?: string;
   delay?: Delay;
   askOn?: string;
-  conditionId?: string;
-  checkin?: string;
   resolutions?: Record<string, Resolution>;
   undoActionId?: string;
   annualId?: string;

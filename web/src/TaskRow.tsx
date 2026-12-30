@@ -181,7 +181,7 @@ function Waits({ task, behind, zone }: { task: Task; behind?: Task; zone: string
     ?.filter((blocker) => !blocker.satisfied)
     .filter(({ prereqId, delay, asksAt }) => !behind || prereqId !== behind.id || delay?.n || asksAt)
     .map((blocker) => (
-      <small key={blocker.linkId ?? blocker.conditionId} className="waits">
+      <small key={blocker.linkId} className="waits">
         {blockerLabel(blocker, zone)}
       </small>
     ));

@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import type { Delay, Home, ListView, Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { blockerLabel, isHighlighted, isIn, LIST_NAMES, nextFriday, topicsOf } from "./labels.ts";
+import { blockerLabel, isHighlighted, isIn, LIST_NAMES, topicsOf } from "./labels.ts";
 import { useNavigation, type MenuStep } from "./navigation.ts";
 import { stepTarget } from "./order.ts";
 import { DelayFields, NO_DELAY, TaskPicker } from "./pickers.tsx";
@@ -22,7 +22,7 @@ export function TaskMenu({ task, list, start }: { task: Task; list: ListView | n
       {step === "topic" && <MoveToTopic task={task} />}
       {step === "follow-up" && <FollowUp task={task} />}
       {step === "wait-task" && <WaitForTask task={task} />}
-      {step === "wait-other" && <WaitForOther task={task} />}
+      {step === "before" && <AddBefore task={task} />}
       {step !== "actions" && step !== start && (
         <footer>
           <button type="button" onClick={() => setStep(start)}>
@@ -67,11 +67,11 @@ function Actions({ task, list, onStep }: { task: Task; list: ListView | null; on
       <button type="button" onClick={() => onStep("follow-up")}>
         Add a follow-up task…
       </button>
+      <button type="button" onClick={() => onStep("before")}>
+        Add a task to do first…
+      </button>
       <button type="button" onClick={() => onStep("wait-task")}>
         Wait for another task…
-      </button>
-      <button type="button" onClick={() => onStep("wait-other")}>
-        Wait for something else…
       </button>
       <button type="button" className="danger" onClick={run(() => actions.remove(task))}>
         Remove
@@ -201,6 +201,7 @@ function FollowUp({ task }: { task: Task }) {
       <p className="preview">
         “{text || "The follow-up"}” waits for “{task.text}”
       </p>
+      <SharedTopic tasks={[task]} />
       <DelayFields value={delay} onChange={setDelay} />
       <footer>
         <ActionButton type="submit">Add follow-up</ActionButton>
@@ -212,7 +213,7 @@ function FollowUp({ task }: { task: Task }) {
 function WaitForTask({ task }: { task: Task }) {
   const [prereq, setPrereq] = useState<Task | null>(null);
   if (prereq) return <LinkForm task={task} prereq={prereq} />;
-  const linked = task.blockers?.flatMap((blocker) => blocker.prereqId ?? []) ?? [];
+  const linked = task.blockers?.map((blocker) => blocker.prereqId) ?? [];
   return <TaskPicker label={`“${task.text}” waits for`} offers={(other) => other.id !== task.id && !linked.includes(other.id)} onPick={setPrereq} />;
 }
 
@@ -232,6 +233,7 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
       <p className="preview">
         “{task.text}” waits for “{prereq.text}”
       </p>
+      <SharedTopic tasks={[task, prereq]} />
       <DelayFields value={delay} onChange={setDelay} />
       <footer>
         <button type="submit">Link them</button>
@@ -243,45 +245,40 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
   );
 }
 
-function WaitForOther({ task }: { task: Task }) {
-  const { board } = usePlanner();
+/** Says where linked tasks go, unless each has a topic already. */
+function SharedTopic({ tasks }: { tasks: Task[] }) {
+  if (tasks.every((task) => task.home.kind === "topic")) return null;
+  return <p className="muted">They will share a topic.</p>;
+}
+
+/** Adds a task that this one waits for, such as getting an estimate. */
+function AddBefore({ task }: { task: Task }) {
   const { open } = useNavigation();
   const { on } = useTaskActions();
   const [text, setText] = useState("");
-  const [remind, setRemind] = useState(false);
-  const [checkin, setCheckin] = useState(nextFriday(board.planningDate));
-  const submit = useSubmit({ text, remind, checkin }, () => open(null));
+  const [deadline, setDeadline] = useState("");
+  const submit = useSubmit({ text, deadline }, () => open(null));
   const save = (event: FormEvent) => {
     event.preventDefault();
-    void submit(() =>
-      on(task, { type: "add_condition", text, checkin: remind ? checkin : "" }, `Make “${task.text}” wait for ${text}`),
-    );
+    void submit(() => on(task, { type: "create_before", text, deadline }, `Add “${text}” before “${task.text}”`));
   };
   return (
     <form onSubmit={save}>
-      <h3>Wait for something else</h3>
+      <h3>Add a task to do first</h3>
       <label>
-        Waiting for
-        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="the estimate" required maxLength={2000} />
+        Task to do first
+        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Get an estimate" required maxLength={2000} />
       </label>
-      <label className="option">
-        <input type="checkbox" checked={remind} onChange={(event) => setRemind(event.target.checked)} />
-        Remind me to check in
+      <label>
+        Deadline
+        <input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} />
       </label>
-      {remind && (
-        <label>
-          Check in on
-          <input
-            type="date"
-            min={board.planningDate}
-            value={checkin}
-            onChange={(event) => setCheckin(event.target.value)}
-            required
-          />
-        </label>
-      )}
+      <p className="preview">
+        “{task.text}” waits for “{text || "the new task"}”
+      </p>
+      <SharedTopic tasks={[task]} />
       <footer>
-        <ActionButton type="submit">Start waiting</ActionButton>
+        <ActionButton type="submit">Add task</ActionButton>
       </footer>
     </form>
   );

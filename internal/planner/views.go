@@ -9,9 +9,8 @@ import (
 	"time"
 )
 
-// Blocker is one thing a task waits for, or waited for.
+// Blocker is a task that another waits for, or waited for.
 type Blocker struct {
-	Kind       string `json:"kind"` // task or external
 	Text       string `json:"text"`
 	LinkID     string `json:"linkId,omitempty"`
 	PrereqID   string `json:"prereqId,omitempty"`
@@ -19,11 +18,9 @@ type Blocker struct {
 	Delay      *Delay `json:"delay,omitempty"`
 	// AsksAt is when a running wait is over, so that Horizon asks about it. Asks
 	// says that it is over already.
-	AsksAt      *time.Time `json:"asksAt,omitempty"`
-	Asks        bool       `json:"asks,omitempty"`
-	ConditionID string     `json:"conditionId,omitempty"`
-	Checkin     Date       `json:"checkin,omitempty"`
-	Satisfied   bool       `json:"satisfied"`
+	AsksAt    *time.Time `json:"asksAt,omitempty"`
+	Asks      bool       `json:"asks,omitempty"`
+	Satisfied bool       `json:"satisfied"`
 }
 
 type TaskView struct {
@@ -108,13 +105,6 @@ type TopicView struct {
 	Earlier []TaskView `json:"earlier"`
 }
 
-type CheckinView struct {
-	Task        TaskView `json:"task"`
-	ConditionID string   `json:"conditionId"`
-	Text        string   `json:"text"`
-	Due         Date     `json:"due"`
-}
-
 // AskView asks whether what a finished task led to has come.
 type AskView struct {
 	Task       TaskView `json:"task"`
@@ -122,8 +112,8 @@ type AskView struct {
 	PrereqText string   `json:"prereqText"`
 }
 
-// HeldView is a waiting task whose date is close, with what only the owner can
-// say has arrived.
+// HeldView is a waiting task whose date is close, with the running waits that only
+// the owner can end early.
 type HeldView struct {
 	Task     TaskView  `json:"task"`
 	Date     Date      `json:"-"` // what the lines are sorted by
@@ -134,7 +124,6 @@ type HeldView struct {
 type Attention struct {
 	Asks      []AskView        `json:"asks"`
 	Held      []HeldView       `json:"held"`
-	Checkins  []CheckinView    `json:"checkins"`
 	Annual    []AnnualReminder `json:"annual"`
 	FollowUps []ContactView    `json:"followUps"`
 	// What was checked off today stays in view, so that it can be undone.
@@ -206,19 +195,12 @@ func (p *Planner) View(t *Task) TaskView {
 	for _, l := range waits.of[t.ID] {
 		v.Blockers = append(v.Blockers, p.linkView(l))
 	}
-	for _, c := range waits.conditions[t.ID] {
-		v.Blockers = append(v.Blockers, conditionView(c))
-	}
 	return v
-}
-
-func conditionView(c *Condition) Blocker {
-	return Blocker{Kind: "external", Text: c.Text, ConditionID: c.ID, Checkin: c.CheckinOn, Satisfied: c.Resolved}
 }
 
 func (p *Planner) linkView(l *Link) Blocker {
 	prereq, delay := p.State.Tasks[l.PrereqID], l.Delay
-	b := Blocker{Kind: "task", Text: prereq.Text, LinkID: l.ID, PrereqID: l.PrereqID,
+	b := Blocker{Text: prereq.Text, LinkID: l.ID, PrereqID: l.PrereqID,
 		PrereqDone: prereq.Done, Delay: &delay, Satisfied: l.Released}
 	if prereq.Done && !l.Released {
 		at := p.asksAt(l)
@@ -404,17 +386,12 @@ func (p *Planner) Board() Board {
 }
 
 func (p *Planner) attention() Attention {
-	a := Attention{Asks: []AskView{}, Held: []HeldView{}, Checkins: []CheckinView{},
+	a := Attention{Asks: []AskView{}, Held: []HeldView{},
 		FollowUps: []ContactView{}, FollowUpsDone: []ContactView{}}
 	a.Annual, a.AnnualDone = p.annualReminders()
 	for _, l := range p.sortedLinks() {
 		if t := p.State.Tasks[l.TaskID]; l.DetachedBy == "" && t.Open() && p.asks(l) {
 			a.Asks = append(a.Asks, AskView{p.View(t), l.ID, p.State.Tasks[l.PrereqID].Text})
-		}
-	}
-	for _, c := range p.sortedConditions() {
-		if t := p.State.Tasks[c.TaskID]; t.Open() && p.checkinDue(c) {
-			a.Checkins = append(a.Checkins, CheckinView{p.View(t), c.ID, c.Text, c.CheckinOn})
 		}
 	}
 	a.Held = append(a.Held, p.held()...)
@@ -428,13 +405,8 @@ func (p *Planner) attention() Attention {
 	return a
 }
 
-func (p *Planner) checkinDue(c *Condition) bool {
-	return !c.Resolved && c.CheckinOn != "" && c.CheckinOn <= p.today
-}
-
-// held lists the waiting tasks whose date is close while a running wait or
-// something outside Horizon is in the way. Waits that are over and check-ins that
-// are due have lines of their own.
+// held lists the waiting tasks whose date is close while a running wait is in the
+// way. Waits that are over have lines of their own.
 func (p *Planner) held() []HeldView {
 	var out []HeldView
 	dates, waits := p.schedule(), p.waits()
@@ -446,11 +418,6 @@ func (p *Planner) held() []HeldView {
 		for _, l := range waits.of[t.ID] {
 			if !l.Released && p.State.Tasks[l.PrereqID].Done && !p.asks(l) {
 				blockers = append(blockers, p.linkView(l))
-			}
-		}
-		for _, c := range waits.conditions[t.ID] {
-			if !c.Resolved && !p.checkinDue(c) {
-				blockers = append(blockers, conditionView(c))
 			}
 		}
 		if len(blockers) > 0 {

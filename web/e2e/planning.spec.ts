@@ -12,7 +12,9 @@ test("dragging with a mouse reorders, links and moves", async ({ horizon, deskto
   await drag(page, row("Bravo"), row("Alpha"), 0.5);
   await expect(page.getByText("“Bravo” waits for “Alpha”")).toBeVisible();
   await page.getByRole("button", { name: "Link them" }).click();
+  // Tasks that wait for each other share a topic, named after the last one.
   await expect(await queue(page, "Now", "Alpha")).toHaveText([/Bravo/]);
+  await closeTopic(page, "Bravo");
 
   await drag(page, row("Charlie"), tab(page, "Soon"), 0.5);
   await expect(page.getByRole("status")).toContainText("Moved “Charlie” to Soon");
@@ -21,7 +23,7 @@ test("dragging with a mouse reorders, links and moves", async ({ horizon, deskto
   await drag(page, row("Charlie"), tab(page, "Soon"), 0.5);
   await expect(card(page, "Now").getByRole("checkbox")).toHaveCount(1);
   await tab(page, "Soon").click();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Charlie/]);
+  await expect(list(page, "Soon", "To do")).toHaveText([/Bravo\s*1 ready/, /Charlie/]);
 });
 
 test("undoing a drop asks nothing again after its conflict was answered", async ({ horizon, desktop }) => {
@@ -138,9 +140,10 @@ test("a wait for another task can be found, changed and ended", async ({ horizon
   await expect(dialog.getByText("Waits for Measure the office, then 2 hours later")).toBeVisible();
   await dialog.getByRole("button", { name: "Stop waiting" }).click();
   await dialog.getByRole("button", { name: "Close" }).click();
+  // They keep their topic once neither waits.
+  await expect(list(page, "Order a desk", "To do")).toHaveText([/Measure the office/, /Order a desk/]);
+  await closeTopic(page, "Order a desk");
   await expect(list(page, "Now", "To do")).toHaveText([/Measure the office/, /Buy stamps/]);
-  await tab(page, "Soon").click();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Order a desk/]);
 });
 
 test("the keyboard reorders, highlights and completes", async ({ horizon, desktop }) => {
@@ -167,30 +170,15 @@ test("removing a prerequisite asks about the tasks behind it", async ({ horizon,
   const question = page.getByRole("dialog", { name: "Other tasks are waiting for this" });
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(await queue(page, "Now", "Measure the office")).toHaveCount(2);
+  await closeTopic(page, "Order a desk");
 
   await menu(page, "Measure the office", "Remove");
   await question.getByRole("group", { name: "Order a desk" }).getByLabel("Stop waiting for it").check();
   await question.getByRole("group", { name: "Order shelves" }).getByLabel("Remove this too").check();
   await question.getByRole("button", { name: "Continue" }).click();
   await expect(list(page, "Now", "To do")).toHaveCount(0);
-  await tab(page, "Soon").click();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Order a desk/]);
-});
-
-test("waiting for something outside Horizon", async ({ horizon, phone }) => {
-  await horizon.addNow("Compare quotes");
-  const page = await phone();
-  await menu(page, "Compare quotes", "Wait for something else…");
-  await page.getByLabel("Waiting for").fill("the estimate");
-  await page.getByLabel("Remind me to check in").check();
-  await page.getByRole("button", { name: "Start waiting" }).tap();
-  await openWaiting(page, "Soon");
-  await expect(list(page, "Soon", "Waiting")).toContainText(["Waiting for the estimate"]);
-
-  const dialog = await details(page, "Compare quotes");
-  await dialog.getByRole("button", { name: "Got the estimate" }).tap();
-  await dialog.getByRole("button", { name: "Close" }).tap();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Compare quotes/]);
+  await openTopic(page, "Soon", "Order a desk");
+  await expect(list(page, "Order a desk", "To do")).toHaveText([/Order a desk/]);
 });
 
 test("a removed prerequisite can be replaced", async ({ horizon, desktop }) => {
@@ -259,7 +247,9 @@ test("a waiting task cannot be put in Now, and says why", async ({ horizon, desk
   const { home, tasks } = await horizon.topic("Home office", "soon", "Measure the office");
   const [measure = ""] = tasks;
   await horizon.act({ type: "create", text: "Order a desk", home, prereqId: measure });
-  const shelves = await horizon.act({ type: "create", text: "Order shelves", home: { kind: "soon" }, prereqId: measure });
+  const shelves = await horizon.act({ type: "create", text: "Order shelves", prereqId: measure });
+  // Taken out of the topic, it still waits for a task in it.
+  await horizon.act({ type: "move", taskId: shelves, rev: await horizon.rev(shelves), home: { kind: "soon" } });
   const page = await desktop();
   await openTopic(page, "Soon", "Home office");
   await menu(page, "Order a desk");

@@ -65,7 +65,9 @@ async function fill(horizon: Horizon) {
   await horizon.act({ type: "create", text: `Then ${long}`, home, prereqId: first });
   await horizon.addNow("Alpha");
   const waits = await horizon.act({ type: "create", text: "Compare offers", home: { kind: "soon" }, deadline: "2027-03-05" });
-  await horizon.act({ type: "add_condition", taskId: waits, rev: await horizon.rev(waits), text: long, checkin: "2027-03-03" });
+  const [asked = ""] = await horizon.add({ kind: "soon" }, `Ask for ${long}`);
+  await horizon.act({ type: "link", taskId: waits, prereqId: asked, rev: await horizon.rev(waits), delay: { kind: "days", n: 1 } });
+  await horizon.act({ type: "complete", taskId: asked, rev: await horizon.rev(asked) });
   await horizon.act({ type: "save_annual", name: long, month: 3, day: 4 });
   const finished = await horizon.topic("Bicycle", "soon", "Collect it");
   const [collect = ""] = finished.tasks;
@@ -78,7 +80,7 @@ async function* screens(page: Page, topic: string) {
   for (const name of ["Now", "Soon", "Eventually", "Annually"] as const) {
     await tab(page, name).click();
     await expect(card(page, name)).toBeVisible();
-    if (name === "Now") await openReminders(page, "Check in");
+    if (name === "Now") await openReminders(page, "Held up");
     yield name;
   }
   await openTopic(page, "Soon", topic);

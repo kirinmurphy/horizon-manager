@@ -11,7 +11,7 @@ export type Overlay =
   | { kind: "data" };
 
 /** The part of a task's menu that is showing. */
-export type MenuStep = "actions" | "move" | "topic" | "follow-up" | "wait-task" | "wait-other";
+export type MenuStep = "actions" | "move" | "topic" | "follow-up" | "wait-task" | "before";
 
 export interface Navigation {
   open: (overlay: Overlay | null) => void;

@@ -113,8 +113,12 @@ func (p *Planner) link(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = p.addLink(t, c.PrereqID, c.Delay)
-	return t.ID, err
+	l, err := p.addLink(t, c.PrereqID, c.Delay)
+	if err != nil {
+		return "", err
+	}
+	p.gather(l)
+	return t.ID, nil
 }
 
 func (p *Planner) linkAt(c Command) (*Link, error) {
@@ -213,78 +217,6 @@ func (p *Planner) moreTime(c Command) (string, error) {
 	return l.TaskID, nil
 }
 
-// ---- external conditions ----
-
-func (p *Planner) addCondition(c Command) (string, error) {
-	t, err := p.openTaskAt(c.TaskID, c.Rev)
-	if err != nil {
-		return "", err
-	}
-	text, err := cleanText(c.Text, "What you are waiting for")
-	if err != nil {
-		return "", err
-	}
-	checkin, err := optionalDate(c.Checkin)
-	if err != nil {
-		return "", err
-	}
-	x := &Condition{ID: p.newID(), TaskID: t.ID, Text: text, CheckinOn: checkin}
-	p.State.Conditions[x.ID] = x
-	p.record(t.ID, "condition_added", Owner, Event{OtherID: x.ID, Data: map[string]any{"checkin": checkin}})
-	return t.ID, nil
-}
-
-func (p *Planner) conditionAt(c Command) (*Condition, error) {
-	x := p.State.Conditions[c.ConditionID]
-	if x == nil {
-		return nil, refuse(CodeNotFound, "That condition no longer exists.")
-	}
-	_, err := p.openTaskAt(x.TaskID, c.Rev)
-	return x, err
-}
-
-func (p *Planner) resolveCondition(c Command) (string, error) {
-	x, err := p.conditionAt(c)
-	if err != nil {
-		return "", err
-	}
-	if !x.Resolved {
-		x.Resolved, x.ResolvedAt = true, p.now
-		p.record(x.TaskID, "condition_resolved", Owner, Event{OtherID: x.ID})
-	}
-	return x.TaskID, nil
-}
-
-func (p *Planner) reopenCondition(c Command) (string, error) {
-	x, err := p.conditionAt(c)
-	if err != nil {
-		return "", err
-	}
-	if x.Resolved {
-		x.Resolved, x.ResolvedAt = false, time.Time{}
-		p.record(x.TaskID, "condition_reopened", Owner, Event{OtherID: x.ID})
-	}
-	return x.TaskID, nil
-}
-
-// setCheckin moves or clears a check-in. It never resolves the condition.
-func (p *Planner) setCheckin(c Command) (string, error) {
-	x, err := p.conditionAt(c)
-	if err != nil {
-		return "", err
-	}
-	next, err := optionalDate(c.Checkin)
-	if err != nil {
-		return "", err
-	}
-	if next != x.CheckinOn {
-		p.record(x.TaskID, "checkin_changed", Owner, Event{OtherID: x.ID,
-			Data: map[string]any{"from": x.CheckinOn, "to": next}})
-		x.CheckinOn = next
-	}
-	return x.TaskID, nil
-}
-
 // ---- removal ----
 
 // Affected is a task waiting on something the owner wants to remove.
@@ -360,9 +292,11 @@ func (p *Planner) archive(tasks []*Task, answers map[string]Resolution) error {
 			p.record(d.ID, "prerequisite_removed", Owner, Event{OtherID: r.ID,
 				Data: map[string]any{"outcome": answer.Do}})
 			if answer.Do == "replace" && p.linkBetween(d.ID, answer.ReplacementID) == nil {
-				if _, err := p.addLink(d, answer.ReplacementID, &l.Delay); err != nil {
+				replacement, err := p.addLink(d, answer.ReplacementID, &l.Delay)
+				if err != nil {
 					return err
 				}
+				p.gather(replacement)
 			}
 		}
 	}
@@ -462,11 +396,6 @@ func (p *Planner) erase(c Command) (string, error) {
 	for id, l := range p.State.Links {
 		if l.TaskID == t.ID || l.PrereqID == t.ID {
 			delete(p.State.Links, id)
-		}
-	}
-	for id, x := range p.State.Conditions {
-		if x.TaskID == t.ID {
-			delete(p.State.Conditions, id)
 		}
 	}
 	delete(p.State.Tasks, t.ID)

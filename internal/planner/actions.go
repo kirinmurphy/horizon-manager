@@ -41,12 +41,10 @@ type Command struct {
 	// Seen lists the open tasks the owner was asked about.
 	Seen []string `json:"seen,omitempty"`
 
-	PrereqID    string  `json:"prereqId,omitempty"`
-	LinkID      string  `json:"linkId,omitempty"`
-	Delay       *Delay  `json:"delay,omitempty"`
-	AskOn       *string `json:"askOn,omitempty"`
-	ConditionID string  `json:"conditionId,omitempty"`
-	Checkin     *string `json:"checkin,omitempty"`
+	PrereqID string  `json:"prereqId,omitempty"`
+	LinkID   string  `json:"linkId,omitempty"`
+	Delay    *Delay  `json:"delay,omitempty"`
+	AskOn    *string `json:"askOn,omitempty"`
 
 	// Resolutions answers, per link, what happens to work waiting on a task
 	// that is being removed.
@@ -98,15 +96,13 @@ type Resolution struct {
 type handler func(*Planner, Command) (string, error)
 
 var handlers = map[string]handler{
-	"create": (*Planner).create, "edit": (*Planner).edit,
+	"create": (*Planner).create, "create_before": (*Planner).createBefore, "edit": (*Planner).edit,
 	"complete": (*Planner).complete, "reopen": (*Planner).reopen,
 	"move": (*Planner).move, "undo_move": (*Planner).undoMove, "reorder": (*Planner).reorder, "mark": (*Planner).mark,
 	"save_topic": (*Planner).saveTopic, "move_topic": (*Planner).moveTopic, "reorder_topic": (*Planner).reorderTopic,
 	"archive_topic": (*Planner).archiveTopic, "restore_topic": (*Planner).restoreTopic, "delete_topic": (*Planner).deleteTopic,
 	"link": (*Planner).link, "unlink": (*Planner).unlink, "set_delay": (*Planner).setDelay,
 	"end_wait": (*Planner).endWait, "more_time": (*Planner).moreTime,
-	"add_condition": (*Planner).addCondition, "resolve_condition": (*Planner).resolveCondition,
-	"reopen_condition": (*Planner).reopenCondition, "set_checkin": (*Planner).setCheckin,
 	"remove": (*Planner).remove, "undo_remove": (*Planner).undoRemove,
 	"restore": (*Planner).restore, "erase": (*Planner).erase,
 	"clear_history": (*Planner).clearHistory,
@@ -256,14 +252,36 @@ func (p *Planner) create(c Command) (string, error) {
 	}
 	p.record(t.ID, "created", Owner, Event{To: home.String(), Data: data})
 	if c.PrereqID != "" {
-		if _, err := p.addLink(t, c.PrereqID, c.Delay); err != nil {
+		l, err := p.addLink(t, c.PrereqID, c.Delay)
+		if err != nil {
 			return "", err
 		}
 		if home.Kind == Now {
-			return t.ID, p.refuseWaitingInNow(t)
+			if err := p.refuseWaitingInNow(t); err != nil {
+				return "", err
+			}
 		}
+		p.gather(l)
 	}
 	return t.ID, nil
+}
+
+// createBefore adds a task that must be done before an existing one.
+func (p *Planner) createBefore(c Command) (string, error) {
+	next, err := p.openTaskAt(c.TaskID, c.Rev)
+	if err != nil {
+		return "", err
+	}
+	id, err := p.create(Command{Text: c.Text, Note: c.Note, Deadline: c.Deadline, DeadlineTime: c.DeadlineTime, Home: p.followUpHome(next.ID)})
+	if err != nil {
+		return "", err
+	}
+	l, err := p.addLink(next, id, c.Delay)
+	if err != nil {
+		return "", err
+	}
+	p.gather(l)
+	return next.ID, nil
 }
 
 func (p *Planner) edit(c Command) (string, error) {
@@ -320,7 +338,7 @@ func (p *Planner) complete(c Command) (string, error) {
 		return "", err
 	}
 	if p.blocked[t.ID] {
-		return "", refuse(CodeBlocked, "This task is still waiting on something else.")
+		return "", refuse(CodeBlocked, "This task is still waiting for something.")
 	}
 	t.Done, t.CompletedAt, t.CompletedOn = true, p.now, p.today
 	p.record(t.ID, "completed", Owner, Event{From: t.Home.String()})

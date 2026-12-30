@@ -15,8 +15,8 @@ test("an edit of something else leaves an older one as it is", () => {
   expect(leftToSave(older, { ...older, taskId: "b" })).toBe(older);
   const move = { ...edit, type: "move" };
   expect(leftToSave(move, move)).toBe(move);
-  const date = { type: "set_checkin", taskId: "a", conditionId: "c", checkin: "2027-03-12" };
-  expect(leftToSave(date, { ...date, conditionId: "d" })).toBe(date);
+  const wait = { type: "set_delay", taskId: "a", linkId: "l", delay: { kind: "days", n: 1 } } as const;
+  expect(leftToSave(wait, { ...wait, linkId: "m" })).toBe(wait);
 });
 
 test("a value that was not changed again stays listed", () => {
@@ -27,9 +27,7 @@ test("a value that was not changed again stays listed", () => {
   expect(leftToSave(yearly, { ...yearly, name: "Robin B.", day: 4 })).toBe(yearly);
 });
 
-test("a newer check-in date or wait replaces an older one", () => {
-  const date = { type: "set_checkin", taskId: "a", conditionId: "c", rev: 1 };
-  expect(leftToSave({ ...date, checkin: "2027-03-12" }, { ...date, rev: 2, checkin: "" })).toBeNull();
+test("a newer wait replaces an older one", () => {
   const wait = { type: "set_delay", taskId: "a", linkId: "l", rev: 1 };
   expect(leftToSave({ ...wait, delay: { kind: "days", n: 1 } }, { ...wait, delay: { kind: "hours", n: 2 } })).toBeNull();
 });

@@ -127,16 +127,6 @@ type Link struct {
 	CreatedBy  string
 }
 
-// Condition is something outside Horizon that the owner resolves by hand.
-type Condition struct {
-	ID         string
-	TaskID     string
-	Text       string
-	Resolved   bool
-	ResolvedAt time.Time
-	CheckinOn  Date
-}
-
 // Annual is a date that returns every year.
 type Annual struct {
 	ID    string
@@ -180,13 +170,12 @@ func DefaultSettings(zone string) Settings {
 
 // State is everything the rules read and change.
 type State struct {
-	Tasks      map[string]*Task
-	Topics     map[string]*Topic
-	Links      map[string]*Link
-	Conditions map[string]*Condition
-	Annual     map[string]*Annual
-	Contacts   map[string]*Contact
-	Settings   Settings
+	Tasks    map[string]*Task
+	Topics   map[string]*Topic
+	Links    map[string]*Link
+	Annual   map[string]*Annual
+	Contacts map[string]*Contact
+	Settings Settings
 	// LastDate is the latest planning date whose boundary has been processed.
 	LastDate Date
 }
@@ -212,7 +201,7 @@ func (s *State) Revs() map[string]int64 {
 func NewState(s Settings) *State {
 	return &State{
 		Tasks: map[string]*Task{}, Topics: map[string]*Topic{}, Links: map[string]*Link{},
-		Conditions: map[string]*Condition{}, Annual: map[string]*Annual{}, Contacts: map[string]*Contact{}, Settings: s,
+		Annual: map[string]*Annual{}, Contacts: map[string]*Contact{}, Settings: s,
 	}
 }
 

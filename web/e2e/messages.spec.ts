@@ -1,4 +1,4 @@
-import { card, closeTopic, details, expect, list, menu, openTopic, openWaiting, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, expect, list, menu, openTopic, tab, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
@@ -209,19 +209,18 @@ test("a yearly date changed on another device is shown before saving over it", a
 });
 
 test("an own change beside an open edit is not reported as someone else's", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addNow("Alpha");
-  const { rev } = (await horizon.task(id)).task;
-  await horizon.act({ type: "add_condition", taskId: id, rev, text: "the estimate" });
+  const [estimate = "", id = ""] = await horizon.addNow("Get the estimate", "Alpha");
+  await horizon.act({ type: "link", taskId: id, prereqId: estimate, rev: await horizon.rev(id) });
   const page = await desktop();
-  await openWaiting(page, "Soon");
+  await openTopic(page, "Soon", "Alpha");
   const dialog = await details(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
   await text.fill("Alpha, reworded");
-  await dialog.getByRole("button", { name: "Got the estimate" }).click();
-  await expect(dialog.getByRole("button", { name: "Wait again" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Stop waiting" }).click();
+  await expect(dialog.getByRole("button", { name: "Stop waiting" })).toHaveCount(0);
   await expect(dialog.getByText("This task changed since you started editing.")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Alpha, reworded/]);
+  await expect(list(page, "Alpha", "To do")).toHaveText([/Get the estimate/, /Alpha, reworded/]);
 });
 
 test("a completion without a recorded date says so", async ({ horizon, desktop }) => {

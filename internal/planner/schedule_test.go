@@ -198,7 +198,8 @@ func TestRunningWaitsCountTowardsTheRisk(t *testing.T) {
 	c.task("book", "2027-03-20")
 	c.task("outside", "2027-03-04")
 	c.wait("book", "submit", days(14))
-	c.state.Conditions["reply"] = &Condition{ID: "reply", TaskID: "outside", Text: "a reply"}
+	c.task("reply", "")
+	c.wait("outside", "reply", Delay{})
 	c.done("submit", "2027-03-05")
 	c.atRisk("2027-03-10", "book", false) // asks on March 19
 	c.act("2027-03-10", Command{Type: "more_time", TaskID: "book", LinkID: "link1", AskOn: ptrTo("2027-03-21")})

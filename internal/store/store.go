@@ -419,17 +419,16 @@ type LegacyRecord struct {
 
 // Export is a complete, readable copy of the owner's records.
 type Export struct {
-	Format     string                        `json:"format"`
-	ExportedAt time.Time                     `json:"exportedAt"`
-	Settings   planner.Settings              `json:"settings"`
-	Tasks      map[string]*planner.Task      `json:"tasks"`
-	Topics     map[string]*planner.Topic     `json:"topics"`
-	Links      map[string]*planner.Link      `json:"links"`
-	Conditions map[string]*planner.Condition `json:"conditions"`
-	Annual     map[string]*planner.Annual    `json:"annual"`
-	Contacts   map[string]*planner.Contact   `json:"contacts"`
-	History    []planner.Event               `json:"history"`
-	Legacy     []LegacyRecord                `json:"importedOriginals"`
+	Format     string                      `json:"format"`
+	ExportedAt time.Time                   `json:"exportedAt"`
+	Settings   planner.Settings            `json:"settings"`
+	Tasks      map[string]*planner.Task    `json:"tasks"`
+	Topics     map[string]*planner.Topic   `json:"topics"`
+	Links      map[string]*planner.Link    `json:"links"`
+	Annual     map[string]*planner.Annual  `json:"annual"`
+	Contacts   map[string]*planner.Contact `json:"contacts"`
+	History    []planner.Event             `json:"history"`
+	Legacy     []LegacyRecord              `json:"importedOriginals"`
 }
 
 func (s *Store) Export() (Export, error) {
@@ -440,7 +439,7 @@ func (s *Store) Export() (Export, error) {
 		if err != nil {
 			return err
 		}
-		out = Export{"horizon-v2", s.opt.Now().UTC(), st.Settings, st.Tasks, st.Topics, st.Links, st.Conditions,
+		out = Export{"horizon-v2", s.opt.Now().UTC(), st.Settings, st.Tasks, st.Topics, st.Links,
 			st.Annual, st.Contacts, history, []LegacyRecord{}}
 		return each(tx, "SELECT record_id, kind, payload FROM legacy_records ORDER BY record_id", func(r *sql.Rows) error {
 			var l LegacyRecord

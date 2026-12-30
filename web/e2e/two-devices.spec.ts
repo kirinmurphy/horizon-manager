@@ -1,4 +1,4 @@
-import { card, details, expect, list, menu, queue, tab, test } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, queue, test } from "./horizon.ts";
 
 // These run the real program on the real clock.
 test.use({ at: "" });
@@ -24,8 +24,8 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
   await expect(onPhone.getByRole("button", { name: "Now 1 to do" })).toBeVisible();
   await onPhone.getByRole("checkbox", { name: "Complete Measure the office" }).tap();
   await expect(list(onPhone, "Now", "Completed")).toHaveText([/Measure the office/]);
-  await tab(onPhone, "Soon").tap();
-  await expect(list(onPhone, "Soon", "To do")).toHaveText([/Order a desk\s*Ready/]);
+  await openTopic(onPhone, "Soon", "Order a desk");
+  await expect(list(onPhone, "Order a desk", "To do")).toHaveText([/Order a desk\s*Ready/]);
 
   await onDesktop.reload();
   await onDesktop.getByRole("checkbox", { name: "Reopen Measure the office" }).click();

@@ -30,24 +30,20 @@ type Planner struct {
 // waitIndex finds what each task waits for, and what waits for it. Lists are in
 // ID order.
 type waitIndex struct {
-	from       map[string][]*Link // links in force, by prerequisite
-	of         map[string][]*Link // links in force, by waiting task
-	conditions map[string][]*Condition
+	from map[string][]*Link // links in force, by prerequisite
+	of   map[string][]*Link // links in force, by waiting task
 }
 
 func (p *Planner) waits() *waitIndex {
 	if p.index != nil {
 		return p.index
 	}
-	x := &waitIndex{map[string][]*Link{}, map[string][]*Link{}, map[string][]*Condition{}}
+	x := &waitIndex{map[string][]*Link{}, map[string][]*Link{}}
 	for _, l := range p.sortedLinks() {
 		if l.DetachedBy == "" {
 			x.from[l.PrereqID] = append(x.from[l.PrereqID], l)
 			x.of[l.TaskID] = append(x.of[l.TaskID], l)
 		}
-	}
-	for _, c := range p.sortedConditions() {
-		x.conditions[c.TaskID] = append(x.conditions[c.TaskID], c)
 	}
 	return x
 }
@@ -85,28 +81,11 @@ func (p *Planner) record(subject, action string, source Source, e Event) {
 	p.Events = append(p.Events, e)
 }
 
-// Reconcile processes every midnight between the last processed date and now,
-// in order, exactly as a service that never stopped would have.
+// Reconcile brings the state up to the current day. LastDate never goes back,
+// even when the time zone does.
 func (p *Planner) Reconcile() {
-	now, today := p.now, p.today
-	if p.State.LastDate == "" {
-		p.State.LastDate = today
-	}
-	for p.State.LastDate < today {
-		p.State.LastDate = p.State.LastDate.AddDays(1)
-		p.setNow(p.State.LastDate.StartIn(p.loc))
-		p.recordCheckins()
-	}
-	p.setNow(now)
+	p.State.LastDate = max(p.State.LastDate, p.today)
 	p.settle()
-}
-
-func (p *Planner) recordCheckins() {
-	for _, c := range p.sortedConditions() {
-		if t := p.State.Tasks[c.TaskID]; !c.Resolved && c.CheckinOn == p.today && t != nil && t.Open() {
-			p.record(c.TaskID, "checkin_due", Rule, Event{OtherID: c.ID})
-		}
-	}
 }
 
 // settle brings derived facts up to date after any change: it records tasks that
@@ -137,11 +116,6 @@ func (p *Planner) blockedTasks() map[string]bool {
 			out[l.TaskID] = true
 		}
 	}
-	for _, c := range p.State.Conditions {
-		if !c.Resolved {
-			out[c.TaskID] = true
-		}
-	}
 	return out
 }
 
@@ -166,10 +140,6 @@ func (p *Planner) sortedTasks() []*Task {
 
 func (p *Planner) sortedLinks() []*Link {
 	return sortedValues(p.State.Links, func(l *Link) string { return l.ID })
-}
-
-func (p *Planner) sortedConditions() []*Condition {
-	return sortedValues(p.State.Conditions, func(c *Condition) string { return c.ID })
 }
 
 func sortedValues[T any](m map[string]*T, key func(*T) string) []*T {

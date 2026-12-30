@@ -209,7 +209,7 @@ function Waiting({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
       <h3>Waits for</h3>
       <ul>
         {task.blockers.map((blocker) => (
-          <BlockerItem key={blocker.linkId ?? blocker.conditionId} task={task} blocker={blocker} openDrafts={openDrafts} />
+          <BlockerItem key={blocker.linkId} task={task} blocker={blocker} openDrafts={openDrafts} />
         ))}
       </ul>
     </section>
@@ -220,28 +220,24 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
   const { board } = usePlanner();
   const { open } = useNavigation();
   const { on } = useTaskActions();
-  // Each draft keeps the version of the task it started from, so that a newer one
-  // is never overwritten unseen.
+  // The draft keeps the version of the task it started from, so that a newer one is
+  // never overwritten unseen.
   const [delay, setDelay] = useState<{ base: Task; value: Delay } | null>(null);
-  const [checkin, setCheckin] = useState<{ base: Task; value: string } | null>(null);
   const active = task.status === "open" || task.status === "waiting";
   const savedDelay = blocker.delay ?? NO_DELAY;
-  const savedCheckin = blocker.checkin ?? "";
-  // A draft counts only while its field shows and says something else than what is saved.
-  const delayDrafted = blocker.kind === "task" && delay !== null && delayLabel(delay.value) !== delayLabel(savedDelay);
-  const checkinDrafted = blocker.kind === "external" && !blocker.satisfied && checkin !== null && checkin.value !== savedCheckin;
-  useOpenDraft(active && (delayDrafted || checkinDrafted), openDrafts);
-  const { linkId, conditionId, text } = blocker;
+  // A draft counts only when it says something else than what is saved.
+  useOpenDraft(active && delay !== null && delayLabel(delay.value) !== delayLabel(savedDelay), openDrafts);
+  const { linkId, prereqId, text } = blocker;
   return (
     <li>
       <span className={blocker.satisfied ? "met" : ""}>
         {blockerLabel(blocker, board.settings.timeZone)}
         {blocker.satisfied && " (done)"}
       </span>
-      {active && blocker.kind === "task" && (
+      {active && (
         <>
           <div className="choices">
-            <button type="button" onClick={() => blocker.prereqId && open({ kind: "task", taskId: blocker.prereqId })}>
+            <button type="button" onClick={() => open({ kind: "task", taskId: prereqId })}>
               Open “{text}”
             </button>
             <button type="button" onClick={() => setDelay(delay ? null : { base: task, value: savedDelay })}>
@@ -254,7 +250,7 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
               Stop waiting
             </ActionButton>
           </div>
-          {blocker.asksAt && linkId && (
+          {blocker.asksAt && (
             <WaitAnswer task={task} linkId={linkId} prereqText={text} yes="It came through" openDrafts={openDrafts} />
           )}
           {delay && (
@@ -270,45 +266,6 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
             </form>
           )}
         </>
-      )}
-      {active && blocker.kind === "external" && (
-        <div className="choices">
-          <ActionButton
-            type="button"
-            onClick={() =>
-              void on(
-                task,
-                { type: blocker.satisfied ? "reopen_condition" : "resolve_condition", conditionId },
-                blocker.satisfied ? `Wait for ${text} again` : `Stop waiting for ${text}`,
-              )
-            }
-          >
-            {blocker.satisfied ? "Wait again" : `Got ${text}`}
-          </ActionButton>
-          {!blocker.satisfied && (
-            <form
-              className="inline"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!checkin) return;
-                setCheckin(null);
-                void on(checkin.base, { type: "set_checkin", conditionId, checkin: checkin.value }, `Change when to ask about ${text}`);
-              }}
-            >
-              <label>
-                Check in on
-                <input
-                  type="date"
-                  value={checkin?.value ?? savedCheckin}
-                  onChange={(event) => setCheckin({ base: checkin?.base ?? task, value: event.target.value })}
-                />
-              </label>
-              <ActionButton type="submit" disabled={checkin === null || checkin.value === savedCheckin}>
-                Save date
-              </ActionButton>
-            </form>
-          )}
-        </div>
       )}
     </li>
   );
@@ -398,6 +355,7 @@ function Permanent({ detail: { task, history, backupsUntil } }: { detail: TaskDe
           busy={busy}
         >
           This deletes the task and its history from Horizon, and it cannot be undone.{" "}
+          {task.topic === task.text && "Its topic keeps the same name. "}
           {backupsUntil
             ? `Backups that still contain it are kept until ${instantLabel(backupsUntil, board.settings.timeZone)}. `
             : "No current backup contains it. "}

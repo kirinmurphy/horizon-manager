@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Task } from "./api.ts";
-import { blockerLabel, dateLabel, dayLabel, dueOf, historyLabel, homeKey, isIn, neededLabel, nextFriday, parseHome } from "./labels.ts";
+import { blockerLabel, dateLabel, dayLabel, dueOf, historyLabel, homeKey, isIn, neededLabel, parseHome } from "./labels.ts";
 
 const today = "2027-03-03"; // a Wednesday
 
@@ -28,20 +28,11 @@ test("a task in Now from a topic is in both", () => {
   expect(isIn({ ...both, inNow: false }, { kind: "now" })).toBe(false);
 });
 
-test("the suggested check-in is the next Friday, never today", () => {
-  expect(nextFriday(today)).toBe("2027-03-05");
-  expect(nextFriday("2027-03-05")).toBe("2027-03-12");
-  expect(nextFriday("2027-03-06")).toBe("2027-03-12");
-});
-
 test("a waiting line names the prerequisite and its delay", () => {
-  const link = { kind: "task", text: "Measure the office", satisfied: false } as const;
+  const link = { linkId: "l", prereqId: "p", text: "Measure the office", satisfied: false } as const;
   expect(blockerLabel(link, "UTC")).toBe("Waits for Measure the office");
   expect(blockerLabel({ ...link, delay: { kind: "days", n: 1 } }, "UTC")).toBe(
     "Waits for Measure the office, then the next day",
-  );
-  expect(blockerLabel({ kind: "external", text: "the estimate", satisfied: false }, "UTC")).toBe(
-    "Waiting for the estimate",
   );
 });
 

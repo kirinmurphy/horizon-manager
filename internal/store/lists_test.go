@@ -392,7 +392,7 @@ func TestArchivingATopicCanRemoveItsTasks(t *testing.T) {
 	topic := r.newTopic("Fictional trip", planner.Soon)
 	first := r.add(topic, "Photos")
 	second := r.add(topic, "Visa", after(first, planner.Delay{}))
-	outside := r.add(inSoon, "Celebrate", after(second, planner.Delay{}))
+	outside := r.add(r.newTopic("Party", planner.Soon), "Celebrate", after(second, planner.Delay{}))
 	archive := planner.Command{Type: "archive_topic", TopicID: topic.TopicID, Rev: ptr(r.topic(topic).Topic.Rev), Choice: "remove", Seen: []string{first}}
 	equal(t, "asks again about a task added since", r.refused(planner.CodeOpenTasks, archive).Details,
 		planner.OpenTasks{IDs: []string{first, second}})
@@ -486,7 +486,7 @@ func TestElapsedTimeIsTheSameRunningOrPaused(t *testing.T) {
 		prereq := r.add(inNow, "Order paint")
 		r.add(inSoon, "Paint the shelf", after(prereq, planner.Delay{Kind: planner.DelayHours, N: 60}))
 		sand := r.add(inSoon, "Sand the shelf", due("2027-03-10"), after(prereq, planner.Delay{Kind: planner.DelayDays, N: 3}))
-		r.on(sand, planner.Command{Type: "add_condition", Text: ptr("a sander"), Checkin: ptr("2027-03-04")})
+		r.on(sand, planner.Command{Type: "create_before", Text: ptr("Get a sander"), Deadline: ptr("2027-03-04")})
 		r.add(inNow, "Unfinished")
 		r.on(prereq, planner.Command{Type: "complete"})
 	}
@@ -509,7 +509,11 @@ func TestElapsedTimeIsTheSameRunningOrPaused(t *testing.T) {
 			events = append(events, x)
 		}
 		out, _ := json.MarshalIndent([]any{byText, events}, "", " ")
-		return string(out)
+		text := string(out)
+		for id, topic := range e.Topics {
+			text = strings.ReplaceAll(text, id, topic.Name)
+		}
+		return text
 	}
 	running, paused := newRig(t, "2027-03-01 09:00"), newRig(t, "2027-03-01 09:00")
 	plan(running)
@@ -533,16 +537,14 @@ func TestElapsedTimeIsTheSameRunningOrPaused(t *testing.T) {
 	equal(t, "reopening adds nothing", outcome(paused), first)
 }
 
-func TestTimeZoneChangeNeverRepeatsADay(t *testing.T) {
+func TestTheDayFollowsTheTimeZoneBothWays(t *testing.T) {
 	r := newRig(t, "2027-03-01 23:30")
-	id := r.add(inSoon, "Tidy up")
-	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a box"), Checkin: ptr("2027-03-02")})
 	r.visit("2027-03-02 00:30")
 	// It is still March 1 there.
 	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{TimeZone: ptr("America/Los_Angeles")}})
 	equal(t, "planning date", r.board().PlanningDate, "2027-03-01")
 	r.visit("2027-03-02 12:00")
-	equal(t, "check-ins", r.count(id, "checkin_due"), 1)
+	equal(t, "planning date", r.board().PlanningDate, "2027-03-02")
 }
 
 func TestChangingOneSettingKeepsTheOthers(t *testing.T) {

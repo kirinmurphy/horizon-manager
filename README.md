@@ -275,12 +275,13 @@ then lists the files it kept.
 
 1. If Horizon does not run, start it with the `launchctl bootstrap` command under
    [Start it at login](#start-it-at-login).
-2. If it still does not run, stop it with the `launchctl bootout` command there, copy `horizon.previous` over the
-   installed program, and start it again.
-3. If tasks are missing, or it still does not run, put the data back too. The new program may have upgraded the
-   database, and the previous one refuses an upgraded one. Stop Horizon, move `planner.db`, `planner.db-wal` and
+2. If it still does not run, or tasks are missing, put the previous program back first. Stop Horizon with the
+   `launchctl bootout` command there, copy `horizon.previous` over the installed program, and start it again.
+3. If it still does not run, or tasks are still missing, put the data back too. The new program may have upgraded
+   the database, and the previous one refuses an upgraded one. Stop Horizon, move `planner.db`, `planner.db-wal` and
    `planner.db-shm` out of the data directory, copy `planner.db` from `before-update-<time>/` into it, and start
-   Horizon again. If that folder is not there, nothing had been replaced yet.
+   Horizon again. If that folder is not there, use the backup the script lists: put its file in place as
+   `planner.db` in the same way.
 4. Once Horizon looks right, allow updates again:
 
    ```bash

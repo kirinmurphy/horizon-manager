@@ -121,6 +121,40 @@ test("a message that times out does not take the keyboard's place with it", asyn
   await expect(card(page, "Now").getByRole("heading", { name: "Now" })).toBeFocused();
 });
 
+test("a message that replaces another keeps the keyboard's place", async ({ horizon, desktop }) => {
+  await horizon.addNow("Alpha");
+  const page = await desktop();
+  await page.getByRole("checkbox", { name: "Complete Alpha" }).press("Space");
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  const undo = page.getByRole("button", { name: "Undo" });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/api/backups", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Back up now" }).press("Enter");
+  await undo.press("Shift");
+  answer();
+  await expect(page.getByText("Backup saved")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dismiss" })).toBeFocused();
+});
+
+test("a box that was left on purpose does not take the keyboard back", async ({ horizon, desktop }) => {
+  const page = await desktop();
+  const box = page.getByLabel("Add a task to Now");
+  await box.press("a");
+  await box.blur();
+  await horizon.addNow("Alpha");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeVisible();
+  // Focus would return within a frame.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(box).not.toBeFocused();
+});
+
 test("opening Horizon while it cannot be reached says so, then recovers", async ({ horizon, phone }) => {
   await horizon.addNow("Alpha");
   const page = await phone();

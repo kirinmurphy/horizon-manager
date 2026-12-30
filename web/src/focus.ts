@@ -11,9 +11,14 @@ function isFocusLost(): boolean {
   return !activeElement || activeElement === document.body || !activeElement.checkVisibility() || activeElement.matches(":disabled");
 }
 
-/** The heading of what is in front: the last dialog opened, else the list. */
+/** The last dialog opened, which covers all else. */
+function topDialog(): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>("dialog")].at(-1);
+}
+
+/** The heading of what is in front: that dialog, else the list. */
 export function topHeading(): Candidate {
-  return [...document.querySelectorAll<HTMLElement>("dialog h2")].at(-1) ?? document.querySelector<HTMLElement>(".card.active h2");
+  return (topDialog() ?? document).querySelector<HTMLElement>("dialog h2, .card.active h2");
 }
 
 /** How many keys and pointers have been pressed. */
@@ -32,8 +37,11 @@ export function restoreFocus(candidates: () => Candidate[]) {
   requestAnimationFrame(() => {
     // On a busy computer, what the owner did next can have asked too. Its answer counts.
     if (askedAt < restoredAt) return;
+    const top = topDialog();
     for (const next of candidates()) {
       if (!isFocusLost()) return;
+      // WebKit would give focus to what a dialog covers.
+      if (top && next && !top.contains(next)) continue;
       // A heading can take focus only with this.
       if (next && next.tabIndex < 0) next.tabIndex = -1;
       next?.focus({ preventScroll: true });
@@ -75,14 +83,22 @@ export function useFocusRecovery() {
     const forget = () => {
       path = [];
     };
+    // So does what leaves a control that is still there, such as Done on a phone's keyboard.
+    const left = ({ target }: FocusEvent) => {
+      // By then, a control that is going away is gone.
+      queueMicrotask(() => {
+        const stays = target instanceof HTMLElement && target.isConnected && target.checkVisibility() && !target.matches(":disabled");
+        if (stays && isFocusLost()) forget();
+      });
+    };
     const recover = () => {
-      const left = path;
-      const [used] = left;
-      // A message says itself where focus goes, once its Undo is done.
-      if (!used || !isFocusLost() || left.some((near) => near.matches(".toast"))) return;
+      const around = path;
+      const [used] = around;
+      // Once an Undo is done, its message says where focus goes.
+      if (!used || !isFocusLost() || around.some((near) => near.matches("[data-answering]"))) return;
       restoreFocus(() => [
         used,
-        ...left.filter((near) => near.isConnected).map((near) => near.querySelector<HTMLElement>("h2") ?? near.querySelector<HTMLElement>(CONTROL)),
+        ...around.filter((near) => near.isConnected).map((near) => near.querySelector<HTMLElement>("h2") ?? near.querySelector<HTMLElement>(CONTROL)),
         topHeading(),
       ]);
     };
@@ -91,11 +107,13 @@ export function useFocusRecovery() {
     window.addEventListener("keydown", remember, true);
     window.addEventListener("keyup", remember, true);
     window.addEventListener("pointerdown", forget, true);
+    window.addEventListener("focusout", left, true);
     return () => {
       changes.disconnect();
       window.removeEventListener("keydown", remember, true);
       window.removeEventListener("keyup", remember, true);
       window.removeEventListener("pointerdown", forget, true);
+      window.removeEventListener("focusout", left, true);
     };
   }, []);
 }

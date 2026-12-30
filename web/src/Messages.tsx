@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { ActionButton } from "./ActionButton.tsx";
 import { restoreFocus, rowControls, topHeading } from "./focus.ts";
 import { usePlanner } from "./usePlanner.ts";
@@ -73,14 +73,9 @@ function Connection() {
 function Toast() {
   const { notice, notify, saving } = usePlanner();
   const [slow, setSlow] = useState(false);
-  // As state, this takes effect together with the board that brings the task back.
-  const [closed, setClosed] = useState<{ taskId?: string } | null>(null);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => {
-      if (document.activeElement?.closest(".toast")) setClosed({});
-      notify(null);
-    }, NOTICE_MS);
+    const timer = setTimeout(() => notify(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice, notify]);
 
@@ -94,19 +89,25 @@ function Toast() {
     };
   }, [waiting]);
 
+  // As state, this takes effect together with the board that brings the task back.
+  const [closed, setClosed] = useState<{ taskId?: string } | null>(null);
+  const [answering, setAnswering] = useState(false);
   const close = async (after?: () => Promise<unknown>) => {
+    setAnswering(true);
     notify(null);
     await after?.();
+    setAnswering(false);
     setClosed({ taskId: notice?.taskId });
   };
 
-  useEffect(() => {
+  // A layout effect asks before the general recovery of focus does.
+  useLayoutEffect(() => {
     if (!closed) return;
     restoreFocus(() => [...(closed.taskId ? rowControls(closed.taskId) : []), topHeading()]);
   }, [closed]);
 
   return (
-    <div className="toast" role="status">
+    <div className="toast" role="status" data-answering={answering || undefined}>
       {slow && waiting && (
         <div>
           <span>Saving… {saving.map((item) => item.label).join("; ")}</span>

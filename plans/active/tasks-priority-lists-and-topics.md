@@ -485,6 +485,7 @@ None.
 - [x] Owner: it is not clear what “Any news on …?” is for, and it takes more room than a task — fixed (f129825)
 - [x] Owner: topics and tasks should share one order in Soon and Eventually; a topic shows a ring, black for what is left and green for what is done, closed when all its tasks are done — fixed (f129825)
 - [x] Owner: a topic should open in a popup instead of inside the tab — fixed (f129825)
+- [x] In a long topic, the Tab key puts keyboard focus on tasks hidden behind the popup's title or its add box — fixed (31b5470)
 
 ### Verification
 
@@ -516,3 +517,4 @@ None.
 - At e8956e5: all Go tests, 52 web unit tests, and 131 browser tests run twice, passed. No further validation pass ran on the changes since pass 8.
 - GitHub: "Everything in scripts/check.sh" and "Browser tests in WebKit" both passed at e8956e5, which merges cleanly with main.
 - Flat lists at f129825: Go, Python (85), web unit (52), browser (139, in Chromium) and updater (29) tests passed on the owner's Mac. The demo with made-up tasks was compared with the approved mock-ups in light and dark, on a phone and a desktop: rows, order, highlighting, rings and the popup match. The popup's box for adding a task sat too high and was fixed in the same commit.
+- Flat lists, validation pass 1 at f129825 (fresh-context subagent): no blocking findings, one actionable, above. In 40 random runs with 949 reorders, 717 undone moves and 147 archived and restored topics, every order matched one worked out separately. The new test for the finding failed before the fix; all 140 browser tests passed after it.

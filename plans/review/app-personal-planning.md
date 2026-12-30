@@ -590,6 +590,22 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Reviewed implementation commit: 07bae1323e12182d7ed4f2b4a2af2cd3cd305545
 - Confirmed by: human
 
+## Completion summary
+
+Closed on 2026-12-29. Horizon v1 is in `main` through pull request #1: a private planner that runs on the owner's Mac, with cards for days, weeks, months and Someday, deadlines, carryover reviews, tasks that wait for others, birthdays and contacts, a private history, backups, and an import from the Python planner. It works without AI.
+
+Left out on purpose: opening Horizon from a phone (p7r4m2qd), working offline, and removing the Python planner in `horizon/`, for which no date is set.
+
+## Verification
+
+- Approved commit: 07bae1323e12182d7ed4f2b4a2af2cd3cd305545. The approval was still fresh at close, with no later commits on the branch.
+- Absorbing commit: 5621427914ee32de12352631a6dece180617cb6e
+- The merged files are identical to the approved ones (`git diff 07bae13 5621427` is empty), and `horizon/` is unchanged from before v1.
+- Tests: GitHub CI run 52661749348 on the absorbing commit passed both jobs, `scripts/check.sh` (Python, Go, client and Chromium browser tests) and the browser tests in WebKit.
+- Review at close: the fixes in 07bae13, which no earlier validation pass covered, were read together with the retry code they change and their tests. No findings. The session that closed the plan did this, so it is not an independent review. The rest of the code was covered by the 12 validation passes under Review and was not read line by line again.
+- Docs of record: `README.md` and the header of `config.example.yaml` were read against this plan, and the README's options, access rules and conflict messages against the merged code. No drift found. The Tailscale steps were not run; they belong to p7r4m2qd.
+- Not verified: the owner's daily copy still runs 0929396, so the last fixes have been exercised by automated tests only, not in daily use.
+
 ## Follow-up discussion after using v1
 
 Return here only once the owner has used Horizon through a real day. Start with friction observed in that workflow. Everything below is undecided. None of it is required for v1 acceptance, architecture or delivery.

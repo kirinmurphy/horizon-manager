@@ -212,7 +212,8 @@ test("a removed task can be restored from Settings", async ({ horizon, desktop }
   await menu(page, "Water the plants", "Remove");
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByText("Removed tasks").click();
-  await page.getByRole("button", { name: "Water the plants" }).click();
+  // The row in Now can still be there for a moment.
+  await page.getByRole("dialog").getByRole("button", { name: "Water the plants" }).click();
   const dialog = page.getByRole("dialog", { name: "Task" });
   await dialog.getByRole("button", { name: "Restore" }).click();
   await expect(dialog.getByText("To do in Now")).toBeVisible();

@@ -108,7 +108,6 @@ export interface Ask {
 /** A waiting task whose date is close, and what has not arrived yet. */
 export interface Held {
   task: Task;
-  date: string;
   blockers: Blocker[];
 }
 

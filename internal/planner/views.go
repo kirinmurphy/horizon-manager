@@ -125,7 +125,7 @@ type AskView struct {
 // say has arrived.
 type HeldView struct {
 	Task     TaskView  `json:"task"`
-	Date     Date      `json:"date"`
+	Date     Date      `json:"-"` // what the lines are sorted by
 	Blockers []Blocker `json:"blockers"`
 }
 

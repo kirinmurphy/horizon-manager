@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, type Board, type Home, type ListKind } from "./api.ts";
+import { api, type Board, type Home, type ListKind, type ListView } from "./api.ts";
 import { AnnualPanel } from "./AnnualPanel.tsx";
 import { Attention, remindersDone } from "./Attention.tsx";
 import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { restoreFocus, rowControls } from "./focus.ts";
+import { useFocusOnShown } from "./focus.ts";
 import { isHighlighted, LIST_NAMES, topicsOf } from "./labels.ts";
 import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
@@ -105,12 +105,9 @@ function Planner({ board }: { board: Board }) {
     if (topic) show(topic.list, topic.id);
   };
 
-  /** Opening or leaving a topic removes the control that did it. */
-  const onTopic = (tab: ListKind, id: string | null) => {
-    const left = opened[tab];
-    show(tab, id);
-    restoreFocus(() => [...(id === null && left ? rowControls(left) : []), document.querySelector<HTMLElement>(".card.active h2")]);
-  };
+  const openTopicIn = (list: ListView) => list.topics.find(({ id }) => id === opened[list.home.kind as ListKind]) ?? null;
+  const shown = board.lists.find(({ home }) => home.kind === active);
+  useFocusOnShown(active, (shown && openTopicIn(shown)?.id) ?? null);
 
   const dropKey = dragging?.target?.kind === "home" ? dragging.target.key : null;
   const navigation: Navigation = {
@@ -161,9 +158,9 @@ function Planner({ board }: { board: Board }) {
             <ListPanel
               key={kind}
               list={list}
-              topic={list.topics.find(({ id }) => id === opened[kind]) ?? null}
+              topic={openTopicIn(list)}
               active={kind === active}
-              onTopic={(id) => onTopic(kind, id)}
+              onTopic={(id) => show(kind, id)}
               alsoDone={kind === "now" ? remindersDone(board.attention) : []}
             >
               {kind === "now" && <Attention attention={board.attention} />}

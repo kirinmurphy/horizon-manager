@@ -773,6 +773,11 @@ dialog .panel li:last-child {
   border-bottom: 0;
 }
 
+/* Its word would otherwise break to make room for the text box. */
+.capture > button {
+  flex: none;
+}
+
 .capture {
   position: fixed;
   inset-inline: 0;

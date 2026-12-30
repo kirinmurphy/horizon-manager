@@ -152,6 +152,41 @@ test("a wait can be given more time, and is asked about again then", async ({ ho
   await expect(asks).toContainText("Did “Order the desk” come through?");
 });
 
+test("the keyboard keeps its place when a wait is given more time", async ({ horizon, desktop }) => {
+  await finishedWait(horizon);
+  const page = await desktop();
+  const asks = reminders(page, "Did it come through?");
+  await asks.getByRole("button", { name: "More time for “Order the desk”" }).press("Enter");
+  await asks.getByRole("button", { name: "Save date" }).press("Enter");
+  await expect(asks).toHaveCount(0);
+  await expect(card(page, "Now").getByRole("heading", { name: "Now" })).toBeFocused();
+});
+
+test("a question about a wait or a check-in shows the date of the task behind it", async ({ horizon, desktop }) => {
+  const [order = ""] = await horizon.add(SOON, "Order the desk");
+  await horizon.act({ type: "create", text: "Build the desk", prereqId: order, delay: { kind: "days", n: 2 }, deadline: "2027-03-04" });
+  await horizon.act({ type: "complete", taskId: order, rev: await horizon.rev(order) });
+  const offers = await horizon.act({ type: "create", text: "Compare offers", home: SOON });
+  await horizon.act({ type: "add_condition", taskId: offers, rev: await horizon.rev(offers), text: "the estimate", checkin: "2027-03-05" });
+  await horizon.act({ type: "create", text: "Choose a builder", prereqId: offers, deadline: "2027-03-10" });
+  horizon.setClock("2027-03-05T09:00:00Z");
+  const page = await desktop();
+  await expect(reminders(page, "Did it come through?")).toContainText("Due yesterday, at risk");
+  await expect(reminders(page, "Check in")).toContainText("Needed by Sunday for Choose a builder");
+});
+
+test("the button that adds a task keeps its word whole", async ({ phone, desktop }) => {
+  for (const page of [await phone(), await desktop()]) {
+    const add = card(page, "Now").getByRole("button", { name: "Add", exact: true });
+    const lines = await add.evaluate((button) => {
+      const text = document.createRange();
+      text.selectNodeContents(button);
+      return text.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+  }
+});
+
 test("a task that waits with a close date says what holds it up", async ({ horizon, desktop }) => {
   const [order = ""] = await horizon.add(SOON, "Order the desk");
   await horizon.act({ type: "create", text: "Build the desk", prereqId: order, delay: { kind: "days", n: 5 }, deadline: "2027-03-06" });

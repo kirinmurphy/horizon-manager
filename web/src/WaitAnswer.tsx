@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { addDays } from "./labels.ts";
@@ -12,6 +12,7 @@ export function WaitAnswer({ task, linkId, prereqText, yes }: { task: Task; link
   const { board } = usePlanner();
   const { on, endWait } = useTaskActions();
   const [askOn, setAskOn] = useState<string | null>(null);
+  const moreTime = useRef<HTMLButtonElement>(null);
   const today = board.planningDate;
   return (
     <>
@@ -25,6 +26,7 @@ export function WaitAnswer({ task, linkId, prereqText, yes }: { task: Task; link
           {yes}
         </ActionButton>
         <button
+          ref={moreTime}
           type="button"
           aria-label={`More time for “${prereqText}”`}
           aria-expanded={askOn !== null}
@@ -38,6 +40,8 @@ export function WaitAnswer({ task, linkId, prereqText, yes }: { task: Task; link
           className="inline"
           onSubmit={(event) => {
             event.preventDefault();
+            // The form goes away with the focus inside it.
+            moreTime.current?.focus();
             setAskOn(null);
             void on(task, { type: "more_time", linkId, askOn }, `Ask about “${prereqText}” again later`);
           }}

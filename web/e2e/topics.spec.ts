@@ -120,6 +120,40 @@ test("a topic's menu renames, moves and orders it", async ({ horizon, phone }) =
   await expect(topics).toHaveCount(2);
 });
 
+test("the keyboard keeps its place as topics open and go away", async ({ horizon, desktop }) => {
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  await page.getByRole("button", { name: "New topic" }).press("Enter");
+  await page.getByRole("dialog").getByLabel("Name").fill("Trip");
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Trip").getByRole("heading", { name: "Trip" })).toBeFocused();
+
+  await card(page, "Trip").getByRole("button", { name: "Actions for Trip" }).press("Enter");
+  await page.getByRole("button", { name: "Move to Eventually" }).press("Enter");
+  await expect(card(page, "Soon").getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
+
+  const { tasks } = await horizon.topic("Bicycle", "soon", "Collect it");
+  const [collect = ""] = tasks;
+  await horizon.act({ type: "complete", taskId: collect, rev: await horizon.rev(collect) });
+  await page.reload();
+  await tab(page, "Soon").click();
+  await card(page, "Soon").getByRole("button", { name: "Bicycle", exact: true }).press("Enter");
+  await expect(card(page, "Bicycle").getByRole("heading", { name: "Bicycle" })).toBeFocused();
+  await page.getByRole("button", { name: "‹ Soon" }).press("Enter");
+  await expect(card(page, "Soon").getByRole("button", { name: "Bicycle", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Archive topic" }).press("Enter");
+  await expect(card(page, "Soon").getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
+});
+
+test("the keyboard follows a task to its list", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "create", text: "Pay the bill", home: { kind: "soon" }, deadline: "2027-03-02" });
+  const page = await desktop();
+  const dialog = await details(page, "Pay the bill");
+  await dialog.getByRole("button", { name: "Show in Soon" }).press("Enter");
+  await expect(card(page, "Soon").getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
+});
+
 test("a finished topic is archived with one press, and restored from Settings", async ({ horizon, desktop }) => {
   await horizon.topic("Bicycle", "soon", "Collect it");
   const page = await desktop();

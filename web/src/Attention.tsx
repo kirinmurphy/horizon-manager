@@ -48,24 +48,19 @@ function AskItem({ ask: { task, linkId, prereqText } }: { ask: Ask }) {
     <li ref={item}>
       <p>Did “{prereqText}” come through?</p>
       <TaskLink task={task} before="Then you can start" />
+      <DateNote task={task} />
       <WaitAnswer task={task} linkId={linkId} prereqText={prereqText} yes="Yes" />
     </li>
   );
 }
 
-function HeldItem({ held: { task, date, blockers } }: { held: Held }) {
+function HeldItem({ held: { task, blockers } }: { held: Held }) {
   const { board } = usePlanner();
   const item = useKeptFocus<HTMLLIElement>();
-  const today = board.planningDate;
-  // Only a date the owner set is called a deadline.
-  const by = task.needed ? `Needed by ${dayLabel(date, today)} for ${task.needed.forText}` : `Due ${dayLabel(date, today)}`;
   return (
     <li ref={item}>
       <TaskLink task={task} />
-      <span className={date < today || task.atRisk ? "meta urgent" : "meta"}>
-        {by}
-        {task.atRisk && ", at risk"}
-      </span>
+      <DateNote task={task} />
       {blockers.map((blocker) => (
         <div key={blocker.linkId ?? blocker.conditionId}>
           <span className="meta">{blockerLabel(blocker, board.settings.timeZone)}</span>
@@ -93,6 +88,7 @@ function CheckinItem({ checkin }: { checkin: Checkin }) {
     <li ref={item}>
       <p>Any news on {text}?</p>
       <TaskLink task={task} before="Needed for" />
+      <DateNote task={task} />
       <div className="choices">
         <Got task={task} conditionId={conditionId} text={text} />
         <ActionButton subject={task.id} type="button" onClick={() => setCheckin(again, `Ask about ${text} again`)}>
@@ -204,6 +200,22 @@ function CheckedItem({
         </span>
       </label>
     </li>
+  );
+}
+
+/** When a waiting task must be done, if it has a date. */
+function DateNote({ task }: { task: Task }) {
+  const { board } = usePlanner();
+  const today = board.planningDate;
+  const date = task.needed?.date ?? task.deadline;
+  if (!date) return null;
+  // Only a date the owner set is called a deadline.
+  const by = task.needed ? `Needed by ${dayLabel(date, today)} for ${task.needed.forText}` : `Due ${dayLabel(date, today)}`;
+  return (
+    <span className={date < today || task.atRisk ? "meta urgent" : "meta"}>
+      {by}
+      {task.atRisk && ", at risk"}
+    </span>
   );
 }
 

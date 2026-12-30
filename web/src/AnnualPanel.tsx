@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Annual, type AnnualKind } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { restoreFocus, useKeptFocus } from "./focus.ts";
@@ -39,14 +39,15 @@ function AnnualRow({ entry }: { entry: Annual }) {
   const [asking, setAsking] = useState(false);
   const row = useKeptFocus<HTMLLIElement>();
   const { id, rev, name, kind, month, day, notice, next } = entry;
-  const close = () => {
-    setEditing(false);
-    restoreFocus(() => [row.current?.querySelector("button")]);
-  };
+  useEffect(() => {
+    if (!editing) return;
+    // Runs once the form has left the page, with the focus inside it.
+    return () => restoreFocus(() => [row.current?.querySelector("button")]);
+  }, [editing, row]);
   if (editing) {
     return (
       <li ref={row}>
-        <AnnualForm entry={entry} onDone={close} />
+        <AnnualForm entry={entry} onDone={() => setEditing(false)} />
       </li>
     );
   }

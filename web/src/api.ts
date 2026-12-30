@@ -190,7 +190,7 @@ export interface HistoryEvent {
 export interface TaskDetail {
   task: Task;
   history: HistoryEvent[];
-  /** The names of the topics that the history mentions, by ID. */
+  /** The name of every topic, by ID. */
   topics: Record<string, string>;
   backupsUntil?: string;
 }

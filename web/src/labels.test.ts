@@ -106,6 +106,8 @@ test("history from before the lists keeps its dated cards", () => {
   expect(from("day:2027-03-04")).toBe("Moved from its card to the new lists: from Tomorrow to Now");
   const dated = { ...entry, action: "converted", from: "day:2027-03-12", to: "soon", data: { deadline: "2027-03-12" } };
   expect(historyLabel(dated, today, {})).toBe("Moved from its card to the new lists: from Fri, Mar 12 to Soon, with that day as its deadline");
+  const inBoth = { ...entry, action: "converted", from: "day:2027-03-04", to: "topic:a", data: { inNow: true } };
+  expect(historyLabel(inBoth, today, { a: "Brazil" })).toBe("Moved from its card to the new lists: from Tomorrow to Brazil, and put in Now");
   expect(from("week:2027-03-01")).toBe("Moved from its card to the new lists: from the week of Mar 1, 2027 to Now");
   expect(from("month:2027-03-01")).toBe("Moved from its card to the new lists: from March 2027 to Now");
   expect(from("someday")).toBe("Moved from its card to the new lists: from Someday to Now");

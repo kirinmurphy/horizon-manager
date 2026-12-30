@@ -236,6 +236,7 @@ export function historyLabel(event: HistoryEvent, today: string, topics: Record<
   if (event.action === "edited" && Array.isArray(event.data?.fields)) {
     text += ` ${event.data.fields.map((field) => FIELDS[String(field)] ?? String(field)).join(" and ")}`;
   }
+  if (event.action === "converted" && event.data?.inNow) text += ", and put in Now";
   if (event.action === "converted" && event.data?.deadline) text += ", with that day as its deadline";
   if (event.action === "deadline_changed") {
     text += ` from ${String(event.data?.from || "none")} to ${String(event.data?.to || "none")}`;

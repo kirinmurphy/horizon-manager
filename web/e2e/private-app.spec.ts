@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, openTopic, tab, test, type Horizon } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, tab, test, type Horizon } from "./horizon.ts";
 
 test("the app can be installed and opens on its own", async ({ horizon }) => {
   const page = await (await fetch(horizon.url)).text();
@@ -108,6 +108,21 @@ test("everything on the phone is big enough to tap", async ({ horizon, phone }) 
         .map(({ control, box }) => `${control.ariaLabel ?? control.textContent}: ${box.width} x ${box.height}`),
     );
     expect(small, screen).toEqual([]);
+  }
+});
+
+test("a long name leaves a menu's Close button whole", async ({ horizon, phone }) => {
+  const name = "Plan the summer holiday with the whole family in Portugal";
+  await horizon.addNow(name);
+  await horizon.topic(name, "soon");
+  const page = await phone();
+  const close = page.getByRole("button", { name: "Close" });
+  for (const list of ["Now", "Soon"] as const) {
+    await tab(page, list).tap();
+    await menu(page, name);
+    // One line of text fits in the smallest height a finger needs.
+    expect((await close.boundingBox())?.height, list).toBeLessThan(48);
+    await close.tap();
   }
 });
 

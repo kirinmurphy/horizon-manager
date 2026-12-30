@@ -869,6 +869,11 @@ dialog > header {
   background: var(--card);
 }
 
+/* A long title would squeeze it until its word breaks. */
+dialog > header button {
+  flex: none;
+}
+
 /* The whole text of a long task is in its details. */
 dialog > header h2 {
   display: -webkit-box;

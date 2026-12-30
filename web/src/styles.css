@@ -696,8 +696,9 @@ label.task .body {
 }
 
 button.queue-count {
-  justify-content: center;
   min-width: 2.75rem;
+  /* The room it needs for a finger is part of the space after it. */
+  margin-inline-end: -0.6rem;
   min-height: 2.75rem;
   /* The part to press is taller than the part to see. */
   margin-block: -0.5rem;

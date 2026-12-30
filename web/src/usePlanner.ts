@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, Refusal, subjectOf, Unreachable, type Board, type Command } from "./api.ts";
+import { topicsOf } from "./labels.ts";
 import { leftToSave } from "./replaces.ts";
 
 const REFRESH_MS = 30_000;
@@ -49,8 +50,9 @@ export interface Planner {
   board: Board;
   /** The service's time, which keeps running while the service cannot be reached. */
   now: number;
-  /** Rises whenever the board was refreshed, so other views know to reload. */
-  version: number;
+  /** Has a view of something the board does not carry reload with the board. A
+   * change is finished only once every promise is. Returns how to stop. */
+  onRefresh: (reload: () => Promise<void> | void) => () => void;
   offline: boolean;
   busy: boolean;
   /** Whether a change to this record is on its way. */
@@ -87,7 +89,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   const [now, setNow] = useState(0);
   /** How far the service's clock is ahead of this device's. */
   const ahead = useRef(0);
-  const [version, setVersion] = useState(0);
+  const views = useRef(new Set<() => Promise<void> | void>());
+  const latest = useRef<Board | null>(null);
   const [offline, setOffline] = useState(false);
   const [running, setRunning] = useState<Unsaved[]>([]);
   const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
@@ -103,7 +106,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   /** Maps a record to when the owner made the newest saved change to it on this page. */
   const newestSaved = useRef(new Map<string, number>());
 
-  const refresh = useCallback(async () => {
+  const loadBoard = useCallback(async () => {
     const turn = ++requested.current;
     try {
       const next = await api.board();
@@ -113,12 +116,21 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       applied.current = turn;
       ahead.current = Date.parse(next.now) - Date.now();
       setNow(Date.parse(next.now));
+      latest.current = next;
       setBoard(next);
-      setVersion((v) => v + 1);
     } catch {
       // One left from before the device slept can fail after a newer one worked.
       if (turn >= applied.current) setOffline(true);
     }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([loadBoard(), ...[...views.current].map((reload) => reload())]);
+  }, [loadBoard]);
+
+  const onRefresh = useCallback((reload: () => Promise<void> | void) => {
+    views.current.add(reload);
+    return () => void views.current.delete(reload);
   }, []);
 
   useEffect(() => {
@@ -204,9 +216,10 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
           if (!(error instanceof Refusal)) throw error;
           await refresh();
           if (!QUESTIONS.has(error.code)) {
-            // The form a retried change came from is gone, so the list is the
-            // only place that still holds what the owner typed.
-            if (retried) {
+            // The form a retried change came from is gone, and so is the box of a
+            // topic that left. The list is then the only place that still holds
+            // what the owner typed.
+            if (retried || isBoxGone(command, latest.current)) {
               keep({ id, label, command, made, onSaved, refused: error.message });
               return { state: "unsaved" };
             }
@@ -245,7 +258,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
     () => ({
       board,
       now,
-      version,
+      onRefresh,
       offline,
       busy: running.length > 0,
       busyWith: (id) => running.some(({ command }) => subjectOf(command) === id),
@@ -263,33 +276,51 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       onlyOwnChanges: (id, from, to) => followOwn(id, from) === to,
       notify: setNotice,
     }),
-    [board, now, version, offline, running, unsaved, question, notice, send, refresh],
+    [board, now, onRefresh, offline, running, unsaved, question, notice, send, refresh],
   );
 }
 
-/** Loads something the board does not carry and reloads it when the board
- * changes. Keeps the last good answer while offline, or beside `missing` once
- * the service no longer has it. */
-export function useLoaded<T>(load: () => Promise<T>, key: string): { value: T | null; missing: string | null } {
-  const { version } = usePlanner();
+/** Whether a task was typed into the box of a topic that is no longer in use. */
+function isBoxGone({ type, home, prereqId }: Command, board: Board | null): boolean {
+  const topicId = home?.topicId;
+  return type === "create" && !prereqId && topicId !== undefined && board !== null && !topicsOf(board).some(({ id }) => id === topicId);
+}
+
+/** Loads something the board does not carry and reloads it with the board. Keeps
+ * the last good answer while offline, or beside `missing` once the service no
+ * longer has it. With `holds`, a change is finished only once this is loaded
+ * again: the next change to a list starts from the order it shows. */
+export function useLoaded<T>(load: () => Promise<T>, key: string, holds = false): { value: T | null; missing: string | null } {
+  const { onRefresh } = usePlanner();
   const [state, setState] = useState<{ key: string; value: T | null; missing: string | null } | null>(null);
   const loader = useRef(load);
   useEffect(() => {
     loader.current = load;
   });
   useEffect(() => {
-    let current = true;
-    loader.current().then(
-      (value) => current && setState({ key, value, missing: null }),
-      (error: unknown) => {
-        if (!current || !(error instanceof Refusal)) return;
-        const missing = error.message;
-        setState((last) => ({ key, value: last?.key === key ? last.value : null, missing }));
-      },
-    );
-    return () => {
-      current = false;
+    let asked = 0;
+    let shown = 0;
+    const reload = async () => {
+      const turn = ++asked;
+      // Answers can arrive out of order; an older one must not win.
+      const show = (next: (last: T | null) => { value: T | null; missing: string | null }) => {
+        if (turn < shown) return;
+        shown = turn;
+        setState((last) => ({ key, ...next(last?.key === key ? last.value : null) }));
+      };
+      try {
+        const value = await loader.current();
+        show(() => ({ value, missing: null }));
+      } catch (error) {
+        if (error instanceof Refusal) show((value) => ({ value, missing: error.message }));
+      }
     };
-  }, [key, version]);
+    void reload();
+    const stop = onRefresh(holds ? reload : () => void reload());
+    return () => {
+      shown = Infinity;
+      stop();
+    };
+  }, [key, holds, onRefresh]);
   return state?.key === key ? state : { value: null, missing: null };
 }

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Contact } from "../src/api.ts";
-import { card, details, expect, list, menu, openWaiting, tab, test } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, openWaiting, tab, test } from "./horizon.ts";
 
 /** Holds back the next change until the returned function lets it through. */
 async function holdNextChange(page: Page) {
@@ -492,4 +492,58 @@ test("a yearly date is not saved over a newer version the page has loaded", asyn
   await expect(annual).toContainText("Sam Example");
   await form.getByRole("button", { name: "Save" }).click();
   await expect(conflictOn(page)).toContainText("May 6");
+});
+
+test("moving a task twice in a topic is not mistaken for another device's change", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "soon", "Alpha", "Bravo", "Charlie");
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  const rows = list(page, "Trip", "To do");
+  await expect(rows).toHaveText([/Alpha/, /Bravo/, /Charlie/]);
+  await page.route("**/api/topics/*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  const alpha = page.getByRole("checkbox", { name: "Complete Alpha" });
+  const board = page.waitForResponse("**/api/board");
+  await alpha.press("Alt+ArrowDown");
+  await board;
+  await alpha.press("Alt+ArrowDown");
+  await expect(rows).toHaveText([/Bravo/, /Alpha/, /Charlie/]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(async () => {
+    await alpha.press("Alt+ArrowDown");
+    await expect(rows).toHaveText([/Bravo/, /Charlie/, /Alpha/], { timeout: 1000 });
+  }).toPass();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a task typed for a topic that another device archived is not lost", async ({ horizon, desktop }) => {
+  const { id } = await horizon.topic("Trip", "soon");
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  await page.getByLabel("Add a task to Trip").fill("Pack the bags");
+  await horizon.act({ type: "archive_topic", topicId: id, rev: 1 });
+  await page.keyboard.press("Enter");
+  const unsaved = page.getByRole("list", { name: "Unsaved changes" });
+  await expect(unsaved).toContainText("Pack the bags");
+  await unsaved.getByRole("button", { name: "Add to Now" }).click();
+  await expect(unsaved).toHaveCount(0);
+  await tab(page, "Now").click();
+  await expect(list(page, "Now", "To do")).toHaveText([/Pack the bags/]);
+});
+
+test("a topic created late does not open over what the owner went on to", async ({ horizon, desktop }) => {
+  await horizon.addNow("Alpha");
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  await page.getByRole("button", { name: "New topic" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Trip");
+  const release = await holdNextChange(page);
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Close" }).click();
+  await tab(page, "Now").click();
+  release();
+  await expect(page.locator(".topic").filter({ hasText: "Trip" })).toHaveCount(1);
+  await expect(card(page, "Now")).toBeVisible();
 });

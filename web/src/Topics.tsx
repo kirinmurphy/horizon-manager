@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type PointerEvent } from "react";
+import { useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { api, type ListView, type TopicList, type TopicRow } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -96,7 +96,7 @@ export function TopicContent({ topic, onBack }: { topic: TopicRow; onBack: () =>
   const { board } = usePlanner();
   const { open } = useNavigation();
   const { archive } = useTopicActions();
-  const { value: view } = useLoaded(() => api.topic(topic.id), topic.id);
+  const { value: view } = useLoaded(() => api.topic(topic.id), topic.id, true);
   return (
     <>
       <header>
@@ -190,7 +190,11 @@ function TopicForm({ topic, list }: { topic?: TopicRow; list?: TopicList }) {
   // never overwritten unseen.
   const [rev, setRev] = useState(topic?.rev);
   const [name, setName] = useState(topic?.name ?? "");
-  const submit = useSubmit(name, () => open(null));
+  const closed = useRef(false);
+  const submit = useSubmit(name, () => {
+    closed.current = true;
+    open(null);
+  });
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const outcome = await submit(() =>
@@ -198,7 +202,8 @@ function TopicForm({ topic, list }: { topic?: TopicRow; list?: TopicList }) {
     );
     if (outcome.state !== "saved") return;
     if (topic) setRev(outcome.rev ?? rev);
-    else if (list && outcome.subjectId) showTopic(list, outcome.subjectId);
+    // An owner who closed the form meanwhile has gone on to something else.
+    else if (list && outcome.subjectId && closed.current) showTopic(list, outcome.subjectId);
   };
   return (
     <form className="inline" onSubmit={(event) => void save(event)}>

@@ -338,6 +338,7 @@ form {
   gap: 0.5rem;
   /* As wide as the page, with what it holds over the list. */
   padding-inline: max(1rem, 50% - 22rem);
+  margin-bottom: 0.6rem;
   border-bottom: 2px solid var(--edge);
 }
 
@@ -696,7 +697,7 @@ label.task .body {
 }
 
 .task .count {
-  --hue: var(--accent);
+  --hue: var(--topic);
   flex: none;
   font-weight: 600;
 }

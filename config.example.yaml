@@ -6,6 +6,12 @@
 # This file is the source of truth for BEHAVIOR (rules, registry, cadence).
 # It is consumed by the core (CRUD/rules), the CLI, and the API. The LLM never
 # hardcodes these values in prose or code.
+#
+# This file configures the original Python planner. Horizon v1 keeps its own
+# settings in the app and reads this file only during `horizon import`, where it
+# uses each list's `id`, `label`, `kind`, `date_kind` and
+# `escalation.today_window`, plus `transfer.escalation_window_days`. Every other
+# setting here applies only to the Python planner.
 
 # ── Cadence (used by the seam/cron surfaces, not the core) ─────────────────
 cadence:

@@ -1,0 +1,42 @@
+#!/bin/sh
+# Runs every check: Python planner, Go service, web client and browser tests.
+# Set PYTHON to use a particular interpreter (it needs requirements.txt), and
+# HORIZON_E2E_CHROMIUM to use a Chromium that is already installed.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+python=${PYTHON:-python3.11}
+logs=$(mktemp -d)
+
+# The Go service embeds the built client, so this comes first, and only once:
+# rebuilding while Go compiles would take files away from it.
+(cd web && npm run build) >"$logs/build" 2>&1 || {
+  cat "$logs/build"
+  echo "FAIL web build"
+  exit 1
+}
+
+"$python" -m unittest discover -s horizon/tests -t . >"$logs/python" 2>&1 &
+python_job=$!
+(go vet ./... && go test ./...) >"$logs/go" 2>&1 &
+go_job=$!
+(cd web && npm test) >"$logs/web" 2>&1 &
+web_job=$!
+(cd web && npm run e2e:built) >"$logs/browser" 2>&1 &
+browser_job=$!
+
+failed=0
+report() {
+  if wait "$2"; then
+    echo "ok   $1: $(grep -E '^Ran |Tests |passed|^ok ' "$logs/$1" | tail -1)"
+  else
+    failed=1
+    cat "$logs/$1"
+    echo "FAIL $1"
+  fi
+}
+report python "$python_job"
+report go "$go_job"
+report web "$web_job"
+report browser "$browser_job"
+rm -rf "${logs:?}"
+exit "$failed"

@@ -1,0 +1,198 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test as base, devices, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import type { Board, Command, TaskDetail } from "../src/api.ts";
+
+export { expect };
+
+const BIN = join(import.meta.dirname, "../../bin");
+
+/** One running service on its own disposable data directory. */
+export class Horizon {
+  url = "";
+  private readonly root = mkdtempSync(join(tmpdir(), "horizon-e2e-"));
+  private readonly clock = join(this.root, "clock");
+  private process: ChildProcess | null = null;
+
+  /** `at` fixes the time; without it the real service and clock run. */
+  constructor(private readonly at?: string) {
+    if (at) this.setClock(at);
+  }
+
+  setClock(at: string) {
+    // The service may read the clock at any moment, so it is replaced whole.
+    writeFileSync(`${this.clock}.next`, at);
+    renameSync(`${this.clock}.next`, this.clock);
+  }
+
+  async start() {
+    const port = this.url ? new URL(this.url).port : "0";
+    const args = ["--data-dir", join(this.root, "store"), "--port", port, "--timezone", "UTC"];
+    const child = this.at
+      ? spawn(join(BIN, "clockserver"), [...args, "--clock", this.clock])
+      : spawn(join(BIN, "horizon"), ["serve", ...args]);
+    this.process = child;
+    this.url = await new Promise<string>((resolve, reject) => {
+      let log = "";
+      child.stderr.on("data", (chunk: Buffer) => {
+        log += chunk.toString();
+        const found = /running at (http:\/\/\S+)/.exec(log);
+        if (found?.[1]) resolve(found[1]);
+      });
+      child.on("exit", () => reject(new Error(`Horizon stopped: ${log}`)));
+    });
+  }
+
+  async stop() {
+    const child = this.process;
+    this.process = null;
+    if (!child || child.exitCode !== null) return;
+    const gone = new Promise((resolve) => child.on("exit", resolve));
+    child.kill();
+    await gone;
+  }
+
+  async destroy() {
+    await this.stop();
+    rmSync(this.root, { recursive: true, force: true });
+  }
+
+  async get<T>(path: string): Promise<T> {
+    return (await (await fetch(this.url + path)).json()) as T;
+  }
+
+  board = () => this.get<Board>("/api/board");
+  task = (id: string) => this.get<TaskDetail>(`/api/tasks/${id}`);
+
+  /** Sets a scene through the API. Returns the ID of the task or person. */
+  async act(command: Command): Promise<string> {
+    const response = await fetch(`${this.url}/api/actions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...command, id: crypto.randomUUID() }),
+    });
+    const body = (await response.json()) as { subjectId?: string };
+    if (!response.ok) throw new Error(JSON.stringify(body));
+    return body.subjectId ?? "";
+  }
+
+  async addToday(...texts: string[]): Promise<string[]> {
+    const { planningDate } = await this.board();
+    const ids: string[] = [];
+    for (const text of texts) ids.push(await this.act({ type: "create", text, card: { kind: "day", period: planningDate } }));
+    return ids;
+  }
+}
+
+async function open(context: BrowserContext, url: string): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "Horizon", exact: true })).toBeVisible();
+  return page;
+}
+
+/** Opens Horizon in browsers of their own, and closes them after the test. */
+async function openers(
+  browser: Browser,
+  url: string,
+  options: Parameters<Browser["newContext"]>[0],
+  use: (openOne: () => Promise<Page>) => Promise<void>,
+) {
+  const contexts: BrowserContext[] = [];
+  await use(async () => {
+    const context = await browser.newContext(options);
+    contexts.push(context);
+    return open(context, url);
+  });
+  await Promise.all(contexts.map((context) => context.close()));
+}
+
+const WEDNESDAY = "2027-03-03T15:00:00Z";
+
+const { defaultBrowserType: _, ...iPhone } = devices["iPhone 15"];
+
+export const test = base.extend<{
+  /** The time the service believes it is, or empty for the real program and
+   * clock. Fixed by default, so that no test depends on the day it runs. */
+  at: string;
+  horizon: Horizon;
+  desktop: () => Promise<Page>;
+  phone: () => Promise<Page>;
+}>({
+  at: [WEDNESDAY, { option: true }],
+  horizon: async ({ at }, use) => {
+    const horizon = new Horizon(at || undefined);
+    await horizon.start();
+    await use(horizon);
+    await horizon.destroy();
+  },
+  desktop: async ({ browser, horizon }, use) => {
+    await openers(browser, horizon.url, { viewport: { width: 1360, height: 900 } }, use);
+  },
+  phone: async ({ browser, horizon }, use) => {
+    await openers(browser, horizon.url, iPhone, use);
+  },
+});
+
+/** The notecard with this name. */
+export function card(page: Page, name: string): Locator {
+  return page.getByRole("region", { name, exact: true });
+}
+
+/** The tab of a card. */
+export function tab(page: Page, name: string | RegExp): Locator {
+  return page.getByRole("navigation", { name: "Cards", exact: true }).getByRole("button", { name });
+}
+
+/** The tasks in one list of a card, in order. */
+export function list(page: Page, cardName: string, name: "To do" | "Waiting" | "Completed"): Locator {
+  return card(page, cardName).getByRole("list", { name, exact: true }).getByRole("listitem");
+}
+
+export async function menu(page: Page, task: string, ...path: string[]) {
+  // A week repeats the tasks of its days.
+  await page.getByRole("button", { name: `Actions for ${task}` }).first().click();
+  for (const name of path) await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
+}
+
+export async function details(page: Page, task: string): Promise<Locator> {
+  await page.getByRole("button", { name: task }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Task" });
+  await expect(dialog.getByRole("list", { name: "History" })).toBeVisible();
+  return dialog;
+}
+
+/** Types a date into the field that has focus. Chromium goes on to the next part
+ * by itself; WebKit waits for an arrow key. */
+export async function typeDate(page: Page, month: string, day: string, year: string) {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  for (const part of [month, day, year]) {
+    await page.keyboard.type(part, { delay: 30 });
+    if (webkit && part !== year) await page.keyboard.press("ArrowRight");
+  }
+}
+
+/** One of Today's folded reminders, by the text on its line. */
+export function reminder(page: Page, text: string): Locator {
+  // Browsers give the line of a details element no role to find it by.
+  return card(page, "Today").locator("summary", { hasText: text });
+}
+
+/** Opens the queue of tasks behind one, and returns its rows. */
+export async function queue(page: Page, cardName: string, task: string): Promise<Locator> {
+  const toggle = card(page, cardName).getByRole("button", { name: `waiting for ${task}` });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  return card(page, cardName).getByRole("list", { name: `Waiting for ${task}` }).getByRole("listitem");
+}
+
+/** Opens a card's line of tasks that wait for something it does not show. */
+export async function openWaiting(page: Page, cardName: string) {
+  await card(page, cardName).locator("summary", { hasText: "waiting on something else" }).click();
+}
+
+/** The handle that a finger drags a task by. Screen readers do not see it. */
+export function handle(row: Locator): Locator {
+  return row.getByText("⠿");
+}

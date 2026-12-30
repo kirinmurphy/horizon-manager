@@ -1,0 +1,1167 @@
+:root {
+  color-scheme: light dark;
+  --desk: light-dark(#e3e9f0, #141a21);
+  --card: light-dark(#fcfdff, #1e262f);
+  --panel: light-dark(#f0f4f8, #26303b);
+  --button: light-dark(#e2e9f1, #33404e);
+  --ink: light-dark(#1c2632, #e3eaf2);
+  --faint: light-dark(#526071, #a3b1c0);
+  --rule: light-dark(#d5dee7, #33404d);
+  --edge: light-dark(#b9c6d3, #45566a);
+  --field: light-dark(#78879a, #7d8ea1);
+  --accent: light-dark(#1b6e45, #7ed3a3);
+  --highlight: light-dark(#cdeed9, #1f4d36);
+  --danger: light-dark(#a8261c, #ff9d92);
+  --target: light-dark(#d6e6f7, #2a435c);
+  --today: light-dark(#1b8050, #5cc48c);
+  --tomorrow: light-dark(#2468ad, #82b8ee);
+  --week: light-dark(#6a4fb3, #b7a3ee);
+  --month: light-dark(#0d7480, #67c6d1);
+  --someday: light-dark(#5a6878, #a3b1c0);
+  --tap: 2.75rem;
+  --tabs: calc(3.4rem + env(safe-area-inset-bottom));
+  font: 1rem/1.4 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--desk);
+}
+
+/* Each card keeps one color, wherever it is named. */
+[data-kind="today"] {
+  --hue: var(--today);
+}
+
+[data-kind="tomorrow"],
+[data-kind="day"] {
+  --hue: var(--tomorrow);
+}
+
+[data-kind="week"] {
+  --hue: var(--week);
+}
+
+[data-kind="month"] {
+  --hue: var(--month);
+}
+
+[data-kind="someday"] {
+  --hue: var(--someday);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font-size: 1.25rem;
+}
+
+h2 {
+  font-size: 1.2rem;
+}
+
+h3 {
+  margin-top: 1rem;
+  font-size: 0.95rem;
+}
+
+small,
+.meta,
+.muted {
+  color: var(--faint);
+  font-size: 0.85rem;
+}
+
+.meta {
+  display: block;
+}
+
+.urgent {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.near {
+  color: inherit;
+  font-weight: 600;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Controls stay at 16px or more so that iOS does not zoom into them. */
+button,
+input,
+select,
+textarea,
+.button {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+.button {
+  min-height: var(--tap);
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: var(--button);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The one button that carries out what a form is for. */
+button[type="submit"]:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--card);
+  background: var(--accent);
+}
+
+button:disabled,
+button[aria-disabled="true"],
+input[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.quiet,
+button.text {
+  border-color: transparent;
+  background: none;
+}
+
+button.quiet {
+  color: var(--accent);
+}
+
+button.text {
+  padding-inline: 0;
+  border-inline-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.danger {
+  color: var(--danger);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:not([type="checkbox"], [type="radio"]),
+select,
+textarea {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--field);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+/* Safari ignores the size and border of its own select, so this draws the arrow. */
+select {
+  appearance: none;
+  padding-inline-end: 2rem;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--faint) 50%) right 1.05rem center / 0.4rem 0.4rem no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--faint) 50%) right 0.65rem center / 0.4rem 0.4rem no-repeat,
+    var(--card);
+}
+
+::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+
+label {
+  display: block;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--tap);
+}
+
+.option input,
+.check input {
+  width: 1.4rem;
+  height: 1.4rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+fieldset {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.inline > label {
+  flex: 1 1 8rem;
+}
+
+.inline > .short {
+  flex: 0 0 4.5rem;
+}
+
+.inline > .medium {
+  flex: 0 1 9.5rem;
+}
+
+.inline > .month {
+  flex: 0 1 8rem;
+}
+
+/* A short value beside its label instead of below it. */
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.field input:not([type="checkbox"], [type="radio"]) {
+  flex: none;
+  width: 4.5rem;
+}
+
+.field input.zone {
+  flex: 0 1 15rem;
+  min-width: 0;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.35rem 0;
+}
+
+/* A label that quotes a long task stays on one line. */
+.choices > button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choices + form {
+  margin-top: 0.75rem;
+}
+
+/* ---- frame ---- */
+
+.starting {
+  display: grid;
+  gap: 1rem;
+  max-width: 26rem;
+  margin: 20vh auto 0;
+  padding: 1rem;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 1rem;
+}
+
+.top button {
+  background: var(--card);
+}
+
+.top h1 {
+  margin-inline-end: auto;
+}
+
+.connection {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.6rem 1rem;
+  border-block: 1px solid var(--danger);
+  background: var(--card);
+}
+
+.connection p,
+.connection li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.connection * + p,
+.connection li {
+  margin-top: 0.6rem;
+}
+
+.connection li span {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+
+.toast {
+  position: fixed;
+  inset-inline: 0.75rem;
+  bottom: calc(var(--tabs) + 4.2rem);
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* A dialog covers the page, so its messages go to the free space above it. */
+dialog .toast {
+  top: calc(env(safe-area-inset-top) + 0.75rem);
+  bottom: auto;
+}
+
+.toast > div + div {
+  margin-top: 0.5rem;
+}
+
+.toast > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0.4rem 0.4rem 0.4rem 1rem;
+  border-radius: 0.6rem;
+  color: var(--card);
+  background: var(--ink);
+  pointer-events: auto;
+}
+
+.toast span {
+  overflow-wrap: anywhere;
+}
+
+.toast button {
+  min-width: var(--tap);
+  border-color: transparent;
+  color: inherit;
+  background: none;
+  font-weight: 600;
+}
+
+/* ---- notecards ---- */
+
+.card {
+  display: none;
+  align-content: start;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 4px solid var(--hue);
+  background: var(--card);
+}
+
+.card.active {
+  display: block;
+}
+
+.card > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.card .title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  min-width: 0;
+  /* Beside one row of buttons, a single line sits in their middle. */
+  padding-block: 0.5rem;
+}
+
+.card h2 {
+  color: var(--hue);
+}
+
+.card nav {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.card nav button {
+  min-width: var(--tap);
+  padding-inline: 0;
+  font-size: 1.3rem;
+}
+
+/* Safari on iPhone draws no icon in a date field, so an icon sits behind an
+   invisible field that still opens the date picker. */
+.go-to {
+  position: relative;
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+}
+
+.go-to::before {
+  content: "📅";
+}
+
+.go-to:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.go-to input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.go-to input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.card > button {
+  margin-top: 0.75rem;
+}
+
+.card > .muted {
+  margin-top: 0.75rem;
+}
+
+.past {
+  border-top-color: var(--edge);
+}
+
+.drop-here {
+  background: var(--target);
+}
+
+.task {
+  display: flex;
+  align-items: start;
+  gap: 0.25rem;
+  position: relative;
+  padding-inline-start: 0.35rem;
+  border-bottom: 1px solid var(--rule);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Everything about a task shares its line until there is no more room. */
+.task .body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: 0 0.6rem;
+  min-width: 0;
+  /* As tall as the checkbox beside it, so their middles line up. */
+  min-height: 2.75rem;
+}
+
+.task .text {
+  flex: 1 1 auto;
+  min-height: 2.75rem;
+}
+
+.task small {
+  /* On a line of its own, it sits close under the text. */
+  margin-block: -0.3rem 0.1rem;
+  overflow-wrap: anywhere;
+}
+
+.task .place {
+  padding: 0 0.45rem;
+  border: 1px solid var(--hue);
+  border-radius: 0.6rem;
+  color: var(--hue);
+}
+
+.task .waits {
+  flex-basis: 100%;
+  margin-bottom: 0.4rem;
+}
+
+.queue-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  /* The part to press is taller than the part to see. */
+  margin-block: -0.5rem;
+  margin-inline-start: -0.3rem;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.queue-toggle::after {
+  content: "›";
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.queue-toggle[aria-expanded="true"]::after {
+  rotate: 90deg;
+}
+
+.queue {
+  margin-inline-start: 1.3rem;
+  border-inline-start: 3px solid var(--edge);
+  background: var(--panel);
+}
+
+.check,
+.blocked-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline-start: -0.6rem;
+  cursor: pointer;
+}
+
+.highlighted {
+  background: var(--highlight);
+  box-shadow: inset 4px 0 var(--accent);
+}
+
+.highlighted .text {
+  font-weight: 600;
+}
+
+/* Small print is too faint on the fill. */
+.highlighted small:not(.urgent, .place) {
+  color: inherit;
+}
+
+.done .text,
+label.done .body,
+.met {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+
+.more {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  font-size: 1.3rem;
+}
+
+.grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  min-height: 2.75rem;
+  color: var(--faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+body:has(> #root > .carried) * {
+  cursor: grabbing;
+}
+
+/* The space a task leaves behind while its copy is on the move. */
+.dragging {
+  opacity: 0.3;
+}
+
+.carried {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--card);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
+  rotate: -1.5deg;
+  pointer-events: none;
+}
+
+.carried.highlighted {
+  background: var(--highlight);
+  font-weight: 600;
+}
+
+.carried span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Over a tab it moves aside, so that the name of the tab stays readable: down
+   from the tabs at the top of a desktop, up from those at the bottom of a phone. */
+.carried.over-card {
+  margin-top: -4rem;
+}
+
+.task.drop-link {
+  background: var(--target);
+  outline: 2px solid var(--accent);
+}
+
+.drop-before::before,
+.drop-after::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  /* Above the copy being dragged, which would hide where it goes. */
+  z-index: 6;
+  height: 3px;
+  background: var(--accent);
+}
+
+.drop-before::before {
+  top: -2px;
+}
+
+.drop-after::after {
+  bottom: -2px;
+}
+
+summary {
+  min-height: var(--tap);
+  padding-top: 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.waiting > summary {
+  color: var(--faint);
+}
+
+.notes {
+  margin-top: 0.75rem;
+}
+
+.notes button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  width: 100%;
+  padding-inline: 0;
+  border-inline-width: 0;
+  color: var(--faint);
+  text-align: start;
+}
+
+.attention .reminder {
+  margin-block: -0.35rem;
+}
+
+.reminder > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.35rem;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.reminder > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reminder > summary::before {
+  content: "›";
+  flex: none;
+  width: 0.6rem;
+  color: var(--accent);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.reminder[open] > summary::before {
+  rotate: 90deg;
+}
+
+.reminder > summary span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder > summary small {
+  flex: none;
+  max-width: 50%;
+}
+
+.reminder[open] {
+  padding-bottom: 0.35rem;
+}
+
+.reminder[open] > summary span {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.attention:not(:has(li)) {
+  display: none;
+}
+
+.attention li:not(:has(> .task)),
+.review li,
+dialog .panel li {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+dialog .panel li:last-child {
+  border-bottom: 0;
+}
+
+.capture {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--tabs);
+  z-index: 1;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem calc(1rem + env(safe-area-inset-right)) 0.6rem calc(1rem + env(safe-area-inset-left));
+  border-top: 1px solid var(--edge);
+  background: var(--desk);
+}
+
+.board {
+  padding-bottom: calc(var(--tabs) + 5rem);
+}
+
+.tabs {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  height: var(--tabs);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--edge);
+  background: var(--desk);
+}
+
+.tabs small {
+  color: inherit;
+}
+
+.tabs button {
+  /* Longer names get more room, so a two-digit count still fits. */
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-top: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  font-size: 0.8rem;
+}
+
+.tabs [aria-current] {
+  border-top-color: var(--hue);
+  color: var(--hue);
+  font-weight: 700;
+}
+
+.tabs .drop-here,
+.tabs .drop-here:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--target);
+  font-weight: 700;
+}
+
+/* ---- dialogs ---- */
+
+dialog {
+  width: min(34rem, 100vw);
+  max-width: none;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-top: 4px solid var(--accent);
+  border-radius: 0.75rem 0.75rem 0 0;
+  color: var(--ink);
+  background: var(--card);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 0.6rem;
+  background: var(--card);
+}
+
+/* The whole text of a long task is in its details. */
+dialog > header h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+}
+
+/* One subject of a dialog, set apart from the next. */
+.panel {
+  padding: 0.6rem 0.75rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  background: var(--panel);
+}
+
+dialog > * + .panel {
+  margin-top: 0.75rem;
+}
+
+/* The place for messages comes between them. */
+dialog > header + div + .panel {
+  margin-top: 0;
+}
+
+.panel > p + button {
+  margin-top: 0.5rem;
+}
+
+.panel h3 {
+  margin-top: 0;
+}
+
+.panel > ul + form {
+  margin-top: 0.6rem;
+}
+
+details.panel {
+  padding-block: 0;
+}
+
+.panel button[type="submit"] {
+  justify-self: start;
+}
+
+/* One entry on one line: what it is, a detail, then what can be done with it. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.6rem;
+}
+
+.line > :first-child {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+.line > .confirm {
+  flex-basis: 100%;
+}
+
+.line .choices {
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.line .option {
+  gap: 0.4rem;
+  margin-inline-end: 0.25rem;
+}
+
+.line button:not(.text) {
+  padding-inline: 0.6rem;
+}
+
+.icon {
+  min-width: var(--tap);
+  font-size: 1.15rem;
+}
+
+dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.menu {
+  display: grid;
+}
+
+.menu section {
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.menu h3 {
+  margin-top: 0;
+}
+
+.menu .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.menu > button,
+.menu .pair button {
+  min-height: 2.9rem;
+  border-width: 0 0 1px;
+  border-color: var(--rule);
+  border-radius: 0;
+  background: var(--panel);
+  text-align: start;
+}
+
+.picker {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.matches {
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+
+.matches button {
+  width: 100%;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  text-align: start;
+}
+
+.preview {
+  padding: 0.6rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--target);
+}
+
+.confirm {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--danger);
+  border-radius: 0.5rem;
+}
+
+.history li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.history small {
+  flex: none;
+}
+
+dt {
+  color: var(--faint);
+  font-size: 0.85rem;
+}
+
+dd {
+  overflow-wrap: anywhere;
+}
+
+/* ---- desktop: the tabs sit on top of the card ---- */
+
+@media (min-width: 900px) {
+  :root {
+    --tabs: 0rem;
+  }
+
+  .top,
+  .tabs,
+  .board {
+    width: min(46rem, 100%);
+    margin-inline: auto;
+  }
+
+  .tabs {
+    position: sticky;
+    inset: 0 auto auto;
+    height: auto;
+    padding: 0.25rem 1rem 0;
+    border: 0;
+  }
+
+  .tabs button {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+    border-radius: 0.4rem 0.4rem 0 0;
+    font-size: 1rem;
+  }
+
+  .tabs button:hover {
+    background: var(--button);
+  }
+
+  .tabs [aria-current],
+  .tabs [aria-current]:hover {
+    background: var(--card);
+  }
+
+  .board {
+    padding: 0 1rem 2rem;
+  }
+
+  .carried.over-card {
+    margin-top: 3.5rem;
+  }
+
+  .card {
+    min-height: 18rem;
+    border-top: 0;
+    border-radius: 0 0 0.4rem 0.4rem;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
+  }
+
+  .capture {
+    position: static;
+    padding: 0.75rem 0 0;
+    border: 0;
+    background: none;
+  }
+
+  .toast {
+    bottom: 1.5rem;
+  }
+
+  dialog {
+    margin: auto;
+    border-radius: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task {
+    transition: background-color 120ms;
+  }
+
+  .carried {
+    transition: margin-top 120ms;
+  }
+}
+
+/* A mouse needs less room than a finger. */
+@media (min-width: 900px) and (pointer: fine) {
+  :root {
+    --tap: 2.5rem;
+  }
+
+  .card {
+    padding-inline: 0.75rem;
+  }
+
+  .check,
+  .blocked-mark {
+    width: 2.1rem;
+    margin-inline-start: -0.2rem;
+  }
+
+  .task {
+    column-gap: 0.1rem;
+  }
+
+  .task .body {
+    column-gap: 0.4rem;
+  }
+
+  .more {
+    min-width: 1.75rem;
+  }
+}
+
+/* A mouse drags the whole row; only a finger needs the handle. */
+@media not all and (any-pointer: coarse) {
+  .grip {
+    display: none;
+  }
+
+  .task[data-task-id] {
+    cursor: grab;
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "horizon-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "LC_ALL=en_US.UTF-8 vitest run",
+    "build": "tsc --noEmit && vite build",
+    "e2e": "npm run build && npm run e2e:built",
+    "e2e:built": "go build -o ../bin/ ../cmd/horizon ./e2e/clockserver && playwright test"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "@types/node": "^26.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "typescript": "^7.0.0",
+    "vite": "^8.4.0",
+    "vitest": "^5.0.0"
+  }
+}

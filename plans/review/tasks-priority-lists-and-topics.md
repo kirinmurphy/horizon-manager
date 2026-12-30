@@ -489,3 +489,6 @@ None.
 - GitHub checks passed at 75a33ee.
 - The validation loop ended at the soft limit of 8 passes. No pass had a blocking finding. The fixes in 6970e57 were not validated by another pass: the Close button, the two notes, and a fix for keyboard focus that was sometimes lost after saving a yearly date (4 of 60 runs before, 0 of 60 after).
 - GitHub checks passed at 6970e57, the last commit: everything in `scripts/check.sh`, and the browser tests in WebKit.
+- `main` was merged at 3efa513, after it gained the automatic update of the installed copy. That updater's tests now match the new lists and schema. `scripts/check.sh` passed: Python 85, Go, web 50, browser 129, updater 29.
+- An update from `main`'s program to this one, run by the updater on made-up tasks, converted them into the right lists with backups made first. With a program made to fail after the conversion, the updater put the previous program and its data back.
+- Merging and closing this change converts the owner's real tasks without another step, so the trial under Not tested comes before the merge.

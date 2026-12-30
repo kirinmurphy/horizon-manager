@@ -439,7 +439,7 @@ Made while building. Each could be changed later without converting data again, 
 | The importer keeps the longer of 7 days and the old deadline window | Always 7 | The owner may have chosen a longer one |
 | Imported lists whose names differ only by case share a topic, which goes in Soon if either does | Two topics | The same rule as for converted projects |
 | Topics can also be dragged, into order and to a tab | Menu only | Tasks can, and the menu still offers it |
-| Undo after archiving a topic shows only when it had no open tasks | Always | Restoring would not bring back tasks that left |
+| Undo after archiving a topic shows only when no open tasks left it | Always | Restoring would not bring back tasks that left |
 | All links of a note are listed under its field, in the details | Make them links inside the text | The text stays plain and editable |
 | A row can show both its deadline and a needed-by date | The earlier one only | The owner's own date stays recognizable |
 | Reminders in Now are no longer folded | Fold each to one line | There are fewer of them, and each has one or two answers |
@@ -458,6 +458,8 @@ None.
 - [x] The Add button breaks its word over two lines — fixed (8f9b5e6)
 - [x] Keyboard focus is lost after creating, archiving or moving an open topic — fixed (8f9b5e6)
 - [x] Keyboard focus is lost after giving a wait more time — fixed (8f9b5e6)
+- [x] Undo after moving or archiving a topic puts it last in its list — fixed (700e165)
+- [x] Deleting a topic does not say that records kept from an import, and exports, may still hold its name — fixed (700e165)
 
 ### Verification
 
@@ -466,3 +468,5 @@ None.
 - GitHub checks passed at 0cd98a7, including browser tests in WebKit.
 - Validation pass 2 at 6b36ea6 (fresh-context subagent): no blocking findings, three actionable, all above. Its note was also fixed in 8f9b5e6: questions about a wait or check-in now show the date of the task behind them. 40 runs of 250 random actions broke none of the planning rules.
 - GitHub checks passed at 6b36ea6.
+- Validation pass 3 at 8f9b5e6 (fresh-context subagent): no blocking findings, two actionable, both above. Its note was also fixed in 700e165: Undo was offered after archiving a topic whose open task came from another device. It compared every table of this plan with the code and found no other difference.
+- GitHub checks passed at 8f9b5e6.

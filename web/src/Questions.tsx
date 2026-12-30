@@ -19,8 +19,9 @@ export function QuestionDialog({ question }: { question: Question }) {
 
 /** A topic with open tasks is archived only once the owner says where they go. */
 function OpenTasksQuestion({ question }: { question: Question }) {
-  const { count } = question.refusal.details as { count: number };
-  const choose = (choice: "keep" | "remove") => question.answer({ ...question.command, choice });
+  const { ids } = question.refusal.details as { ids: string[] };
+  const count = ids.length;
+  const choose = (choice: "keep" | "remove") => question.answer({ ...question.command, choice, seen: ids });
   return (
     <Dialog title="This topic still has open tasks" onClose={() => question.answer(null)}>
       <p>

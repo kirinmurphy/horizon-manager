@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { Home, ListKind, ListView, TopicRow } from "./api.ts";
 import { homeKey, LIST_NAMES } from "./labels.ts";
 import { TaskLists } from "./TaskLists.tsx";
@@ -12,6 +12,8 @@ export function ListPanel({
   active,
   onTopic,
   alsoDone,
+  typed,
+  setTyped,
   children,
 }: {
   list: ListView;
@@ -23,10 +25,11 @@ export function ListPanel({
   onTopic: (id: string | null) => void;
   /** Rows that end the completed list, for things done that are not tasks. */
   alsoDone: ReactNode[];
+  /** What is typed but not added, by where it would go. */
+  typed: Record<string, string>;
+  setTyped: Dispatch<SetStateAction<Record<string, string>>>;
   children?: ReactNode;
 }) {
-  // Kept here because opening a topic removes the list's own box.
-  const [typed, setTyped] = useState<Record<string, string>>({});
   const name = LIST_NAMES[list.home.kind as ListKind];
   const home: Home = topic ? { kind: "topic", topicId: topic.id } : list.home;
   const key = homeKey(home);

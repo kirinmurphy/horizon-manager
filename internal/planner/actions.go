@@ -38,6 +38,8 @@ type Command struct {
 	List    HomeKind `json:"list,omitempty"`
 	// Choice says what happens to the open tasks of an archived topic: keep or remove.
 	Choice string `json:"choice,omitempty"`
+	// Seen lists the open tasks the owner was asked about.
+	Seen []string `json:"seen,omitempty"`
 
 	PrereqID    string  `json:"prereqId,omitempty"`
 	LinkID      string  `json:"linkId,omitempty"`

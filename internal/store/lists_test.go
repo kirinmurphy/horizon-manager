@@ -281,7 +281,7 @@ func TestArchivingATopicAsksAboutOpenTasks(t *testing.T) {
 	complete(r, done)
 	r.move(pressing, inNow)
 	ask := planner.Command{Type: "archive_topic", TopicID: topic.TopicID, Rev: ptr(r.topic(topic).Topic.Rev)}
-	equal(t, "details", r.refused(planner.CodeOpenTasks, ask).Details, planner.OpenTasks{Count: 2})
+	equal(t, "details", r.refused(planner.CodeOpenTasks, ask).Details, planner.OpenTasks{IDs: []string{pressing, later}})
 
 	r.onTopic(topic, planner.Command{Type: "archive_topic", Choice: "keep"})
 	r.wantHome(pressing, inNow)
@@ -305,7 +305,10 @@ func TestArchivingATopicCanRemoveItsTasks(t *testing.T) {
 	first := r.add(topic, "Photos")
 	second := r.add(topic, "Visa", after(first, planner.Delay{}))
 	outside := r.add(inSoon, "Celebrate", after(second, planner.Delay{}))
-	archive := planner.Command{Type: "archive_topic", TopicID: topic.TopicID, Rev: ptr(r.topic(topic).Topic.Rev), Choice: "remove"}
+	archive := planner.Command{Type: "archive_topic", TopicID: topic.TopicID, Rev: ptr(r.topic(topic).Topic.Rev), Choice: "remove", Seen: []string{first}}
+	equal(t, "asks again about a task added since", r.refused(planner.CodeOpenTasks, archive).Details,
+		planner.OpenTasks{IDs: []string{first, second}})
+	archive.Seen = []string{first, second}
 	e := r.refused(planner.CodeNeedsResolution, archive)
 	affected := e.Details.([]planner.Affected)
 	equal(t, "asks only about work elsewhere", []any{len(affected), affected[0].TaskID}, []any{1, outside})

@@ -107,8 +107,8 @@ tasks you removed, which you can restore.
 **Topics** gather the tasks of one goal, such as a trip. A topic is a row in Soon or Eventually that says how many
 tasks are left, how many can start, and its next date. Open it to see its tasks. You can also put one of them in
 Now: it is still one task, shown in both places. When everything in a topic is done, it offers to archive itself.
-Archiving a topic with open tasks asks whether to keep or remove them. Settings lists archived topics, to restore
-or delete.
+Drag a topic to put it in order or in the other list, or use its ⋯ menu. Archiving a topic with open tasks asks
+whether to keep or remove them. Settings lists archived topics, to restore or delete.
 
 **Deadlines** do not move a task. From seven days ahead, a task you can start also shows under **Due soon** in
 Now, with the list or topic it lives in. Tasks show the time that is left, such as “Due in 6h” or “Due Friday”. A task

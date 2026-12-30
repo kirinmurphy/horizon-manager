@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Contact } from "../src/api.ts";
-import { card, details, expect, list, menu, openTopic, openWaiting, tab, test } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, openWaiting, tab, test, type Horizon } from "./horizon.ts";
 
 /** Holds back the next change until the returned function lets it through. */
 async function holdNextChange(page: Page) {
@@ -559,4 +559,43 @@ test("an open topic that could not be loaded again says it may be out of date", 
   await page.getByRole("button", { name: "Reconnect" }).click();
   await expect(rows).toHaveText([/Bravo/, /Alpha/]);
   await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+});
+
+/** Bravo waits a while after Alpha, which is done. Returns Bravo's ID. */
+async function runningWait(horizon: Horizon) {
+  const [alpha = ""] = await horizon.addNow("Alpha");
+  const bravo = await horizon.act({ type: "create", text: "Bravo", prereqId: alpha, delay: { kind: "days", n: 5 } });
+  await horizon.act({ type: "complete", taskId: alpha, rev: await horizon.rev(alpha) });
+  return bravo;
+}
+
+test("saving a task keeps a new date for its wait that is not saved yet", async ({ horizon, desktop }) => {
+  const bravo = await runningWait(horizon);
+  const page = await desktop();
+  await openWaiting(page, "Soon");
+  const dialog = await details(page, "Bravo");
+  await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
+  await dialog.getByLabel("Ask again on").fill("2027-04-20");
+  await dialog.getByRole("textbox", { name: "Task" }).fill("Bravo, reworded");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "is not saved yet" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Save date" }).click();
+  await expect.poll(async () => (await horizon.task(bravo)).task.blockers?.[0]?.asksAt).toContain("2027-04-20");
+  await expect(page.getByRole("dialog", { name: "Changed on another device" })).toHaveCount(0);
+});
+
+test("a new date for a wait is not saved over one from another device", async ({ horizon, desktop }) => {
+  const bravo = await runningWait(horizon);
+  const linkId = (await horizon.task(bravo)).task.blockers?.[0]?.linkId;
+  const page = await desktop();
+  await openWaiting(page, "Soon");
+  const dialog = await details(page, "Bravo");
+  await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
+  await dialog.getByLabel("Ask again on").fill("2027-03-20");
+  await horizon.act({ type: "more_time", taskId: bravo, rev: await horizon.rev(bravo), linkId, askOn: "2027-05-05" });
+  await refresh(page);
+  await expect(dialog).toContainText("May 5");
+  await dialog.getByRole("button", { name: "Save date" }).click();
+  await expect(conflictOn(page)).toBeVisible();
+  expect((await horizon.task(bravo)).task.blockers?.[0]?.asksAt).toContain("2027-05-05");
 });

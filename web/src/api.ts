@@ -241,6 +241,8 @@ export interface Command {
   list?: TopicList;
   /** What happens to the open tasks of an archived topic. */
   choice?: "keep" | "remove";
+  /** The open tasks the owner was asked about. */
+  seen?: string[];
   prereqId?: string;
   linkId?: string;
   delay?: Delay;

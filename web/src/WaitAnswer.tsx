@@ -2,16 +2,32 @@ import { useRef, useState } from "react";
 import type { Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { addDays } from "./labels.ts";
+import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
 const MORE_DAYS = 7;
 
 /** Says that what a finished task led to has come, or when to ask about it again. */
-export function WaitAnswer({ task, linkId, prereqText, yes }: { task: Task; linkId: string; prereqText: string; yes: string }) {
+export function WaitAnswer({
+  task,
+  linkId,
+  prereqText,
+  yes,
+  openDrafts,
+}: {
+  task: Task;
+  linkId: string;
+  prereqText: string;
+  yes: string;
+  openDrafts?: OpenDrafts;
+}) {
   const { board } = usePlanner();
   const { on, endWait } = useTaskActions();
-  const [askOn, setAskOn] = useState<string | null>(null);
+  // Keeps the version of the task it started from, so that a newer one is never
+  // overwritten unseen.
+  const [draft, setDraft] = useState<{ base: Task; askOn: string } | null>(null);
+  useOpenDraft(draft !== null, openDrafts);
   const moreTime = useRef<HTMLButtonElement>(null);
   const today = board.planningDate;
   return (
@@ -29,26 +45,32 @@ export function WaitAnswer({ task, linkId, prereqText, yes }: { task: Task; link
           ref={moreTime}
           type="button"
           aria-label={`More time for “${prereqText}”`}
-          aria-expanded={askOn !== null}
-          onClick={() => setAskOn(askOn === null ? addDays(today, MORE_DAYS) : null)}
+          aria-expanded={draft !== null}
+          onClick={() => setDraft(draft ? null : { base: task, askOn: addDays(today, MORE_DAYS) })}
         >
           More time
         </button>
       </div>
-      {askOn !== null && (
+      {draft && (
         <form
           className="inline"
           onSubmit={(event) => {
             event.preventDefault();
             // The form goes away with the focus inside it.
             moreTime.current?.focus();
-            setAskOn(null);
-            void on(task, { type: "more_time", linkId, askOn }, `Ask about “${prereqText}” again later`);
+            setDraft(null);
+            void on(draft.base, { type: "more_time", linkId, askOn: draft.askOn }, `Ask about “${prereqText}” again later`);
           }}
         >
           <label>
             Ask again on
-            <input type="date" min={addDays(today, 1)} value={askOn} onChange={(event) => setAskOn(event.target.value)} required />
+            <input
+              type="date"
+              min={addDays(today, 1)}
+              value={draft.askOn}
+              onChange={(event) => setDraft({ ...draft, askOn: event.target.value })}
+              required
+            />
           </label>
           <ActionButton type="submit">Save date</ActionButton>
         </form>

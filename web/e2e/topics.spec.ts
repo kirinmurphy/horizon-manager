@@ -227,6 +227,32 @@ test("archiving a topic with open tasks asks where they go", async ({ horizon, d
   await expect(list(page, "Soon", "To do")).toHaveCount(2);
 });
 
+test("archiving never removes a task that was not in the question", async ({ horizon, desktop }) => {
+  const { home, tasks } = await horizon.topic("Trip", "soon", "Book the train");
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  const question = page.getByRole("dialog", { name: "This topic still has open tasks" });
+  await menu(page, "Trip", "Archive…");
+  await expect(question).toContainText("One task is not done");
+  const [added = ""] = await horizon.add(home, "Added on the phone");
+  await question.getByRole("button", { name: "Remove it" }).click();
+  await expect(question).toContainText("2 tasks are not done");
+  expect((await horizon.task(added)).task.status).toBe("open");
+  await question.getByRole("button", { name: "Remove them" }).click();
+  await expect(list(page, "Soon", "Topics")).toHaveCount(0);
+  for (const id of [...tasks, added]) expect((await horizon.task(id)).task.status).toBe("archived");
+});
+
+test("what is typed for a topic is still there after the topic moves", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "soon", "Book the train");
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  await page.getByLabel("Add a task to Trip").fill("Pack the bags");
+  await menu(page, "Trip", "Move to Eventually");
+  await openTopic(page, "Eventually", "Trip");
+  await expect(page.getByLabel("Add a task to Trip")).toHaveValue("Pack the bags");
+});
+
 test("a task waiting for a removed topic's task is offered only tasks that stay", async ({ horizon, desktop }) => {
   const { tasks } = await horizon.topic("Trip", "soon", "Book the train", "Pack the bags");
   const [train = ""] = tasks;

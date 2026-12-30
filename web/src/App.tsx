@@ -105,6 +105,8 @@ function Planner({ board }: { board: Board }) {
     if (topic) show(topic.list, topic.id);
   };
 
+  // Kept here because a topic's box leaves its list as the topic closes or moves.
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const openTopicIn = (list: ListView) => list.topics.find(({ id }) => id === opened[list.home.kind as ListKind]) ?? null;
   const shown = board.lists.find(({ home }) => home.kind === active);
   useFocusOnShown(active, (shown && openTopicIn(shown)?.id) ?? null);
@@ -162,6 +164,8 @@ function Planner({ board }: { board: Board }) {
               active={kind === active}
               onTopic={(id) => show(kind, id)}
               alsoDone={kind === "now" ? remindersDone(board.attention) : []}
+              typed={typed}
+              setTyped={setTyped}
             >
               {kind === "now" && <Attention attention={board.attention} />}
             </ListPanel>

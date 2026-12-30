@@ -1,6 +1,9 @@
 package planner
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 func (p *Planner) topicAt(c Command) (*Topic, error) {
 	t := p.State.Topics[c.TopicID]
@@ -144,9 +147,9 @@ func (p *Planner) reorderTopic(c Command) (string, error) {
 	return t.ID, nil
 }
 
-// OpenTasks tells the owner how much an archived topic would leave behind.
+// OpenTasks tells the owner which tasks an archived topic would leave behind.
 type OpenTasks struct {
-	Count int `json:"count"`
+	IDs []string `json:"ids"`
 }
 
 func (p *Planner) archiveTopic(c Command) (string, error) {
@@ -158,21 +161,25 @@ func (p *Planner) archiveTopic(c Command) (string, error) {
 		return "", refuse(CodeInvalid, "That topic is already archived.")
 	}
 	var open []*Task
+	var ids []string
+	unseen := false
 	for _, task := range p.listed(Home{InTopic, t.ID}) {
 		if task.Open() {
-			open = append(open, task)
+			open, ids = append(open, task), append(ids, task.ID)
+			unseen = unseen || !slices.Contains(c.Seen, task.ID)
 		}
 	}
 	switch {
 	case len(open) == 0:
 	case c.Choice == "keep":
 		p.keepAsSingle(open, t.List)
-	case c.Choice == "remove":
+	// A task added since the owner was asked does not change the topic's revision.
+	case c.Choice == "remove" && !unseen:
 		if err := p.archive(open, c.Resolutions); err != nil {
 			return "", err
 		}
 	default:
-		return "", &Error{Code: CodeOpenTasks, Message: "This topic still has open tasks.", Details: OpenTasks{len(open)}}
+		return "", &Error{Code: CodeOpenTasks, Message: "This topic still has open tasks.", Details: OpenTasks{ids}}
 	}
 	t.Archived = true
 	p.recordTopic(t, "topic_archived", Event{})

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -6,6 +6,7 @@ import { useKeptFocus } from "./focus.ts";
 import { blockerLabel, dateLabel, delayLabel, historyLabel, homeLabel, instantLabel, neededLabel, topicsOf } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { NoteLinks } from "./NoteLinks.tsx";
+import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
 import { DelayFields, NO_DELAY } from "./pickers.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
@@ -110,9 +111,6 @@ function draftOf(task: Task): Draft {
     deadlineTime: task.deadlineTime ?? "",
   };
 }
-
-/** Counts the dates and waits in this dialog that are typed but not saved. */
-type OpenDrafts = RefObject<number>;
 
 function EditForm({ task, gone, openDrafts }: { task: Task; gone: boolean; openDrafts: OpenDrafts }) {
   const { onlyOwnChanges, notify } = usePlanner();
@@ -232,14 +230,7 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
   // A draft counts only while its field shows and says something else than what is saved.
   const delayDrafted = blocker.kind === "task" && delay !== null && delayLabel(delay.value) !== delayLabel(savedDelay);
   const checkinDrafted = blocker.kind === "external" && !blocker.satisfied && checkin !== null && checkin.value !== savedCheckin;
-  const drafting = active && (delayDrafted || checkinDrafted);
-  useEffect(() => {
-    if (!drafting) return;
-    openDrafts.current++;
-    return () => {
-      openDrafts.current--;
-    };
-  }, [drafting, openDrafts]);
+  useOpenDraft(active && (delayDrafted || checkinDrafted), openDrafts);
   const { linkId, conditionId, text } = blocker;
   return (
     <li>
@@ -263,7 +254,9 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
               Stop waiting
             </ActionButton>
           </div>
-          {blocker.asksAt && linkId && <WaitAnswer task={task} linkId={linkId} prereqText={text} yes="It came through" />}
+          {blocker.asksAt && linkId && (
+            <WaitAnswer task={task} linkId={linkId} prereqText={text} yes="It came through" openDrafts={openDrafts} />
+          )}
           {delay && (
             <form
               onSubmit={(event) => {

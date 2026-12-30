@@ -645,7 +645,7 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     assert.equal(statSync(join(horizon.data, aside)).mode & 0o777, 0o700);
     assert.equal(statSync(join(horizon.data, aside, "planner.db")).mode & 0o777, 0o600);
     const upgraded = new DatabaseSync(join(horizon.data, aside, "planner.db"));
-    assert.equal(upgraded.prepare("PRAGMA user_version").get().user_version, 6);
+    assert.equal(upgraded.prepare("PRAGMA user_version").get().user_version, 7);
     upgraded.close();
   });
 

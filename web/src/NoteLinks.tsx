@@ -1,29 +1,14 @@
-import type { Task } from "./api.ts";
 import { Icon, ICONS } from "./icons.tsx";
 import { LINK_ICON, linksIn } from "./links.ts";
-import { useNavigation } from "./navigation.ts";
 
-/** On a row: how many links the note has, or a sign that there is a note. */
-export function NoteMark({ task }: { task: Task }) {
-  const { open } = useNavigation();
-  if (!task.note) return null;
-  const links = linksIn(task.note).length;
-  const show = () => open({ kind: "task", taskId: task.id });
-  if (links === 0) {
-    return (
-      <button type="button" className="note-mark" aria-label={`Note on ${task.text}`} title="Note" onClick={show}>
-        <Icon path={ICONS.note} />
-      </button>
-    );
-  }
-  const label = links === 1 ? "1 link" : `${links} links`;
+/** Beside a task's name: a sign that its note has links, or that there is a note. */
+export function NoteMark({ note }: { note: string }) {
+  const [label, icon] = linksIn(note).length > 0 ? ["has links", LINK_ICON] : ["has a note", ICONS.note];
   return (
-    <button type="button" className="count" aria-label={`${label} in the note on ${task.text}`} title={`${label} in the note`} onClick={show}>
-      <span className="badge">
-        {links}
-        <Icon path={LINK_ICON} />
-      </span>
-    </button>
+    <span className="note-mark" title={`This task ${label}`}>
+      <Icon path={icon} />
+      <span className="hidden"> ({label})</span>
+    </span>
   );
 }
 

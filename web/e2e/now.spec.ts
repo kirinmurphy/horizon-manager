@@ -441,7 +441,7 @@ test("a task that must come first is an ordinary one, with a date of its own", a
   await form.getByLabel("Topic name").fill("New roof");
   await form.getByRole("button", { name: "Add task" }).click();
   // The task that has to wait leaves Next, and the one before it shows there for its date.
-  await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*1 waiting.*New roof/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*New roof/]);
 
   await openTopic(page, "Soon", "New roof");
   await expect(await waiting(page, "New roof")).toHaveText([/Compare quotes.*Waits for Get the second estimate/]);
@@ -546,44 +546,39 @@ test("a topic says a wait once, with the date before it", async ({ horizon, desk
   await expect(page.getByRole("dialog")).toHaveCount(1);
 });
 
-test("the count of waiting tasks stands between the date and the topic", async ({ horizon, desktop, phone }) => {
-  const { tasks } = await horizon.topic("Trip", "soon", "Get photos");
-  const [photos = ""] = tasks;
-  await horizon.act({ type: "edit", taskId: photos, rev: await horizon.rev(photos), deadline: "2027-03-05" });
+test("the count of waiting tasks stands between the date and the list", async ({ horizon, desktop, phone }) => {
+  const photos = await horizon.act({ type: "create", text: "Get photos", home: { kind: "soon" }, deadline: "2027-03-05" });
   await horizon.act({ type: "create", text: "Get the visa", prereqId: photos });
   for (const page of [await desktop(), await phone()]) {
     const row = list(page, "Next", "To do");
     const places = [];
-    for (const part of [row.getByText("Due Friday"), row.getByText("1 waiting"), row.getByText("Trip", { exact: true })]) {
+    for (const part of [row.getByText("Due Friday"), row.getByText("1 waiting"), row.getByText("Soon", { exact: true })]) {
       const box = await part.boundingBox();
       if (!box) throw new Error("not shown");
       places.push({ start: box.x, end: box.x + box.width, middle: box.y + box.height / 2 });
     }
-    const [due, count, topic] = places;
-    if (!due || !count || !topic) throw new Error("not shown");
+    const [due, count, home] = places;
+    if (!due || !count || !home) throw new Error("not shown");
     expect(count.start).toBeGreaterThan(due.end);
-    expect(topic.start).toBeGreaterThan(count.end);
+    expect(home.start).toBeGreaterThan(count.end);
     expect(Math.abs(count.middle - due.middle)).toBeLessThan(3);
-    expect(Math.abs(topic.middle - count.middle)).toBeLessThan(3);
+    expect(Math.abs(home.middle - count.middle)).toBeLessThan(3);
   }
 });
 
-test("a row outside its topic gives one date, and its count opens the topic in place", async ({ horizon, desktop }) => {
+test("a row outside its topic gives one date, and leaves the count of waiting tasks to the topic", async ({ horizon, desktop }) => {
   const { home, tasks } = await horizon.topic("Trip", "eventually", "Get passport photos");
   const [photos = ""] = tasks;
   await horizon.act({ type: "edit", taskId: photos, rev: await horizon.rev(photos), deadline: "2027-03-09" });
   await horizon.act({ type: "create", text: "Apply for the visa", home, prereqId: photos, deadline: "2027-03-08" });
   const page = await desktop();
   const inNow = list(page, "Next", "To do");
-  await expect(inNow).toHaveText([/^\s*Get passport photos\s*Due Friday\s*1 waiting for Get passport photos\s*Trip\s*⋯\s*⠿\s*$/]);
+  await expect(inNow).toHaveText([/^\s*Get passport photos\s*Due Friday\s*Trip\s*⋯\s*⠿\s*$/]);
 
-  const count = card(page, "Next").getByRole("button", { name: "1 waiting for Get passport photos" });
-  await count.press("Enter");
+  await openTopic(page, "Eventually", "Trip");
   await expect(list(page, "Trip", "To do").first()).toContainText("Due Friday for Apply for the visa");
   await expect(list(page, "Trip", "To do").first()).toContainText("Due Tuesday");
-  await closeTopic(page, "Trip");
-  await expect(card(page, "Next")).toBeVisible();
-  await expect(count).toBeFocused();
+  await expect(list(page, "Trip", "Waiting")).toHaveText([/Apply for the visa.*Waits for Get passport photos/]);
 });
 
 test("the tabs are above the list and stay in reach as it scrolls", async ({ horizon, phone, desktop }) => {

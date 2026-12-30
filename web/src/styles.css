@@ -582,10 +582,6 @@ label.task .body {
 }
 
 /* An icon has no baseline to share with the name. */
-.task .facts:has(.note-mark) {
-  align-self: center;
-}
-
 .task .facts:empty {
   display: none;
 }
@@ -644,17 +640,11 @@ label.task .body {
   margin-block: -0.5rem;
 }
 
-.note-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  align-self: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
+.note-mark .mark {
+  width: 1rem;
+  height: 1rem;
+  margin-inline-start: 0.45rem;
+  vertical-align: -0.15em;
 }
 
 .mark {
@@ -706,30 +696,12 @@ label.task .body {
 
 .task .count {
   --hue: var(--faint);
-  flex: none;
-  margin-block: 0 0.2rem;
-  font-weight: 600;
-}
-
-.count .badge {
   display: inline-flex;
+  flex: none;
   align-items: baseline;
   gap: 0.25rem;
-}
-
-/* The part to press is larger than the part to see. */
-.task button.count {
-  --hue: var(--accent);
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  /* The extra room is part of the space around it. */
-  margin-block: -0.5rem;
-  margin-inline-end: -0.35rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 0.85rem;
-  text-align: start;
+  margin-block: 0 0.2rem;
+  font-weight: 600;
 }
 
 .task:has(> .check input:disabled),

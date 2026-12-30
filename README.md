@@ -128,8 +128,8 @@ so it goes first. Point at the text, or open the task, for the exact deadline.
 **Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
 such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
 menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
-has none. A task that others wait for shows how many after its date, with an hourglass. Press that to open their topic, or
-the task itself when it has none, which lists them.
+has none. A task without a topic that others wait for shows how many after its date, with an hourglass. Open it to
+see which. A topic shows its waiting tasks itself.
 
 Waiting tasks are rows like any other, after everything that can start and in the order they can be done. Each says what
 it waits for, such as “Waits for Measure the hallway”. Its checkbox is dashed and off, and it cannot be dragged, but its
@@ -149,7 +149,7 @@ it waits for, such as “Waits for Measure the hallway”. Its checkbox is dashe
   here and for worked-out dates, so an hour counts as a day until it starts.
 
 **Notes.** Each task can hold a note. Web addresses in it become links, each with an icon for Google Maps, Apple Maps,
-YouTube, Instagram or any other page. The row shows how many there are; press that to open the task and its links.
+YouTube, Instagram or any other page. A small icon beside the task's name says that there are links, or a note without any.
 
 **Annually** lists yearly dates by name, such as “Sam Birthday”, next one first. A date within a week stands out. Next
 shows each one from two days before, or the notice you give it, until you check it off or the day ends. February 29

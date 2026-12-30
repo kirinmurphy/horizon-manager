@@ -13,7 +13,7 @@ import { useTaskActions } from "./useTaskActions.ts";
 export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const { board, now, busy, busyWith } = usePlanner();
   const saving = busyWith(task.id);
-  const { open, popTopic, drag, startDrag } = useNavigation();
+  const { open, drag, startDrag } = useNavigation();
   const actions = useTaskActions();
   const row = useKeptFocus<HTMLLIElement>(task.id);
   // A topic is where the owner follows what comes after what.
@@ -29,10 +29,8 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const namesNeeded = inTopic && (task.needed?.waitDays !== undefined || due !== null);
   const elsewhere = homeKey(task.home) !== homeKey(list.home);
   const shownInNext = active && task.inNow && list.home.kind !== "now";
-  const holdsUp = task.queue?.length ?? 0;
-  // Outside its topic, a row gives only its earliest date, and the topic shows the rest.
-  const { topicId } = task.home;
-  const toTopic = !inTopic && topicId !== undefined;
+  // A topic shows what waits for what. Without one, the tasks that wait can be in another list.
+  const holdsUp = task.home.kind === "topic" ? 0 : (task.queue?.length ?? 0);
 
   const lit = (other: Task) => isHighlighted(other, now, zone);
   const step = (by: -1 | 1) => {
@@ -57,7 +55,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const onPointerDown = (event: PointerEvent) => {
     const pressed = event.target as HTMLElement;
     const handle = pressed.closest(".grip") !== null;
-    const control = pressed.closest("input, .more, button.count, .note-mark") !== null;
+    const control = pressed.closest("input, .more") !== null;
     if (active && !waits && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
   };
 
@@ -106,6 +104,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
             >
               {task.icon && `${task.icon} `}
               {task.text}
+              {task.note && <NoteMark note={task.note} />}
               {task.circled && active && <span className="hidden"> (high priority)</span>}
             </button>
             <div className="facts">
@@ -116,29 +115,20 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
                   {namesNeeded ? needed.text : needed.short}
                 </small>
               )}
+              {/* Outside its topic, a row gives only its earliest date. */}
               {due && (inTopic || !needed) && (
                 <small className={due.urgent ? "urgent" : due.near ? "near" : undefined} title={due.exact}>
                   {due.text}
                 </small>
               )}
-              {holdsUp > 0 &&
-                (inTopic ? (
-                  <small className="count">
-                    <WaitingCount task={task} />
-                  </small>
-                ) : (
-                  <button
-                    type="button"
-                    className="count"
-                    title={`${holdsUp} waiting for this`}
-                    aria-haspopup="dialog"
-                    onClick={() => (toTopic ? popTopic(topicId) : open({ kind: "task", taskId: task.id }))}
-                  >
-                    <WaitingCount task={task} />
-                  </button>
-                ))}
+              {holdsUp > 0 && (
+                <small className="count badge" title={`${holdsUp} waiting for this`}>
+                  {holdsUp}
+                  <Hourglass />
+                  <span className="hidden"> waiting for {task.text}</span>
+                </small>
+              )}
               {task.group && <small>{task.group}</small>}
-              <NoteMark task={task} />
             </div>
             {waits && <Waits task={task} list={list} zone={zone} />}
           </div>
@@ -169,17 +159,6 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
         )}
       </div>
     </li>
-  );
-}
-
-/** How many tasks a task holds up. */
-function WaitingCount({ task }: { task: Task }) {
-  return (
-    <span className="badge">
-      {task.queue?.length}
-      <Hourglass />
-      <span className="hidden"> waiting for {task.text}</span>
-    </span>
   );
 }
 

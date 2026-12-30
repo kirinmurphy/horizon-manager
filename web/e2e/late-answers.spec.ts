@@ -22,7 +22,7 @@ test("a wait is not changed over a newer version the page has loaded", async ({ 
   const [first = "", second = ""] = await horizon.addNow("Alpha", "Bravo");
   await horizon.act({ type: "link", taskId: second, rev: (await horizon.task(second)).task.rev, prereqId: first });
   const page = await desktop();
-  await page.getByRole("button", { name: "waiting for Alpha" }).click();
+  await tab(page, "Soon").click();
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "Change", exact: true }).click();
   await dialog.getByLabel("How long").fill("3");
@@ -68,7 +68,7 @@ test("a late save leaves the next dialog and its text open", async ({ horizon, d
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("textbox", { name: "Task" }).fill("Bravo, reworded");
   release();
-  await expect(card(page, "Next").getByRole("button", { name: "waiting for Alpha", includeHidden: true })).toHaveCount(1);
+  await expect(card(page, "Next").getByText("waiting for Alpha")).toHaveCount(1);
   await expect(dialog.getByRole("textbox", { name: "Task" })).toHaveValue("Bravo, reworded");
 });
 
@@ -156,7 +156,7 @@ test("a late save leaves another step of the same menu open", async ({ horizon, 
   await dialog.getByRole("button", { name: "Add a task to do first…" }).click();
   await dialog.getByLabel("Task to do first").fill("Get the estimate");
   release();
-  await expect(card(page, "Next").getByRole("button", { name: "waiting for Alpha", includeHidden: true })).toHaveCount(1);
+  await expect(card(page, "Next").getByText("waiting for Alpha")).toHaveCount(1);
   await expect(dialog.getByLabel("Task to do first")).toHaveValue("Get the estimate");
 });
 

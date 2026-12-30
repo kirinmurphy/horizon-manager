@@ -483,7 +483,7 @@ test("a note changed on another device is shown before saving over it", async ({
   expect((await horizon.task(id)).task.note).toBe("Use the side door");
 });
 
-test("a row counts the links in its note, and opens them", async ({ horizon, desktop }) => {
+test("a row shows that its note has links, and the task lists them", async ({ horizon, desktop }) => {
   await horizon.act({
     type: "create",
     text: "Visit the museum",
@@ -493,10 +493,11 @@ test("a row counts the links in its note, and opens them", async ({ horizon, des
   await horizon.act({ type: "create", text: "Choose a lamp", home: { kind: "now" }, note: "Warm light" });
   const page = await desktop();
   const rows = list(page, "Next", "To do");
-  await rows.getByRole("button", { name: "Note on Choose a lamp" }).click();
+  await expect(rows).toHaveText([/Visit the museum \(has links\)/, /Choose a lamp \(has a note\)/]);
+  await rows.getByRole("button", { name: "Choose a lamp" }).first().click();
   await expect(page.getByRole("dialog", { name: "Task" }).getByLabel("Note")).toHaveValue("Warm light");
   await page.getByRole("button", { name: "Close" }).click();
-  await rows.getByRole("button", { name: "4 links in the note on Visit the museum" }).click();
+  await rows.getByRole("button", { name: "Visit the museum" }).first().click();
   const links = page.getByRole("dialog", { name: "Task" }).getByRole("list", { name: "Links in the note" }).getByRole("link");
   await expect(links).toHaveText([/Google Maps/, /YouTube/, /Instagram/, /example.com/]);
   for (const link of await links.all()) {

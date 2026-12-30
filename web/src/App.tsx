@@ -136,7 +136,6 @@ function Planner({ board }: { board: Board }) {
     opener,
     showHome,
     showTopic,
-    popTopic: setTopicId,
     drag: dragging && { id: dragging.dragged.row.id, target: dragging.target },
     startDrag: start,
     addLayer,

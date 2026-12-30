@@ -584,6 +584,11 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Reviewed implementation commit: 07bae1323e12182d7ed4f2b4a2af2cd3cd305545
 - Base commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
 
+### Approval
+- Decision: approved
+- Reviewed implementation commit: 07bae1323e12182d7ed4f2b4a2af2cd3cd305545
+- Confirmed by: human
+
 ## Follow-up discussion after using v1
 
 Return here only once the owner has used Horizon through a real day. Start with friction observed in that workflow. Everything below is undecided. None of it is required for v1 acceptance, architecture or delivery.

@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Run /plan-review. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
+next_action: The owner answers the open question about tasks that depend on each other, then run /plan-execute to build it. After that, run /plan-review. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -74,12 +74,12 @@ The service makes every planning decision and the web client shows the result. T
    [ ] Find a glasses place     [map icon]
    [ ] Learn 20 phrases         Brazil
    [ ] Pay water bill           Due Friday · Soon
-   [ ] Get passport photos      Needed by Wed for Submit visa application · Brazil
+   [ ] Get passport photos      Due Wed   2 waiting   Brazil
    [x] Book the car service
 
  Soon                                                  New topic
    [ ] Pay water bill           Due Friday
-   (o) Brazil                   7 to do · 2 can start · next date Wed
+   (o) Brazil 2 ready
    [ ] Order running shoes
    > 1 waiting on something else
 ```
@@ -92,7 +92,7 @@ Each list is one flat list without headings. Rows, highlighting and folding keep
 | Soon, Eventually | Single tasks and topics, in one order |
 | Annually | Yearly dates, next one first |
 
-Now also keeps today's other reminders: check-ins on things outside Horizon, and contacts marked for a follow-up. A check-in, a finished wait or a held-up task is one folded line, which opens to show its answers.
+Now also keeps today's other reminders: check-ins on things outside Horizon, and yearly dates that are close. A check-in, a finished wait or a held-up task is one folded line, which opens to show its answers.
 
 Each list and topic ends with the tasks completed there today. A topic also keeps its earlier completed tasks, folded. Settings gains a list of all completed tasks by date, because earlier day cards no longer exist to show them.
 
@@ -184,7 +184,7 @@ Example: “Book flights” is due March 20 and waits two weeks after “Submit 
 | Submit visa application | March 6 | February 27, once the photos are done | 14 days before March 20 |
 | Get passport photos | March 3 | February 24 | 3 days before March 6 |
 
-A row says which task its date comes from. A date the owner set is always labeled as a deadline, and a worked-out one as “Needed by”.
+In a topic, a row says which task its date comes from, as in “Due Wednesday for Submit visa application”. Elsewhere it shows only the earliest of its dates, as in “Due Wednesday”.
 
 A waiting task is marked **At risk** when its date can no longer be met. This uses a second date, the **latest date**, worked out like the needed-by date but subtracting only the wait, never the three days. A task is at risk when today plus the longest remaining chain of waits before it is after its latest date. A wait that is counting adds the days left until it asks, including any **More time**. One that is asking adds none. In the example, “Book flights” is at risk from March 7 if the application is not submitted.
 
@@ -202,11 +202,11 @@ A waiting task is marked **At risk** when its date can no longer be met. This us
 
 ### Annually
 
-Each entry has a name, a month and day, a type (birthday, anniversary or other) and an optional notice period. Without one, the existing setting applies, which is two days by default.
+Each entry has an event name, such as “Sam Birthday”, a month and day, and an optional notice period. A date within a week stands out in the list. Without one, the existing setting applies, which is two days by default.
 
 A reminder shows in Now from the notice day until it is checked off or the day ends. Today, birthday reminders show only on two separate days, so an owner who does not open Horizon on the notice day misses it. Checking an entry off settles this year only. It then stays with the tasks completed in Now until that day ends, where clearing the checkbox undoes it. February 29 keeps showing on February 28 in other years.
 
-Entries are not tasks: they cannot be moved, wait for anything or appear in a topic. The People dialog keeps contacts only.
+Entries are not tasks: they cannot be moved, wait for anything or appear in a topic. The People dialog is removed for now. Its contacts stay stored and in the export.
 
 ### Notes and links
 
@@ -296,7 +296,7 @@ Today each step is SQL text. The conversion needs the current time for history e
 | Each different project name, ignoring case | A topic holding its tasks. Tasks that would go to Now are also marked in Now. The topic goes in Eventually when all its open tasks were on Someday, otherwise in Soon. With no open task, it is archived |
 | Completed or removed task | The home its card would give it, with its dates unchanged |
 | Wait still counting | Unchanged, but it now asks instead of ending by itself |
-| Birthday | A yearly date of type birthday |
+| Birthday | A yearly date whose name ends in “Birthday” |
 | Settings | The This Week number becomes the Due soon number, and the Today number is dropped. The birthday number becomes the yearly default. The allowance between dependent tasks is written as 3 |
 | Saved undo of a task's last move | Cleared, because the old card no longer exists |
 
@@ -454,13 +454,24 @@ Made while building. Each could be changed later without converting data again, 
 | Topics can also be dragged, into order and to a tab | Menu only | Tasks can, and the menu still offers it |
 | Undo after archiving a topic shows only when no open tasks left it | Always | Restoring would not bring back tasks that left |
 | All links of a note are listed under its field, in the details | Make them links inside the text | The text stays plain and editable |
-| A row can show both its deadline and a needed-by date | The earlier one only | The owner's own date stays recognizable |
+| In a topic, a row can show both its deadline and a needed-by date | The earlier one only | The owner's own date stays recognizable |
 | A long name or address breaks across lines everywhere | Break it only on task rows | One long name made the whole phone page wider |
+| User decision, 2026-12-30: no list titles, tabs at the top everywhere, and People removed for now. Contacts stay stored | Delete the contacts | The owner may want them back. This replaces what Proposed design says about People |
+| User decision, 2026-12-30: a yearly date has one event name and no type | Keep both | This replaces the `kind` field. A new schema step adds the type to each saved name |
+| User decision, 2026-12-30: a worked-out date also says “Due”; its topic says for which task | “Needed by” everywhere | Rows were too long. Outside its topic, a row shows only the earliest of its dates |
 | User decision, 2026-12-30: each list is one flat list, without headings or a Due soon list. Topics and tasks share one order, a topic shows a ring, and it opens in a popup | Dimmed rows for waiting tasks; a restyled list | The screens were too busy. The owner approved mock-ups made from the app's own rows: rows, highlighting and folding keep the rules of the dated cards, and dark mode keeps its theme |
 
 ## Open questions
 
-None.
+**When tasks depend on each other, which topic do they go in?** The owner wants outside waits, such as “the second estimate”, to be ordinary tasks, and tasks that depend on each other to be shown as a topic. That changes this plan's requirements and how waits on something outside Horizon are converted.
+
+| Option | For | Against |
+| --- | --- | --- |
+| Make a topic named after the last task, such as “Choose a roofer” (recommended) | Nothing to type, and it can be renamed | A topic and a task share a name |
+| Ask for a topic name each time | Every name is chosen | One more step for each link |
+| Leave them as single tasks | No new topics | Keeps a list of waiting tasks outside topics |
+
+Blocks the two open findings.
 
 ## Review
 
@@ -493,6 +504,19 @@ None.
 - [x] Keyboard focus is lost in a task's details after "It came through" — fixed (fdcf4be)
 - [x] In WebKit, Undo or Dismiss in a dialog moves keyboard focus behind it, and the WebKit check fails — fixed (506177c)
 - [x] A keyboard test presses a button while the change before it is still saving, and fails on GitHub — fixed (12b9b3e)
+- [x] Owner: a list's title repeats its tab; remove it, and keep the tabs at the top on a phone too — fixed (cbff786)
+- [x] Owner: on a desktop, a row's date is too close to its ⋯ menu — fixed (cbff786)
+- [x] Owner: “Needed by Monday for Submit visa application” is too long; say “Due Monday”, and name the other task only in the topic — fixed (cbff786)
+- [x] Owner: “2 waiting” should open the topic instead of unfolding — fixed (cbff786)
+- [x] Owner: show the app's icon instead of the word Horizon — fixed (cbff786)
+- [x] Owner: a popup's Close button should be an X — fixed (cbff786)
+- [x] Owner: a topic's row is wordy; show only “3 ready” after its name — fixed (cbff786)
+- [x] Owner: remove People for now. The saved contacts stay in the data and the export, and no longer show in Now — fixed (cbff786)
+- [x] Owner: Settings should be a gear — fixed (cbff786)
+- [x] Owner: Annually: remove its subtitle, use small edit and bin icons, make dates within a week stand out, leave out the year and the notice, and set the form apart — fixed (cbff786)
+- [x] Owner: Annually: one event name, such as “Sam Birthday”, instead of a name and a type. Saved entries get their type added to their name — fixed (cbff786)
+- [ ] Owner: “Any news on …?” should not be its own kind of item; something outside Horizon should be an ordinary task. See Open questions
+- [ ] Owner: “1 waiting on something else” is confusing; tasks that depend on each other should be a topic. See Open questions
 
 ### Verification
 

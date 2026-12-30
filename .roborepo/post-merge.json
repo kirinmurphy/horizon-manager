@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "commands": [
+    { "name": "Update the installed Horizon", "argv": ["node", "scripts/update-installed.mjs"] }
+  ]
+}

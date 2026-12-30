@@ -369,6 +369,39 @@ func TestLinkedTasksShareATopicWhenOneIsNamed(t *testing.T) {
 	r.wantHome(free, inSoon)
 }
 
+func TestATaskWaitsInEventuallyForWhatIsThere(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	paint := r.add(inEventually, "Paint the wall")
+	for _, from := range []planner.Home{inNow, inSoon} {
+		shelves := r.add(from, "Put up the shelves")
+		r.on(shelves, planner.Command{Type: "link", PrereqID: paint})
+		r.wantHome(shelves, inEventually)
+		r.wantHome(paint, inEventually)
+		equal(t, "history", r.history(shelves), []string{"created", "linked", "waits_later", "blocked"})
+
+		// Putting back a link that was taken away leaves the task where it is.
+		r.move(shelves, inSoon)
+		r.on(shelves, planner.Command{Type: "unlink", LinkID: r.task(shelves).Blockers[0].LinkID})
+		r.on(shelves, planner.Command{Type: "link", PrereqID: paint, Undo: true})
+		equal(t, "status", r.task(shelves).Status, "waiting")
+		r.wantHome(shelves, inSoon)
+	}
+
+	// The other way round, nothing is put off.
+	stamps := r.add(inSoon, "Buy stamps")
+	letter := r.add(inEventually, "Send the letter")
+	r.on(letter, planner.Command{Type: "link", PrereqID: stamps})
+	r.wantHome(letter, inEventually)
+	r.wantHome(stamps, inSoon)
+
+	// Once it is done, only the wait after it is left.
+	complete(r, paint)
+	lamp := r.add(inSoon, "Hang the lamp")
+	r.on(lamp, planner.Command{Type: "link", PrereqID: paint, Delay: &planner.Delay{Kind: planner.DelayDays, N: 2}})
+	equal(t, "status", r.task(lamp).Status, "waiting")
+	r.wantHome(lamp, inSoon)
+}
+
 func TestATopicTakesEveryTaskLinkedAroundIt(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	a := r.add(inSoon, "A")

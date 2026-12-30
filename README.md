@@ -118,7 +118,7 @@ with open tasks asks whether to keep or remove them. The Archive lists archived 
 
 When you link two tasks and one is in a topic, the other joins it. When neither is, they stay where they are, unless you
 choose to make a topic for them and name it. Tasks in different topics stay where they are too, and so does a task in
-Next that can start.
+Next that can start. A task that has to wait can change lists, as **Waiting** below says.
 
 **Deadlines** do not move a task. From seven days ahead, a task you can start also shows in Next, with the list or topic
 it lives in. It comes after Next's own tasks, by date, and cannot be reordered there. Tasks show the time that is left,
@@ -128,7 +128,8 @@ so it goes first. Point at the text, or open the task, for the exact deadline.
 **Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
 such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
 menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
-has none. A task without a topic that others wait for shows how many after its date, such as “2 waiting”. Press
+has none. A task in Next or Soon that you link to wait for one in Eventually goes there too. The form says so before you
+link them. A task without a topic that others wait for shows how many after its date, such as “2 waiting”. Press
 that to see all the tasks it is linked to in one popup, from whatever lists they are in. For a task in a topic, press the
 topic's badge.
 

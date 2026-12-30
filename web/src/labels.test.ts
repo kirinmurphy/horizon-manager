@@ -94,6 +94,7 @@ test("history names lists, and topics by their current name", () => {
   expect(historyLabel({ ...entry, action: "created", to: "now" }, today, {})).toBe("Created in Next");
   expect(historyLabel({ ...entry, action: "put_in_now", from: "topic:a", to: "topic:a" }, today, { a: "Brazil" })).toBe("Put in Next");
   expect(historyLabel({ ...entry, action: "left_now", from: "now", to: "soon" }, today, {})).toBe("Left Next because it has to wait");
+  expect(historyLabel({ ...entry, action: "waits_later", from: "now", to: "eventually" }, today, {})).toBe("Followed what it waits for from Next to Eventually");
   expect(historyLabel({ ...entry, action: "edited", data: { fields: ["text", "note"] } }, today, {})).toBe("Edited the text and the note");
 });
 

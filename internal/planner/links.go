@@ -117,7 +117,15 @@ func (p *Planner) link(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return t.ID, p.gather(l, c.Name)
+	// Putting a link back moves nothing: taking it away did not either.
+	if c.Undo {
+		return t.ID, nil
+	}
+	if err := p.gather(l, c.Name); err != nil {
+		return "", err
+	}
+	p.waitInEventually(l)
+	return t.ID, nil
 }
 
 func (p *Planner) linkAt(c Command) (*Link, error) {

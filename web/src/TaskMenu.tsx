@@ -247,7 +247,7 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
         “{task.text}” waits for “{prereq.text}”
       </p>
       <SharedTopic tasks={[task, prereq]} name={topicName} onName={setTopicName} />
-      {!(prereq.status === "done" && delay.n === 0) && <LeavesNext task={task} prereq={prereq} newTopic={topicName} />}
+      {!(prereq.status === "done" && delay.n === 0) && <WhereItWaits task={task} prereq={prereq} newTopic={topicName} />}
       <DelayFields value={delay} onChange={setDelay} />
       <footer>
         <button type="submit">Link them</button>
@@ -280,14 +280,20 @@ function SharedTopic({ tasks, name, onName }: { tasks: Task[]; name: string | un
   );
 }
 
-/** Says where a task in Next goes when it has to wait, since Next holds only what can start. */
-function LeavesNext({ task, prereq, newTopic }: { task: Task; prereq?: Task; newTopic: string | undefined }) {
-  if (task.home.kind !== "now" && !task.inNow) return null;
+/** Says where a task goes when it has to wait: Next holds only what can start, and
+ * the nearer lists hold nothing behind a task in Eventually. */
+function WhereItWaits({ task, prereq, newTopic }: { task: Task; prereq?: Task; newTopic: string | undefined }) {
+  const inNext = task.home.kind === "now" || task.inNow === true;
   const topic = [task, prereq].find((either) => either?.home.kind === "topic");
-  const to = topic ? `the topic “${homeLabel(topic)}”` : newTopic === undefined ? LIST_NAMES.soon : newTopic ? `the topic “${newTopic}”` : "the new topic";
+  const later = !topic && newTopic === undefined && prereq?.home.kind === "eventually" && prereq.status !== "done";
+  if (!inNext && !(later && task.home.kind === "soon")) return null;
+  const topicName = topic ? homeLabel(topic) : newTopic;
+  const to = later ? LIST_NAMES.eventually : topicName === undefined ? LIST_NAMES.soon : topicName ? `the topic “${topicName}”` : "the new topic";
+  const move = task.inNow ? "leaves Next and stays in" : `moves from ${homeLabel(task)} to`;
   return (
     <p className="muted">
-      “{task.text}” has to wait, so it {task.inNow ? "leaves Next and stays in" : "moves from Next to"} {to}.
+      “{task.text}” has to wait, so it {move} {to}
+      {later && `, where “${prereq.text}” is`}.
     </p>
   );
 }
@@ -356,7 +362,7 @@ function AddBefore({ task }: { task: Task }) {
         “{task.text}” waits for “{text || "the new task"}”
       </p>
       <SharedTopic tasks={[task]} name={topicName} onName={setTopicName} />
-      <LeavesNext task={task} newTopic={topicName} />
+      <WhereItWaits task={task} newTopic={topicName} />
       <footer>
         <ActionButton type="submit">Add task</ActionButton>
       </footer>

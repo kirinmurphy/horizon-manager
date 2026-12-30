@@ -189,6 +189,7 @@ const ACTIONS: Record<string, string> = {
   put_in_now: "Put in Next",
   taken_from_now: "Taken out of Next",
   left_now: "Left Next because it has to wait",
+  waits_later: "Followed what it waits for",
   move_undone: "Undid the move",
   deferred: "Deferred",
   deadline_moved: "Moved because of its deadline",

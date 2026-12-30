@@ -28,6 +28,18 @@ func (p *Planner) gather(l *Link, name *string) error {
 	return nil
 }
 
+// waitInEventually moves a single task to Eventually when what it now waits for is
+// there, so that the nearer lists do not fill with tasks behind one put off.
+func (p *Planner) waitInEventually(l *Link) {
+	next, first := p.State.Tasks[l.TaskID], p.State.Tasks[l.PrereqID]
+	if !first.Open() || first.Home.Kind != Eventually || (next.Home.Kind != Now && next.Home.Kind != Soon) {
+		return
+	}
+	from := next.Home
+	p.place(next, first.Home)
+	p.record(next.ID, "waits_later", Rule, Event{From: from.String(), To: next.Home.String()})
+}
+
 // singlesAround lists a single task with every other that it waits for or that
 // waits for it, directly or through others. What has to be done first comes first.
 func (p *Planner) singlesAround(t *Task) []*Task {

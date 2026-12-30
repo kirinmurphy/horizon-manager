@@ -81,7 +81,7 @@ export function useTaskActions() {
       return undoable(
         task,
         { command: { type: "unlink", linkId }, label: `Unlink “${task.text}” from “${text}”`, done },
-        () => ({ type: "link", prereqId, delay }),
+        () => ({ type: "link", prereqId, delay, undo: true }),
       );
     },
 

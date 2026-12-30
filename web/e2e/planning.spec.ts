@@ -295,6 +295,22 @@ test("linked tasks get a topic only when it is asked for by name", async ({ hori
   await expect(await waiting(page, "Sell the car")).toHaveText([/Wax the car/]);
 });
 
+test("linking to a task in Eventually says that the one that waits goes there", async ({ horizon, desktop }) => {
+  await horizon.addNow("Put up the shelves");
+  await horizon.add({ kind: "eventually" }, "Paint the wall");
+  const page = await desktop();
+  await menu(page, "Put up the shelves", "Wait for another task…");
+  const form = page.getByRole("dialog");
+  await form.getByRole("button", { name: /^Paint the wall/ }).click();
+  const says = form.getByText("“Put up the shelves” has to wait, so it moves from Next to Eventually, where “Paint the wall” is.");
+  await expect(says).toBeVisible();
+  await form.getByLabel("Make a topic for them").check();
+  await expect(says).toHaveCount(0);
+  await form.getByLabel("Make a topic for them").uncheck();
+  await form.getByRole("button", { name: "Link them" }).click();
+  await expect(await waiting(page, "Eventually")).toHaveText([/Put up the shelves.*Waits for Paint the wall/]);
+});
+
 test("a link is taken away from the menu of either task, and put back", async ({ horizon, desktop }) => {
   const [first = ""] = await horizon.addNow("Measure the wall");
   const second = await horizon.act({ type: "create", text: "Order the paint", prereqId: first, delay: { kind: "days", n: 2 } });

@@ -1,11 +1,12 @@
 ---
 id: t4k9w2zb
-next_action: Run /plan-promote to recheck this plan against the current code and prepare it for building.
+next_action: Run /plan-execute to build the new lists, topics, yearly dates and notes, starting with notes on tasks.
 blocked_by: []
 depends_on: [6259697e]
-related: [1y5gy448, xk8h19n5]
+related: [1y5gy448, xk8h19n5, p7r4m2qd]
 reviewed_commit: 5621427914ee32de12352631a6dece180617cb6e
 worktree:
+case_study: write
 ---
 
 # Plan by priority and topic instead of by day
@@ -89,6 +90,8 @@ The service makes every planning decision and the web client shows the result. T
 | Soon, Eventually | Single tasks, and topics as rows above them |
 | Annually | Yearly dates, next one first |
 
+Now also keeps today's other reminders: check-ins on things outside Horizon, and contacts marked for a follow-up.
+
 Each list and topic ends with the tasks completed there today. A topic also keeps its earlier completed tasks, folded. Settings gains a list of all completed tasks by date, because earlier day cards no longer exist to show them.
 
 ### Where a task lives
@@ -107,7 +110,7 @@ Tasks can be dragged to the Now, Soon and Eventually tabs and onto a topic row. 
 ### Topics
 
 - Soon and Eventually each have a **New topic** button, so a topic can start empty. It can be renamed later.
-- A topic is in Soon or Eventually. Moving it takes its tasks along.
+- A topic is in Soon or Eventually. Moving it takes its tasks along. Topics can be reordered within a list, as tasks can.
 - A topic cannot be put in Now. Only its tasks can.
 - Opening a topic row shows its tasks inside the same tab, with a way back.
 - Waiting tasks appear under the task they wait for, already unfolded.
@@ -138,6 +141,8 @@ A follow-up task starts in the same home as the task it follows, or in Soon when
 
 **A wait ends only when the owner says so.** Completing “Submit visa application” starts its two-week wait. When the time is up, Now asks whether it came through. **Yes** frees the next task. **More time** sets a new date. The owner can also say yes early from the task that waits. A link with no wait frees the next task at once.
 
+**Yes** offers Undo, which returns the wait to where it was. Changing the length of a wait after the first task is done counts again from that completion, as today, so a wait already answered can ask again.
+
 ```mermaid
 stateDiagram-v2
   Waiting: Next task waits
@@ -150,6 +155,7 @@ stateDiagram-v2
   Counting --> Ready: owner says yes early
   Asking --> Ready: owner says yes
   Asking --> Counting: owner gives more time
+  Ready --> Counting: owner sets a longer wait
   Counting --> Waiting: first task reopened
   Asking --> Waiting: first task reopened
   Ready --> Waiting: first task reopened
@@ -195,7 +201,7 @@ A waiting task is marked **At risk** when its date can no longer be met. This us
 
 Each entry has a name, a month and day, a type (birthday, anniversary or other) and an optional notice period. Without one, the existing setting applies, which is two days by default.
 
-A reminder shows in Now from the notice day until it is checked off or the day ends. Today, birthday reminders show only on two separate days, so an owner who does not open Horizon on the notice day misses it. Checking an entry off settles this year only. February 29 keeps showing on February 28 in other years.
+A reminder shows in Now from the notice day until it is checked off or the day ends. Today, birthday reminders show only on two separate days, so an owner who does not open Horizon on the notice day misses it. Checking an entry off settles this year only. It then stays with the tasks completed in Now until that day ends, where clearing the checkbox undoes it. February 29 keeps showing on February 28 in other years.
 
 Entries are not tasks: they cannot be moved, wait for anything or appear in a topic. The People dialog keeps contacts only.
 
@@ -211,7 +217,7 @@ A note is plain text of up to 5,000 characters in the task's details. Web addres
 | Instagram | `instagram.com` |
 | Any other page | Any other `http` or `https` address |
 
-The client recognizes links from one table, so adding a kind is one entry. Only `http` and `https` become links. Icons ship with the app, and links use `rel="noopener noreferrer"`. History records that a note changed, never its text.
+In these patterns `*` stands only for a country ending such as `com` or `co.uk`, so `google.example.com/maps` is any other page. The client recognizes links from one table, so adding a kind is one entry. Only `http` and `https` become links. Icons ship with the app, and links use `rel="noopener noreferrer"`. History records that a note changed, never its text.
 
 ### Data
 
@@ -243,7 +249,8 @@ erDiagram
     int month
     int day
     int notice_days "empty uses the setting"
-    text settled_for
+    text settled_for "the yearly date already handled"
+    text settled_on "the day it was checked off"
     int rev
   }
   LINK {
@@ -257,7 +264,9 @@ erDiagram
 
 Needed-by and latest dates, Due soon, Ready and At risk are worked out from this data in a new file, `internal/planner/schedule.go`. None is stored.
 
-Removed with the dated cards: carrying forward, the “keep this?” questions, reviews of a week or month, date-based card stepping, “Moved from here” notes, automatic moves, and the project field. Their code, columns, styles and tests go too.
+History names a topic by its ID, never by its name, because history holds no text the owner typed. The history view looks up the current name, and says “a deleted topic” when there is none.
+
+Removed with the dated cards: carrying forward, the “keep this?” questions, reviews of a week or month, date-based card stepping, “Moved from here” notes, automatic moves, the warning about planning past a deadline, and the project field. Their code, columns, styles and tests go too.
 
 | Address | Change |
 | --- | --- |
@@ -272,7 +281,7 @@ Removed with the dated cards: carrying forward, the “keep this?” questions, 
 
 The next schema steps in `internal/store/schema.go` convert the owner's database when the new version first opens it. Horizon already makes a backup before any upgrade and applies the steps in one transaction.
 
-Today each step is SQL text. The conversion needs the current time for history entries and must match project names in any alphabet, which SQLite's `lower()` cannot do. A step can therefore also be a Go function that receives the transaction and the current time. `migrate` takes that time from each caller, including `RestoreTo`, which recovers a backup without an open store. The conversion compares cards with the stored `last_date`, the latest planning day Horizon processed.
+Today each step is SQL text. The conversion needs the current time for history entries and must match project names in any alphabet, which SQLite's `lower()` cannot do. A step can therefore also be a Go function that receives the transaction and the current time. `migrate` takes that time from each caller, including `RestoreTo`, which recovers a backup without an open store. It must also accept a database with no settings and no `last_date`: every new or imported planner runs all the steps on an empty file before its settings are written. The conversion compares cards with the stored `last_date`, the latest planning day Horizon processed.
 
 | Existing record | Becomes |
 | --- | --- |
@@ -317,13 +326,14 @@ Notes come first because they depend on nothing else. The browser tests for date
 
 - [ ] Replace `Card` with `Home`, add topics and their actions, and remove the dated rules from `internal/planner`.
 - [ ] Let a schema step be a Go function, then add the conversion. Test it with made-up records written as SQL text into a database at the current schema.
+- [ ] If `scripts/update-installed.test.mjs` is on `main` by then, update it. It makes a test program by editing the end of the step list in `internal/store/schema.go`, and adds tasks by card. Keep the `tasks` and `events` tables and the counts in `GET /api/data`, which `scripts/update-installed.mjs` reads.
 - [ ] Rework `TestUpgradeFromEveryOlderSchemaKeepsEverything`, which undoes each step with SQL. A conversion cannot be undone that way.
 - [ ] Add topics to the revision lists in `State.Revs` and `prepareRestore`, so that restoring a backup works and old pages cannot match restored topics.
 - [ ] Update storage, history, export and the API addresses.
 
 ### 3. Waiting and dates
 
-- [ ] Keep waiting tasks out of Now, for moves, new links, reopened tasks and undone removals.
+- [ ] Keep waiting tasks out of Now, for moves, new links, reopened and restored tasks, and undone removals.
 - [ ] Make waits end only on the owner's answer, with “Yes” and “More time”. This includes `rescheduleDayDelays`, which must keep a date set by “More time”, and `reattach`, which must not free a task whose wait was never answered.
 - [ ] Add needed-by dates, Due soon, Ready and At risk in `internal/planner/schedule.go`.
 
@@ -331,12 +341,13 @@ Notes come first because they depend on nothing else. The browser tests for date
 
 - [ ] Replace the tabs and card panel with the lists, topic rows and topic view, on phone and desktop.
 - [ ] Update the task menu, details, dragging, attention lines and settings.
+- [ ] Cover topics in the conflict comparison in `web/src/Questions.tsx` and in `web/src/replaces.ts`, which drops unsaved edits that a newer one replaced.
 - [ ] Add completed tasks and archived topics to Settings.
 
 ### 5. Yearly dates
 
 - [ ] Turn birthdays into yearly dates in the planner, storage and API, including the revision lists in `State.Revs` and `prepareRestore`.
-- [ ] Add the Annually tab, and leave contacts in People.
+- [ ] Add the Annually tab, and leave contacts in People. The conflict comparison in `web/src/Questions.tsx` finds birthdays through `GET /api/people` today, so point it at `GET /api/annual`.
 
 ### 6. Import and documentation
 
@@ -351,17 +362,19 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 | --- | --- |
 | Every row of the conversion table, including on a Sunday, and with a project spelled two ways | `internal/store` |
 | Converting keeps the number of tasks, links, conditions, birthdays, contacts and earlier history entries | `internal/store` |
+| A new planner, an imported one, and a first start that stopped before settings were written all open | `internal/store`, `internal/legacy` |
+| History and the converted entries hold no topic name | `internal/store` |
 | A failed conversion leaves the old database usable, and restoring an older backup converts it | `internal/store` |
 | Nothing changes home when days, weeks and months pass | `internal/store` |
 | The March example gives the dates in its table and is at risk from March 7, not March 6 | `internal/planner` |
 | Every row of the needed-by case table | `internal/planner` |
 | For A → B → C with no waits and C due March 20, nothing is at risk on March 18 | `internal/planner` |
-| A waiting task cannot reach Now through a move, a drag, a new task, an undo or a reopened prerequisite | `internal/store` |
-| A wait asks when its time is up, after the Mac was off, and never ends by itself, also after a time zone change or an undone removal. A date set by “More time” survives both | `internal/store` |
+| A waiting task cannot reach Now through a move, a drag, a new task, an undo, a restored task or a reopened prerequisite | `internal/store` |
+| A wait asks when its time is up, after the Mac was off, and never ends by itself, also after a time zone change or an undone removal. A date set by “More time” survives both. Undoing “Yes” and changing an answered wait make the task wait again | `internal/store` |
 | Deleting a topic, and reopening or restoring a task from an archived one | `internal/store` |
 | Archiving a topic with open tasks, both choices, including a task elsewhere that waits for one of them | `internal/store` |
-| Yearly reminders: notice period, checked off, missed, across New Year, February 29 | `internal/store` |
-| Each link kind, a lookalike such as `notyoutube.com`, `javascript:` text, and punctuation after an address | `web/src/links.test.ts` |
+| Yearly reminders: notice period, checked off and shown as done only that day, undone, missed, across New Year, February 29 | `internal/store` |
+| Each link kind, lookalikes such as `notyoutube.com` and `google.example.com/maps`, `javascript:` text, and punctuation after an address | `web/src/links.test.ts` |
 | Use on a phone and a desktop: add, put in Now from a topic, complete in either place, drag to a tab and to a topic, and undo | `web/e2e` |
 | A stale edit to a topic or note on a second device is shown before it is saved over | `web/e2e` |
 | Rows fit a phone, with controls large enough to tap and readable in light and dark | `web/e2e` |
@@ -369,6 +382,10 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 
 - [ ] `scripts/check.sh` and both GitHub checks pass.
 - [ ] A search finds no remaining use of the removed rules, columns, styles or addresses.
+
+## Not tested
+
+- [ ] The conversion of the owner's real tasks looks right before merging. The owner runs these with the program built from the branch, on a copy, while the installed Horizon keeps running: `./bin/horizon restore --backup <newest file in the data directory's backups folder> --to <new folder outside this repository>`, then `./bin/horizon serve --data-dir <that folder> --port 8791`, and opens `http://localhost:8791`. Expected: tasks from today and this week are in Now, project names are topics, and birthdays are in Annually. Delete that folder afterwards, because it holds real tasks. Needs a person: agents must not read the owner's real tasks, and only the owner can recognize them.
 
 ## Post-merge checks
 
@@ -389,7 +406,7 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 
 | Risk | Response |
 | --- | --- |
-| The conversion runs on real tasks without the owner present, if “Update the installed Horizon automatically after a merge” (1y5gy448) lands first | The backup, the single transaction and conversion tests on records in the current format. That plan also restores the data when an update fails |
+| The conversion runs on real tasks without the owner present, if “Update the installed Horizon automatically after a merge” (1y5gy448) lands first. That is likely: its script is written, and it runs when a merged change is closed | The owner tries the conversion on a copy before merging (see Not tested). The backup, the single transaction and conversion tests on records in the current format. That plan also restores the data when an update fails |
 | The conversion puts some tasks in the wrong list | Nothing is deleted, the old card is in each task's history, and moving a task is one action |
 | Now fills up, because all of this week goes there | The owner sorts it once. Nothing is added later except by the owner or a close date |
 | A page left open during the update still runs the old client | It is likely to stop working at its next refresh, within 30 seconds, and needs a reload. Until then, new revisions refuse its changes to converted tasks |
@@ -400,8 +417,9 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 | Plan | Relationship |
 | --- | --- |
 | Horizon v1 on phone and desktop (6259697e) | Completed. This plan replaces its dated cards |
-| Update the installed Horizon automatically after a merge (1y5gy448) | In progress. Neither waits for the other. See Risks |
+| Update the installed Horizon automatically after a merge (1y5gy448) | In progress: its script and tests are on a branch, not on `main`. Neither waits for the other. Both edit the README's Privacy section, and its tests edit the schema steps this plan changes. See step 2 and Risks |
 | Add and complete tasks offline on iPhone (xk8h19n5) | Not started. Its questions about cards and midnight need rechecking after this plan |
+| Use Horizon from your phone over a private connection (p7r4m2qd) | Not started. Neither waits for the other. Its iPhone walkthrough uses Today and the Week tab, so those steps need rewording after this plan |
 
 ## Open questions
 

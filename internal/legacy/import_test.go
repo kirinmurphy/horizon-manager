@@ -404,6 +404,21 @@ func TestDatedWorkKeepsTheOrderItWasShownIn(t *testing.T) {
 	}
 }
 
+func TestFinishedWorkFromTodayAndThisWeekKeepsItsOrder(t *testing.T) {
+	o := newOriginal(t)
+	for n, from := range []string{"this-week", "today"} {
+		o.add(item{ID: from, ListID: "today", Text: from, Section: "completed", Status: "done",
+			CompletedAt: "2027-02-20", SourceList: from, SortOrder: n})
+	}
+	to := filepath.Join(t.TempDir(), "v1")
+	if report, err := Import(options(o, to)); err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	if tasks := readBack(t, to).Tasks; tasks["this-week"].Position > tasks["today"].Position {
+		t.Error("finished work is out of order")
+	}
+}
+
 func TestImportNeverTouchesTheOriginalThroughALink(t *testing.T) {
 	o := newOriginal(t)
 	o.fill()
@@ -470,6 +485,23 @@ func TestImportAsksBeforeShorteningAReminderWindow(t *testing.T) {
 	}
 	if lead := readBack(t, opt.To).Settings.AnnualNotice; lead != 60 {
 		t.Fatalf("lead = %d", lead)
+	}
+}
+
+func TestImportKeepsALongerDeadlineWindow(t *testing.T) {
+	for days, want := range map[string]int{"-1": 7, "0": 7, "21": 21} {
+		o := newOriginal(t)
+		if err := os.WriteFile(filepath.Join(o.dir, sourceConfig), []byte("transfer: {escalation_window_days: "+days+"}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		to := filepath.Join(t.TempDir(), "v1")
+		report, err := Import(options(o, to))
+		if err != nil {
+			t.Fatalf("%s days: %v: %+v", days, err, report.Unresolved)
+		}
+		if got := readBack(t, to).Settings.DueSoonDays; got != want {
+			t.Errorf("%s days became %d, want %d", days, got, want)
+		}
 	}
 }
 
@@ -541,7 +573,7 @@ func TestProjectListsBecomeTopics(t *testing.T) {
 	o.add(item{ID: "c", ListID: "today", Text: "Built", Status: "done", CompletedAt: "2027-02-20", SourceList: "shed"})
 	to := filepath.Join(t.TempDir(), "v1")
 	opt := options(o, to)
-	opt.Place = map[string]planner.HomeKind{"garden": planner.Eventually, "garden-old": planner.Soon}
+	opt.Place = map[string]planner.HomeKind{"garden": planner.Eventually, "garden-old": planner.Soon, "shed": planner.Eventually}
 	report, err := Import(opt)
 	if err != nil {
 		t.Fatalf("%v: %+v", err, report.Unresolved)
@@ -551,7 +583,7 @@ func TestProjectListsBecomeTopics(t *testing.T) {
 	if len(e.Topics) != 2 || e.Tasks["b"].Home != e.Tasks["a"].Home || garden.List != planner.Soon || garden.Archived {
 		t.Errorf("one topic for both spellings: %+v", garden)
 	}
-	if shed.Name != "Shed" || !shed.Archived {
+	if shed.Name != "Shed" || !shed.Archived || shed.List != planner.Eventually {
 		t.Errorf("a topic with only finished work: %+v", shed)
 	}
 }

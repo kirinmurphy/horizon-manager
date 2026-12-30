@@ -58,6 +58,12 @@ test("punctuation after an address is not part of it", () => {
   expect(addresses("(see https://example.com/?a=b.)")).toEqual(["https://example.com/?a=b"]);
 });
 
+test("an underscore at the end is part of an address unless it closes emphasis", () => {
+  expect(addresses("https://example.com/a_b_ and https://example.com/?token=abc_.")).toEqual(["https://example.com/a_b_", "https://example.com/?token=abc_"]);
+  expect(addresses("_https://example.com/a_, __https://example.com/b__")).toEqual(["https://example.com/a", "https://example.com/b"]);
+  expect(addresses("_See https://example.com/a_\n_Then_ https://example.com/b_")).toEqual(["https://example.com/a", "https://example.com/b_"]);
+});
+
 test("links keep their order, each address once, and show the site they open", () => {
   const links = linksIn("https://youtu.be/a\nhttps://example.com/\nhttps://youtu.be/a\nhttps://bank.example@example.org/x");
   expect(links.map((link) => link.label)).toEqual(["youtu.be/a", "example.com", "example.org/x"]);

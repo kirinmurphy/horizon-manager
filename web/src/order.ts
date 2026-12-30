@@ -15,7 +15,7 @@ export function inShownOrder(tasks: Task[], isHighlighted: (task: Task) => boole
 }
 
 /** Where dropping a task beside another puts it, or null when it cannot go
- * there. Highlighted work always stays above the rest, so crossing that line
+ * there, such as beside a row of another list. Highlighted work always stays above the rest, so crossing that line
  * changes the highlight, which a close deadline does not allow. */
 export function dropPlace(
   task: Task,
@@ -26,7 +26,9 @@ export function dropPlace(
 ): Place | null {
   const shown = inShownOrder(list.open, isHighlighted);
   const others = shown.filter((other) => other.id !== task.id);
-  const at = others.findIndex((other) => other.id === nextTo) + (side === "after" ? 1 : 0);
+  const beside = others.findIndex((other) => other.id === nextTo);
+  if (beside < 0) return null;
+  const at = beside + (side === "after" ? 1 : 0);
   if (at === shown.findIndex((other) => other.id === task.id)) return null;
   const beforeId = others[at]?.id ?? null;
   const above = others.filter(isHighlighted).length;
@@ -49,10 +51,13 @@ export function stepTarget(
   return stepIn(shown, task.id, by);
 }
 
-/** Where dropping a topic beside another puts it, or null when it is there. */
+/** Where dropping a topic beside another puts it, or null when it is
+ * there or the other is not in this list. */
 export function dropTopicPlace(topic: TopicRow, topics: TopicRow[], nextTo: string, side: "before" | "after"): Place | null {
   const others = topics.filter((other) => other.id !== topic.id);
-  const at = others.findIndex((other) => other.id === nextTo) + (side === "after" ? 1 : 0);
+  const beside = others.findIndex((other) => other.id === nextTo);
+  if (beside < 0) return null;
+  const at = beside + (side === "after" ? 1 : 0);
   return at === topics.findIndex((other) => other.id === topic.id) ? null : { beforeId: others[at]?.id ?? null };
 }
 

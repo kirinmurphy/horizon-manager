@@ -126,8 +126,11 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   }, []);
 
   const refresh = useCallback(async () => {
-    const [, ...reloaded] = await Promise.all([loadBoard(), ...[...views.current].map((reload) => reload())]);
-    if (reloaded.includes(false)) setOffline(true);
+    const loading = Promise.all([loadBoard(), ...[...views.current].map((reload) => reload())]);
+    const turn = requested.current;
+    const [, ...reloaded] = await loading;
+    // As with the board, a newer refresh may have worked since.
+    if (reloaded.includes(false) && turn >= applied.current) setOffline(true);
   }, [loadBoard]);
 
   const onRefresh = useCallback((reload: () => Promise<boolean> | void) => {

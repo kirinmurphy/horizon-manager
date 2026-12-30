@@ -128,7 +128,8 @@ Soon. A task that others wait for shows how many; press that to list them.
 - **Needed by.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
   three days, or the wait if that is longer, between one and the next. It shows as “Needed by Friday for Order the
   desk”, and counts for Due soon like a deadline.
-- **At risk** means that the waits still ahead of a task end after its date.
+- **At risk** means that the waits still ahead of a task end after its date. A wait in hours counts as whole days
+  here and for Needed by, so an hour counts as a day until it starts.
 
 **Notes.** Each task can hold a note. Web addresses in it become links, and the row shows an icon for each of the first
 three: Google Maps, Apple Maps, YouTube, Instagram or any other page.

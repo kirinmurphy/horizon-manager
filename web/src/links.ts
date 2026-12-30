@@ -50,11 +50,14 @@ const OTHER: LinkKind = {
 
 const ADDRESS = /(?<![\p{L}\p{N}/.]|(?:javascript|vbscript|data|blob|file|view-source):)https?:\/\/[^\s<>"“”«»]+/giu;
 
+/** Text in which underscores started emphasis on its last line and have not ended it. */
+const OPEN_EMPHASIS = /(?:^|[^\p{L}\p{N}_])_+(?!\s)(?:(?!_(?:$|[^\p{L}\p{N}_]))[^\n])*$/u;
+
 /** The links in a note, in the order they appear, each address once. */
 export function linksIn(note: string): NoteLink[] {
   const links = new Map<string, NoteLink>();
-  for (const [found] of note.matchAll(ADDRESS)) {
-    const address = withoutPunctuation(found);
+  for (const { 0: found, index } of note.matchAll(ADDRESS)) {
+    const address = withoutPunctuation(found, OPEN_EMPHASIS.test(note.slice(0, index)));
     if (!URL.canParse(address)) continue;
     const url = new URL(address);
     if (links.has(url.href)) continue;
@@ -65,12 +68,12 @@ export function linksIn(note: string): NoteLink[] {
   return [...links.values()];
 }
 
-/** Leaves out what ends the sentence or bracket around an address. */
-function withoutPunctuation(address: string): string {
+/** Leaves out what ends the sentence, bracket or emphasis around an address. */
+function withoutPunctuation(address: string, isEmphasized: boolean): string {
   let end = address.length;
   for (; end > 0; end--) {
     const last = address[end - 1] ?? "";
-    if (".,;:!?'’…*_".includes(last)) continue;
+    if (".,;:!?'’…*".includes(last) || (last === "_" && isEmphasized)) continue;
     const open = { ")": "(", "]": "[", "}": "{" }[last];
     if (!open || count(address.slice(0, end), last) <= count(address.slice(0, end), open)) break;
   }

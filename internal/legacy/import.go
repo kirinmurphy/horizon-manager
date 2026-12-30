@@ -3,6 +3,7 @@
 package legacy
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -140,7 +141,8 @@ type mapper struct {
 	placed []placedTask
 }
 
-// placedTask is a task with what decides its order: Today's before This Week's.
+// placedTask is a task with what decides its order: Today's before This Week's,
+// while they are open.
 type placedTask struct {
 	*planner.Task
 	rank int
@@ -195,7 +197,7 @@ func (m *mapper) ask(f Finding) bool {
 func (m *mapper) mapSettings() {
 	s := &m.state.Settings
 	if d := m.src.config.Transfer.EscalationWindowDays; d != nil {
-		s.DueSoonDays = max(s.DueSoonDays, m.window("deadline-window", "The deadline window", *d))
+		s.DueSoonDays = m.window("deadline-window", "The deadline window", max(s.DueSoonDays, *d))
 	}
 	leads := map[int]bool{}
 	for _, l := range m.src.config.Lists {
@@ -295,7 +297,7 @@ func (m *mapper) mapTask(i item, l listConfig, known bool) {
 		"this-month": planner.Soon, "": planner.Now}[l.ID]
 	list, isPlaced := m.opt.Place[l.ID]
 	ok, rank := true, 0
-	if l.ID == "this-week" {
+	if l.ID == "this-week" && i.Status == "active" {
 		rank = 1
 	}
 	if i.Status == "done" {
@@ -348,7 +350,7 @@ func (m *mapper) topicHome(name string, list planner.HomeKind, active bool) plan
 		}
 	}
 	if topic == nil {
-		topic = &planner.Topic{ID: store.NewID(), Name: name, List: planner.Soon, Position: len(m.state.Topics), Archived: true}
+		topic = &planner.Topic{ID: store.NewID(), Name: name, List: cmp.Or(list, planner.Soon), Position: len(m.state.Topics), Archived: true}
 		m.state.Topics[topic.ID] = topic
 	}
 	if active {

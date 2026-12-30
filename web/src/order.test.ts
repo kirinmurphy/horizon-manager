@@ -17,6 +17,13 @@ test("a task that a list does not order cannot take a step in it", () => {
   expect(stepTarget(a, { open: [b] }, 1, () => false)).toBeUndefined();
 });
 
+test("nothing is dropped beside a row of another list", () => {
+  const [a, b] = ["a", "b"].map((id) => ({ id, circled: false }) as Task) as [Task, Task];
+  expect(dropPlace(b, { open: [a, b] }, "elsewhere", "before", () => false)).toBeNull();
+  const topics = ["a", "b"].map((id) => ({ id }) as TopicRow) as [TopicRow, TopicRow];
+  expect(dropTopicPlace(topics[1], topics, "elsewhere", "after")).toBeNull();
+});
+
 test("topics move one step or beside another", () => {
   const topics = ["a", "b", "c"].map((id) => ({ id }) as TopicRow) as [TopicRow, TopicRow, TopicRow];
   expect(stepIn(topics, "a", -1)).toBeUndefined();

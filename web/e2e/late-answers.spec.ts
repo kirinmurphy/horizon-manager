@@ -225,6 +225,27 @@ test("an old answer does not hide that Horizon cannot be reached", async ({ hori
   await expect(warning).toBeVisible();
 });
 
+test("an old failure does not say that Horizon cannot be reached", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "save_topic", name: "Garden", list: "soon" });
+  const page = await desktop();
+  await openTopic(page, "Soon", "Garden");
+  let fail = () => {};
+  const held = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/api/topics/*", async (route) => (await held, route.abort()), { times: 1 });
+  const asked = page.waitForRequest("**/api/topics/*");
+  await refresh(page);
+  const old = await asked;
+  const answered = page.waitForResponse("**/api/topics/*");
+  await refresh(page);
+  await (await answered).finished();
+  const failed = page.waitForEvent("requestfailed", (request) => request === old);
+  fail();
+  await failed;
+  // Time for the page to take the failure in.
+  await page.waitForTimeout(300);
+  await expect(page.getByText("Horizon can’t be reached")).toHaveCount(0);
+});
+
 /** Makes the next change fail, but only once the returned function is called. */
 async function failNextChange(page: Page) {
   let release = () => {};

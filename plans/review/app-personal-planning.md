@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: Use Horizon on the Mac for a real day, then run /plan-review to say how it felt and decide whether to approve the pull request.
+next_action: The review is complete; run /plan-review to decide whether to approve the finished planner, then merge its pull request.
 blocked_by: []
 depends_on: []
 related: [xk8h19n5, p7r4m2qd]
@@ -575,11 +575,12 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Validation pass 11 at 0929396 (fresh-context subagent), run because the scope changed and the last fixes had no pass: 2 blocking, 2 actionable, 5 notes. All were fixed at 43fdcd9, notes included.
 - GitHub CI at 43fdcd9: `scripts/check.sh` and the browser tests in WebKit both passed.
 - Validation pass 12 at 43fdcd9 (fresh-context subagent): 2 blocking, 3 actionable, 2 notes. All were fixed at 07bae13, notes included. Pass 12 is the hard limit, so the loop ended here and no validation pass covered those last fixes. All 114 browser tests and 15 unit tests passed on them, and the six browser tests for them were seen to fail at 43fdcd9.
+- GitHub CI at 07bae13: `scripts/check.sh` and the browser tests in WebKit both passed.
 - The owner's checks under Not tested ran on 0929396. The later fixes change only what happens after a failed save, the conflict dialog and connection messages, so they were not repeated.
 
 ### Result
 
-- Status: pending
+- Status: complete
 - Reviewed implementation commit: 07bae1323e12182d7ed4f2b4a2af2cd3cd305545
 - Base commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
 

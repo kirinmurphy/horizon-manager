@@ -106,9 +106,9 @@ func (r *rig) refused(code string, c planner.Command) *planner.Error {
 	return e
 }
 
-func (r *rig) add(card planner.Card, text string, more ...func(*planner.Command)) string {
+func (r *rig) add(home planner.Home, text string, more ...func(*planner.Command)) string {
 	r.t.Helper()
-	c := planner.Command{Type: "create", Text: &text, Card: &card}
+	c := planner.Command{Type: "create", Text: &text, Home: &home}
 	for _, f := range more {
 		f(&c)
 	}
@@ -143,13 +143,44 @@ func (r *rig) board() planner.Board {
 	return b
 }
 
-func (r *rig) card(c planner.Card) planner.CardView {
+func (r *rig) list(h planner.Home) planner.ListView {
 	r.t.Helper()
-	v, err := r.s.Card(c)
+	if h.Kind == planner.InTopic {
+		return r.topic(h).ListView
+	}
+	for _, v := range r.board().Lists {
+		if v.Home == h {
+			return v
+		}
+	}
+	r.t.Fatalf("no list %v", h)
+	return planner.ListView{}
+}
+
+func (r *rig) topic(h planner.Home) planner.TopicView {
+	r.t.Helper()
+	v, err := r.s.Topic(h.TopicID)
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	return v
+}
+
+func (r *rig) newTopic(name string, list planner.HomeKind) planner.Home {
+	r.t.Helper()
+	return inTopic(r.do(planner.Command{Type: "save_topic", Name: &name, List: list}).SubjectID)
+}
+
+// onTopic runs an action against a topic's current revision.
+func (r *rig) onTopic(h planner.Home, c planner.Command) Ack {
+	r.t.Helper()
+	c.TopicID, c.Rev = h.TopicID, ptr(r.topic(h).Topic.Rev)
+	return r.do(c)
+}
+
+func (r *rig) move(id string, h planner.Home) Ack {
+	r.t.Helper()
+	return r.on(id, planner.Command{Type: "move", Home: &h})
 }
 
 // history lists a task's recorded actions in order.
@@ -173,10 +204,10 @@ func (r *rig) count(id, action string) int {
 	return n
 }
 
-func (r *rig) wantCard(id string, c planner.Card) {
+func (r *rig) wantHome(id string, h planner.Home) {
 	r.t.Helper()
-	if got := r.task(id).Card; got != c {
-		r.t.Fatalf("card = %v, want %v", got, c)
+	if got := r.task(id).Home; got != h {
+		r.t.Fatalf("home = %v, want %v", got, h)
 	}
 }
 
@@ -197,8 +228,10 @@ func equal(t *testing.T, what string, got, want any) {
 
 func ptr[T any](v T) *T { return &v }
 
-func day(d string) planner.Card   { return planner.Card{Kind: planner.Day, Period: planner.Date(d)} }
-func week(d string) planner.Card  { return planner.Card{Kind: planner.Week, Period: planner.Date(d)} }
-func month(d string) planner.Card { return planner.Card{Kind: planner.Month, Period: planner.Date(d)} }
+func inTopic(id string) planner.Home { return planner.Home{Kind: planner.InTopic, TopicID: id} }
 
-var someday = planner.Card{Kind: planner.Someday}
+var (
+	inNow        = planner.Home{Kind: planner.Now}
+	inSoon       = planner.Home{Kind: planner.Soon}
+	inEventually = planner.Home{Kind: planner.Eventually}
+)

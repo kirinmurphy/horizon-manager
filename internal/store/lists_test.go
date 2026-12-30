@@ -1,0 +1,468 @@
+package store
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kirinmurphy/horizon-manager/internal/planner"
+)
+
+// 2027-03-01 is a Monday and the first of a month.
+
+func TestNothingChangesHomeAsTimePasses(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Soon)
+	homes := map[string]planner.Home{}
+	for _, h := range []planner.Home{inNow, inSoon, inEventually, topic} {
+		homes[r.add(h, "Plain")] = h
+		homes[r.add(h, "Dated", due("2027-03-20"))] = h
+	}
+	for _, at := range []string{"2027-03-02 00:00", "2027-03-08 09:00", "2027-04-01 09:00", "2028-01-01 09:00"} {
+		r.visit(at)
+		for id, h := range homes {
+			r.wantHome(id, h)
+			equal(t, "history", r.history(id), []string{"created"})
+		}
+	}
+}
+
+func TestATopicsTaskCanAlsoBeInNow(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Soon)
+	id, other := r.add(topic, "Learn 20 phrases"), r.add(topic, "Pack")
+	r.move(id, inNow)
+	r.wantHome(id, topic)
+	equal(t, "now", ids(r.list(inNow).Open), []string{id})
+	equal(t, "topic", ids(r.list(topic).Open), []string{id, other})
+	equal(t, "topic name", r.list(inNow).Open[0].Topic, "Fictional trip")
+
+	// Finishing it in one place finishes it in both, and so does undoing.
+	complete(r, id)
+	equal(t, "done in now", ids(r.list(inNow).Completed), []string{id})
+	equal(t, "done in topic", ids(r.list(topic).Completed), []string{id})
+	r.on(id, planner.Command{Type: "reopen", Undo: true})
+	equal(t, "back in now", ids(r.list(inNow).Open), []string{id})
+
+	r.on(id, planner.Command{Type: "move", Home: &topic, InNow: ptr(false)})
+	equal(t, "taken out", len(r.list(inNow).Open), 0)
+	r.move(id, inNow)
+	r.move(id, inEventually)
+	equal(t, "left both", []int{len(r.list(inNow).Open), len(r.list(topic).Open)}, []int{0, 1})
+	r.wantHome(id, inEventually)
+}
+
+func TestMovingASingleTaskToATopicKeepsItInNow(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Soon)
+	first, second := r.add(inNow, "First"), r.add(inNow, "Second")
+	r.move(first, topic)
+	equal(t, "place in now", ids(r.list(inNow).Open), []string{first, second})
+	r.on(second, planner.Command{Type: "move", Home: &topic, InNow: ptr(false)})
+	equal(t, "only the first", ids(r.list(inNow).Open), []string{first})
+	equal(t, "topic", ids(r.list(topic).Open), []string{first, second})
+}
+
+func TestUndoingAMoveRestoresThePlace(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Soon)
+	first := r.add(topic, "First")
+	second := r.add(topic, "Second")
+	r.move(first, inNow)
+	r.move(second, inNow)
+	before := r.task(first)
+	undo := func(moved string) planner.Command {
+		return planner.Command{Type: "undo_move", TaskID: first, Rev: ptr(r.task(first).Rev), UndoActionID: moved}
+	}
+	for _, c := range []planner.Command{
+		{Type: "move", Home: &inEventually},
+		{Type: "move", Home: &topic, InNow: ptr(false)},
+		{Type: "move", Home: &planner.Home{Kind: planner.InTopic}, Name: ptr("Brand new")},
+	} {
+		moved := r.on(first, c).ID
+		r.refused(planner.CodeNotFound, undo("another-action"))
+		// A deadline set after the move is a later decision, which Undo keeps.
+		r.on(first, planner.Command{Type: "edit", Deadline: ptr("2027-05-05")})
+		r.restart()
+		r.do(undo(moved))
+		equal(t, "deadline", r.task(first).Deadline, "2027-05-05")
+		r.on(first, planner.Command{Type: "edit", Deadline: ptr("")})
+		got := r.task(first)
+		got.Rev = before.Rev
+		equal(t, "task", got, before)
+		equal(t, "now", ids(r.list(inNow).Open), []string{first, second})
+		equal(t, "topic", ids(r.list(topic).Open), []string{first, second})
+		equal(t, "no topic left behind", len(r.list(inSoon).Topics), 1)
+		r.refused(planner.CodeNotFound, undo(moved))
+	}
+}
+
+func TestUndoingAMoveNeverUsesAnArchivedOrDeletedTopic(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Eventually)
+	id := r.add(topic, "Pack")
+	moved := r.move(id, inSoon).ID
+	undo := func() planner.Command {
+		return planner.Command{Type: "undo_move", TaskID: id, Rev: ptr(r.task(id).Rev), UndoActionID: moved}
+	}
+	r.onTopic(topic, planner.Command{Type: "archive_topic"})
+	r.do(undo())
+	r.wantHome(id, inEventually)
+
+	r.onTopic(topic, planner.Command{Type: "restore_topic"})
+	r.move(id, topic)
+	moved = r.move(id, inSoon).ID
+	r.onTopic(topic, planner.Command{Type: "archive_topic"})
+	r.onTopic(topic, planner.Command{Type: "delete_topic", Confirm: true})
+	r.refused(planner.CodeNotFound, undo())
+	r.wantHome(id, inSoon)
+}
+
+func TestHighlightedWorkComesFirst(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	for _, h := range []planner.Home{inNow, inSoon, inEventually, r.newTopic("Fictional trip", planner.Soon)} {
+		var id []string
+		for _, text := range []string{"A", "B", "C", "D", "E"} {
+			id = append(id, r.add(h, text))
+		}
+		r.do(planner.Command{Type: "reorder", TaskID: id[3], Home: &h, BeforeID: id[0], ListRev: r.list(h).Rev})
+		equal(t, "order", ids(r.list(h).Open), []string{id[3], id[0], id[1], id[2], id[4]})
+		r.on(id[2], planner.Command{Type: "mark", Circled: ptr(true)})
+		r.on(id[4], planner.Command{Type: "mark", Circled: ptr(true)})
+		equal(t, "circled first", ids(r.list(h).Open), []string{id[2], id[4], id[3], id[0], id[1]})
+		// Moving above them takes a highlight, given in the same action.
+		r.do(planner.Command{Type: "reorder", TaskID: id[1], Home: &h, BeforeID: id[2], Circled: ptr(true), ListRev: r.list(h).Rev})
+		equal(t, "highlighted by moving", ids(r.list(h).Open), []string{id[1], id[2], id[4], id[3], id[0]})
+	}
+}
+
+func TestATimedDeadlineIsHighlightedWithinHours(t *testing.T) {
+	r := newRig(t, "2027-03-01 12:00")
+	plain := r.add(inSoon, "Plain")
+	timed := r.add(inSoon, "Timed", due("2027-03-02"), func(c *planner.Command) { c.DeadlineTime = ptr("01:00") })
+	equal(t, "thirteen hours left", ids(r.list(inSoon).Open), []string{plain, timed})
+	r.at("2027-03-01 13:01")
+	equal(t, "less than twelve hours", ids(r.list(inSoon).Open), []string{timed, plain})
+}
+
+func TestStaleReorderChangesNothing(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	a, b, c := r.add(inNow, "A"), r.add(inNow, "B"), r.add(inNow, "C")
+	stale := r.list(inNow).Rev
+	r.do(planner.Command{Type: "reorder", TaskID: c, Home: &inNow, BeforeID: a, ListRev: stale})
+	r.refused(planner.CodeConflict, planner.Command{Type: "reorder", TaskID: b, Home: &inNow, BeforeID: a, ListRev: stale})
+	equal(t, "order", ids(r.list(inNow).Open), []string{c, a, b})
+}
+
+func TestNowKeepsItsOwnOrder(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Soon)
+	single, a, dated, b := r.add(inNow, "Single"), r.add(topic, "A"), r.add(inNow, "Dated", due("2027-03-05")), r.add(topic, "B")
+	r.move(a, inNow)
+	r.move(b, inNow)
+	r.do(planner.Command{Type: "reorder", TaskID: b, Home: &inNow, BeforeID: single, ListRev: r.list(inNow).Rev})
+	equal(t, "now", ids(r.list(inNow).Open), []string{b, single, a})
+	equal(t, "topic", ids(r.list(topic).Open), []string{a, b})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "reorder", TaskID: dated, Home: &inNow, ListRev: r.list(inNow).Rev})
+	// The dated task returns to the place it had among the others.
+	r.on(dated, planner.Command{Type: "edit", Deadline: ptr("")})
+	equal(t, "without its deadline", ids(r.list(inNow).Open), []string{b, dated, single, a})
+}
+
+// ---- close deadlines ----
+
+func TestCloseDeadlinesShowInNowWithoutMoving(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Eventually)
+	bill := r.add(inSoon, "Pay the bill", due("2027-03-12"))
+	form := r.add(topic, "Send the form", due("2027-03-11"))
+	call := r.add(inNow, "Join the call", due("2027-03-11"), func(c *planner.Command) { c.DeadlineTime = ptr("14:30") })
+	equal(t, "ten days ahead", ids(r.list(inNow).DueSoon), []string{})
+	r.at("2027-03-03 09:00")
+	equal(t, "eight days ahead", ids(r.list(inNow).DueSoon), []string{})
+	equal(t, "your list", ids(r.list(inNow).Open), []string{call})
+	r.at("2027-03-04 00:00")
+	equal(t, "seven days ahead", ids(r.list(inNow).DueSoon), []string{call, form})
+	r.at("2027-03-13 09:00")
+	v := r.list(inNow)
+	equal(t, "by date, overdue too", ids(v.DueSoon), []string{call, form, bill})
+	equal(t, "shown once", len(v.Open), 0)
+	equal(t, "count", v.Count, 3)
+	r.wantHome(bill, inSoon)
+	r.wantHome(form, topic)
+	equal(t, "still in its list", ids(r.list(inSoon).Open), []string{bill})
+
+	complete(r, bill)
+	equal(t, "done where it was seen", ids(r.list(inNow).Completed), []string{bill})
+	equal(t, "done at home", ids(r.list(inSoon).Completed), []string{bill})
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{DueSoonDays: ptr(0)}})
+	r.on(form, planner.Command{Type: "edit", Deadline: ptr("2027-03-14")})
+	equal(t, "a shorter notice", ids(r.list(inNow).DueSoon), []string{call})
+}
+
+func TestTimedDeadlinesCarryTheirInstant(t *testing.T) {
+	// Clocks go forward at 02:00 on 2027-03-14 in this zone.
+	r := newRig(t, "2027-03-13 18:00")
+	timed := r.add(inNow, "Join the call", due("2027-03-14"), func(c *planner.Command) { c.DeadlineTime = ptr("09:00") })
+	dated := r.add(inNow, "Send the form", due("2027-03-14"))
+	left := r.task(timed).DueAt.Sub(r.board().Now)
+	equal(t, "time left", left, 14*time.Hour)
+	equal(t, "without a time", r.task(dated).DueAt == nil, true)
+}
+
+// ---- topics ----
+
+func TestTopicRowsCountTheirWork(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Soon)
+	first := r.add(topic, "Photos")
+	r.add(topic, "Visa", after(first, planner.Delay{}), due("2027-03-20"))
+	r.add(topic, "Phrases")
+	complete(r, r.add(topic, "Tickets"))
+	r.add(inSoon, "Single")
+	v := r.list(inSoon)
+	row := v.Topics[0]
+	equal(t, "row", []any{row.Name, row.ToDo, row.CanStart, row.Done, row.NextDate}, []any{"Fictional trip", 3, 2, 1, "2027-03-17"})
+	equal(t, "tab count", v.Count, 4)
+
+	view := r.visitTopic("2027-03-02 09:00", topic)
+	equal(t, "done today", len(view.Completed), 0)
+	equal(t, "done earlier", len(view.Earlier), 1)
+	equal(t, "queue", len(view.Open[0].Queue), 1)
+}
+
+func (r *rig) visitTopic(at string, h planner.Home) planner.TopicView {
+	r.t.Helper()
+	r.at(at)
+	return r.topic(h)
+}
+
+func TestTopicsMoveAndReorder(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	a, b, c := r.newTopic("A", planner.Soon), r.newTopic("B", planner.Soon), r.newTopic("C", planner.Soon)
+	task := r.add(a, "Goes along")
+	names := func(h planner.Home) (out []string) {
+		for _, row := range r.list(h).Topics {
+			out = append(out, row.Name)
+		}
+		return out
+	}
+	stale := r.list(inSoon).TopicsRev
+	r.do(planner.Command{Type: "reorder_topic", TopicID: c.TopicID, BeforeID: a.TopicID, ListRev: stale})
+	equal(t, "order", names(inSoon), []string{"C", "A", "B"})
+	r.refused(planner.CodeConflict, planner.Command{Type: "reorder_topic", TopicID: b.TopicID, BeforeID: a.TopicID, ListRev: stale})
+	r.onTopic(a, planner.Command{Type: "move_topic", List: planner.Eventually})
+	equal(t, "moved", []any{names(inSoon), names(inEventually)}, []any{[]string{"C", "B"}, []string{"A"}})
+	r.wantHome(task, a)
+	r.refused(planner.CodeInvalid, planner.Command{Type: "move_topic", TopicID: a.TopicID, Rev: ptr(r.topic(a).Topic.Rev), List: planner.Now})
+
+	seen := r.topic(a).Topic.Rev
+	r.onTopic(a, planner.Command{Type: "save_topic", Name: ptr("Renamed")})
+	r.refused(planner.CodeConflict, planner.Command{Type: "save_topic", TopicID: a.TopicID, Rev: &seen, Name: ptr("Stale")})
+	equal(t, "task's topic", r.task(task).Topic, "Renamed")
+}
+
+func TestArchivingATopicAsksAboutOpenTasks(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Eventually)
+	single := r.add(inNow, "Single")
+	pressing, later := r.add(topic, "Pressing"), r.add(topic, "Later")
+	done := r.add(topic, "Finished")
+	complete(r, done)
+	r.move(pressing, inNow)
+	ask := planner.Command{Type: "archive_topic", TopicID: topic.TopicID, Rev: ptr(r.topic(topic).Topic.Rev)}
+	equal(t, "details", r.refused(planner.CodeOpenTasks, ask).Details, planner.OpenTasks{Count: 2})
+
+	r.onTopic(topic, planner.Command{Type: "archive_topic", Choice: "keep"})
+	r.wantHome(pressing, inNow)
+	r.wantHome(later, inEventually)
+	r.wantHome(done, topic)
+	equal(t, "now", ids(r.list(inNow).Open), []string{single, pressing})
+	equal(t, "topics", len(r.list(inEventually).Topics), 0)
+	a, err := r.s.Archive()
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "archived topics", []any{len(a.Topics), a.Topics[0].Name}, []any{1, "Fictional trip"})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "move", TaskID: later, Rev: ptr(r.task(later).Rev), Home: &topic})
+	r.onTopic(topic, planner.Command{Type: "restore_topic"})
+	equal(t, "returns with finished work", ids(r.topic(topic).Completed), []string{done})
+}
+
+func TestArchivingATopicCanRemoveItsTasks(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Soon)
+	first := r.add(topic, "Photos")
+	second := r.add(topic, "Visa", after(first, planner.Delay{}))
+	outside := r.add(inSoon, "Celebrate", after(second, planner.Delay{}))
+	archive := planner.Command{Type: "archive_topic", TopicID: topic.TopicID, Rev: ptr(r.topic(topic).Topic.Rev), Choice: "remove"}
+	e := r.refused(planner.CodeNeedsResolution, archive)
+	affected := e.Details.([]planner.Affected)
+	equal(t, "asks only about work elsewhere", []any{len(affected), affected[0].TaskID}, []any{1, outside})
+	equal(t, "nothing changed", r.task(first).Status, "open")
+
+	archive.Resolutions = map[string]planner.Resolution{affected[0].LinkID: {Do: "release"}}
+	r.do(archive)
+	equal(t, "status", []string{r.task(first).Status, r.task(second).Status, r.task(outside).Status},
+		[]string{"archived", "archived", "open"})
+	// A task brought back while its topic is archived becomes a single one.
+	r.on(first, planner.Command{Type: "restore"})
+	r.wantHome(first, inSoon)
+}
+
+func TestDeletingATopicKeepsItsTasks(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Zanzibar surprise", planner.Eventually)
+	done, removed := r.add(topic, "Finished"), r.add(topic, "Removed")
+	complete(r, done)
+	r.on(removed, planner.Command{Type: "remove"})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "delete_topic", TopicID: topic.TopicID, Rev: ptr(r.topic(topic).Topic.Rev), Confirm: true})
+	r.onTopic(topic, planner.Command{Type: "archive_topic"})
+	r.refused(planner.CodeConfirm, planner.Command{Type: "delete_topic", TopicID: topic.TopicID, Rev: ptr(r.topic(topic).Topic.Rev)})
+	r.onTopic(topic, planner.Command{Type: "delete_topic", Confirm: true})
+	r.wantHome(done, inSoon)
+	r.wantHome(removed, inSoon)
+	equal(t, "status", []string{r.task(done).Status, r.task(removed).Status}, []string{"done", "archived"})
+	equal(t, "names for history", len(r.detail(done).Topics), 0)
+	e, err := r.s.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(e)
+	if strings.Contains(string(raw), "Zanzibar") {
+		t.Fatal("the topic's name is still stored")
+	}
+}
+
+func TestReopeningWorkOfAnArchivedTopic(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Eventually)
+	id := r.add(topic, "Pack")
+	r.move(id, inNow)
+	complete(r, id)
+	r.onTopic(topic, planner.Command{Type: "archive_topic"})
+	r.on(id, planner.Command{Type: "reopen"})
+	r.wantHome(id, inEventually)
+	equal(t, "out of now", []any{r.task(id).InNow, len(r.list(inNow).Open)}, []any{false, 0})
+}
+
+// ---- notes ----
+
+func TestNotesAreKeptAndLimited(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.add(inNow, "Find a place", func(c *planner.Command) { c.Note = ptr("  Near the park\nhttps://example.com  ") })
+	equal(t, "note", r.task(id).Note, "Near the park\nhttps://example.com")
+	seen := r.task(id).Rev
+	r.on(id, planner.Command{Type: "edit", Note: ptr(strings.Repeat("é", 5000))})
+	r.refused(planner.CodeConflict, planner.Command{Type: "edit", TaskID: id, Rev: &seen, Note: ptr("Stale")})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "edit", TaskID: id, Rev: ptr(r.task(id).Rev), Note: ptr(strings.Repeat("é", 5001))})
+	r.on(id, planner.Command{Type: "edit", Note: ptr("")})
+	equal(t, "cleared", r.task(id).Note, "")
+}
+
+// ---- completed work ----
+
+func TestCompletedWorkIsListedLatestFirst(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	first, second := r.add(inNow, "First"), r.add(inEventually, "Second")
+	complete(r, first)
+	r.at("2027-03-05 09:00")
+	complete(r, second)
+	done, err := r.s.Completed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "completed", ids(done), []string{second, first})
+	equal(t, "today only", len(r.list(inNow).Completed), 0)
+	r.on(first, planner.Command{Type: "reopen"})
+	r.wantHome(first, inNow)
+}
+
+// ---- time and settings ----
+
+func TestElapsedTimeIsTheSameRunningOrPaused(t *testing.T) {
+	plan := func(r *rig) {
+		prereq := r.add(inNow, "Order paint")
+		r.add(inSoon, "Paint the shelf", after(prereq, planner.Delay{Kind: planner.DelayHours, N: 60}))
+		sand := r.add(inSoon, "Sand the shelf", due("2027-03-10"), after(prereq, planner.Delay{Kind: planner.DelayDays, N: 3}))
+		r.on(sand, planner.Command{Type: "add_condition", Text: ptr("a sander"), Checkin: ptr("2027-03-04")})
+		r.add(inNow, "Unfinished")
+		r.on(prereq, planner.Command{Type: "complete"})
+	}
+	outcome := func(r *rig) string {
+		e, err := r.s.Export()
+		if err != nil {
+			t.Fatal(err)
+		}
+		byText := map[string]planner.Task{}
+		name := map[string]string{}
+		for id, task := range e.Tasks {
+			name[id] = task.Text
+			c := *task
+			c.ID, c.Rev, c.CreatedAt, c.UpdatedAt = "", 0, time.Time{}, time.Time{}
+			byText[task.Text] = c
+		}
+		var events []planner.Event
+		for _, x := range e.History {
+			x.Seq, x.SubjectID, x.OtherID = 0, name[x.SubjectID], name[x.OtherID]
+			events = append(events, x)
+		}
+		out, _ := json.MarshalIndent([]any{byText, events}, "", " ")
+		return string(out)
+	}
+	running, paused := newRig(t, "2027-03-01 09:00"), newRig(t, "2027-03-01 09:00")
+	plan(running)
+	plan(paused)
+	for h := 0; h <= 240; h++ {
+		if h > 0 {
+			running.now = running.now.Add(time.Hour)
+		}
+		running.board()
+		if h%48 == 0 {
+			running.restart()
+		}
+	}
+	paused.now = running.now
+	paused.board()
+	if a, b := outcome(running), outcome(paused); a != b {
+		t.Fatalf("running:\n%s\npaused:\n%s", a, b)
+	}
+	first := outcome(paused)
+	paused.board()
+	equal(t, "reopening adds nothing", outcome(paused), first)
+}
+
+func TestTimeZoneChangeNeverRepeatsADay(t *testing.T) {
+	r := newRig(t, "2027-03-01 23:30")
+	id := r.add(inSoon, "Tidy up")
+	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a box"), Checkin: ptr("2027-03-02")})
+	r.visit("2027-03-02 00:30")
+	// It is still March 1 there.
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{TimeZone: ptr("America/Los_Angeles")}})
+	equal(t, "planning date", r.board().PlanningDate, "2027-03-01")
+	r.visit("2027-03-02 12:00")
+	equal(t, "check-ins", r.count(id, "checkin_due"), 1)
+}
+
+func TestChangingOneSettingKeepsTheOthers(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	want := r.board().Settings
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{DueSoonDays: ptr(10)}})
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{AnnualNotice: ptr(5)}})
+	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{GapDays: ptr(1)}})
+	want.DueSoonDays, want.AnnualNotice, want.GapDays = 10, 5, 1
+	equal(t, "settings", r.board().Settings, want)
+}
+
+func TestUnusableSettingsAreRefused(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	before := r.board().Settings
+	for _, change := range []planner.SettingsChange{
+		{TimeZone: ptr("Nowhere/Special")}, {TimeZone: ptr("Local")},
+		{DueSoonDays: ptr(61)}, {GapDays: ptr(-1)}, {AnnualNotice: ptr(61)},
+	} {
+		r.refused(planner.CodeInvalid, planner.Command{Type: "settings", Settings: &change})
+	}
+	equal(t, "settings", r.board().Settings, before)
+}

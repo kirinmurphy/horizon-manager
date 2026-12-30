@@ -26,7 +26,7 @@ type Options struct {
 	// BeforeCommit lets tests fail a transaction at the last moment.
 	BeforeCommit func() error
 
-	migrations []string
+	migrations []step
 }
 
 type Store struct {
@@ -103,7 +103,7 @@ func (s *Store) prepare() error {
 			return fmt.Errorf("backup before migration: %w", err)
 		}
 	}
-	if err := migrate(s.db, version, s.opt.migrations); err != nil {
+	if err := migrate(s.db, version, s.opt.migrations, s.opt.Now()); err != nil {
 		return err
 	}
 	if err := os.Chmod(s.dbPath(), 0o600); err != nil {
@@ -136,7 +136,8 @@ func (s *Store) Close() error {
 	return errors.Join(s.db.Close(), s.lock.Close())
 }
 
-func newID() string { return uuid.Must(uuid.NewV7()).String() }
+// NewID makes the ID of a new record.
+func NewID() string { return uuid.Must(uuid.NewV7()).String() }
 
 // Ack confirms a saved action. It carries no task content, so a late retry
 // cannot reveal erased data.
@@ -164,7 +165,7 @@ func (s *Store) planner(tx *sql.Tx) (*planner.Planner, error) {
 	if err != nil {
 		return nil, err
 	}
-	return planner.New(state, s.opt.Now(), loc, newID), nil
+	return planner.New(state, s.opt.Now(), loc, NewID), nil
 }
 
 // transact loads the state, processes elapsed time, runs work, and commits
@@ -276,61 +277,27 @@ func (s *Store) read(fn func(*sql.Tx, *planner.Planner) error) error {
 
 func (s *Store) Board() (planner.Board, error) {
 	var b planner.Board
-	err := s.read(func(tx *sql.Tx, p *planner.Planner) error {
+	err := s.read(func(_ *sql.Tx, p *planner.Planner) error {
 		b = p.Board()
-		for i := range b.Cards {
-			if err := addNotes(tx, p, &b.Cards[i]); err != nil {
-				return err
-			}
-		}
 		return nil
 	})
 	return b, err
 }
 
-func (s *Store) Card(c planner.Card) (planner.CardView, error) {
-	var v planner.CardView
-	err := s.read(func(tx *sql.Tx, p *planner.Planner) error {
-		v = p.CardView(c)
-		return addNotes(tx, p, &v)
+func (s *Store) Topic(id string) (planner.TopicView, error) {
+	var v planner.TopicView
+	err := s.read(func(_ *sql.Tx, p *planner.Planner) (err error) {
+		v, err = p.TopicView(id)
+		return err
 	})
 	return v, err
-}
-
-// addNotes lists tasks that were moved off a card and still exist elsewhere.
-func addNotes(tx *sql.Tx, p *planner.Planner, v *planner.CardView) error {
-	rows, err := tx.Query(`SELECT subject_id, to_card, source FROM events WHERE seq IN (
-		SELECT max(seq) FROM events WHERE from_card=? AND action IN ('moved','deferred','deadline_moved')
-		AND NOT EXISTS (SELECT 1 FROM events undo WHERE undo.subject_id=events.subject_id
-			AND undo.action='move_undone' AND json_extract(undo.data, '$.undoes')=events.action_id)
-		GROUP BY subject_id) ORDER BY seq`, v.Card.String())
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, to string
-		var n planner.Note
-		if err := rows.Scan(&id, &to, &n.Source); err != nil {
-			return err
-		}
-		t := p.State.Tasks[id]
-		if t == nil || t.Archived || t.Card == v.Card {
-			continue
-		}
-		// Someday never ends, so its notes would pile up without this.
-		if v.Card.Kind == planner.Someday && t.Done {
-			continue
-		}
-		n.TaskID, n.Text, n.To, n.Status, n.Now = id, t.Text, planner.ParseCard(to), p.View(t).Status, t.Card
-		v.Notes = append(v.Notes, n)
-	}
-	return rows.Err()
 }
 
 type TaskDetail struct {
 	Task    planner.TaskView `json:"task"`
 	History []planner.Event  `json:"history"`
+	// Topics names every topic by ID, for the IDs in History.
+	Topics map[string]string `json:"topics"`
 	// BackupsUntil is when the last managed backup expires, if there is one. Until
 	// then a deleted task can survive in a backup.
 	BackupsUntil *time.Time `json:"backupsUntil,omitempty"`
@@ -343,7 +310,10 @@ func (s *Store) Task(id string) (TaskDetail, error) {
 		if t == nil {
 			return &planner.Error{Code: planner.CodeNotFound, Message: "That task no longer exists."}
 		}
-		d.Task = p.View(t)
+		d.Task, d.Topics = p.View(t), map[string]string{}
+		for _, topic := range p.State.Topics {
+			d.Topics[topic.ID] = topic.Name
+		}
 		var err error
 		d.History, err = loadEvents(tx, "WHERE subject_id=?", id)
 		return err
@@ -361,7 +331,7 @@ func (s *Store) Task(id string) (TaskDetail, error) {
 func loadEvents(tx *sql.Tx, where string, args ...any) ([]planner.Event, error) {
 	out := []planner.Event{}
 	rows, err := tx.Query(`SELECT seq, subject_id, subject_type, other_id, action_id, at, planning_date, action,
-		source, from_card, to_card, data FROM events `+where+" ORDER BY seq", args...)
+		source, from_home, to_home, data FROM events `+where+" ORDER BY seq", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -384,32 +354,57 @@ func loadEvents(tx *sql.Tx, where string, args ...any) ([]planner.Event, error) 
 	return out, rows.Err()
 }
 
-func (s *Store) tasks(keep func(*planner.Task) bool) ([]planner.TaskView, error) {
+func (s *Store) OpenTasks() ([]planner.TaskView, error) {
 	var out []planner.TaskView
 	err := s.read(func(_ *sql.Tx, p *planner.Planner) error {
-		out = p.Tasks(keep)
+		out = p.Tasks((*planner.Task).Open)
 		return nil
 	})
 	return out, err
 }
 
-func (s *Store) OpenTasks() ([]planner.TaskView, error) {
-	return s.tasks((*planner.Task).Open)
+// Completed lists every finished task, latest first.
+func (s *Store) Completed() ([]planner.TaskView, error) {
+	var out []planner.TaskView
+	err := s.read(func(_ *sql.Tx, p *planner.Planner) error {
+		out = p.Completed()
+		return nil
+	})
+	return out, err
 }
 
-func (s *Store) Archive() ([]planner.TaskView, error) {
-	return s.tasks(func(t *planner.Task) bool { return t.Archived })
+// Archive holds removed tasks and archived topics.
+type Archive struct {
+	Tasks  []planner.TaskView `json:"tasks"`
+	Topics []planner.TopicRow `json:"topics"`
+}
+
+func (s *Store) Archive() (Archive, error) {
+	var out Archive
+	err := s.read(func(_ *sql.Tx, p *planner.Planner) error {
+		out = Archive{p.Tasks(func(t *planner.Task) bool { return t.Archived }), p.ArchivedTopics()}
+		return nil
+	})
+	return out, err
+}
+
+func (s *Store) Annual() ([]planner.AnnualView, error) {
+	var out []planner.AnnualView
+	err := s.read(func(_ *sql.Tx, p *planner.Planner) error {
+		out = p.Annual()
+		return nil
+	})
+	return out, err
 }
 
 type People struct {
-	Birthdays []planner.BirthdayView `json:"birthdays"`
-	Contacts  []planner.ContactView  `json:"contacts"`
+	Contacts []planner.ContactView `json:"contacts"`
 }
 
 func (s *Store) People() (People, error) {
 	var out People
 	err := s.read(func(_ *sql.Tx, p *planner.Planner) error {
-		out = People{p.Birthdays(), p.Contacts()}
+		out = People{p.Contacts()}
 		return nil
 	})
 	return out, err
@@ -428,9 +423,10 @@ type Export struct {
 	ExportedAt time.Time                     `json:"exportedAt"`
 	Settings   planner.Settings              `json:"settings"`
 	Tasks      map[string]*planner.Task      `json:"tasks"`
+	Topics     map[string]*planner.Topic     `json:"topics"`
 	Links      map[string]*planner.Link      `json:"links"`
 	Conditions map[string]*planner.Condition `json:"conditions"`
-	Birthdays  map[string]*planner.Birthday  `json:"birthdays"`
+	Annual     map[string]*planner.Annual    `json:"annual"`
 	Contacts   map[string]*planner.Contact   `json:"contacts"`
 	History    []planner.Event               `json:"history"`
 	Legacy     []LegacyRecord                `json:"importedOriginals"`
@@ -444,8 +440,8 @@ func (s *Store) Export() (Export, error) {
 		if err != nil {
 			return err
 		}
-		out = Export{"horizon-v1", s.opt.Now().UTC(), st.Settings, st.Tasks, st.Links, st.Conditions,
-			st.Birthdays, st.Contacts, history, []LegacyRecord{}}
+		out = Export{"horizon-v2", s.opt.Now().UTC(), st.Settings, st.Tasks, st.Topics, st.Links, st.Conditions,
+			st.Annual, st.Contacts, history, []LegacyRecord{}}
 		return each(tx, "SELECT record_id, kind, payload FROM legacy_records ORDER BY record_id", func(r *sql.Rows) error {
 			var l LegacyRecord
 			var payload string

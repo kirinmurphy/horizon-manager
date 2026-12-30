@@ -7,27 +7,35 @@ func (p *Planner) linksFrom(prereqID string) []*Link {
 	return p.waits().from[prereqID]
 }
 
-// schedule sets when a link releases, given when its prerequisite was
-// completed. Calendar delays end at the start of the target day; hourly delays
-// are elapsed time, whatever the clocks do.
-func (p *Planner) schedule(l *Link, completed time.Time) {
-	l.Released = false
-	switch l.Delay.Kind {
-	case DelayDays:
-		l.ReleaseAt = DateOf(completed.In(p.loc)).AddDays(l.Delay.N).StartIn(p.loc).UTC()
-	case DelayHours:
-		l.ReleaseAt = completed.Add(time.Duration(l.Delay.N) * time.Hour)
-	default:
-		l.ReleaseAt = completed
-	}
+// startWait starts the wait after a prerequisite completed at the given time.
+// Without a wait, the link releases at once.
+func (p *Planner) startWait(l *Link, completed time.Time) {
+	l.clearWait()
+	l.Released = l.Delay.Kind == NoDelay
+	l.EndsAt = p.waitEnds(l.Delay, completed)
 }
 
-// rescheduleDayDelays moves running calendar delays to midnight in the current
-// zone. Links that already released stay released.
+// clearWait makes a link wait for its prerequisite again.
+func (l *Link) clearWait() { l.Released, l.EndsAt, l.AskOn = false, time.Time{}, "" }
+
+// waitEnds is when a wait is over. Calendar waits end at the start of the
+// target day; hourly waits are elapsed time, whatever the clocks do.
+func (p *Planner) waitEnds(d Delay, completed time.Time) time.Time {
+	switch d.Kind {
+	case DelayDays:
+		return DateOf(completed.In(p.loc)).AddDays(d.N).StartIn(p.loc).UTC()
+	case DelayHours:
+		return completed.Add(time.Duration(d.N) * time.Hour)
+	}
+	return time.Time{}
+}
+
+// rescheduleDayDelays moves calendar waits to midnight in the current zone. What
+// the owner answered, and the day they chose with "more time", stay as they are.
 func (p *Planner) rescheduleDayDelays() {
 	for _, l := range p.State.Links {
-		if l.Delay.Kind == DelayDays && !l.Released && !l.ReleaseAt.IsZero() {
-			p.schedule(l, p.State.Tasks[l.PrereqID].CompletedAt)
+		if l.Delay.Kind == DelayDays && !l.EndsAt.IsZero() {
+			l.EndsAt = p.waitEnds(l.Delay, p.State.Tasks[l.PrereqID].CompletedAt)
 		}
 	}
 }
@@ -93,7 +101,7 @@ func (p *Planner) addLink(t *Task, prereqID string, d *Delay) (*Link, error) {
 	}
 	l := &Link{ID: p.newID(), TaskID: t.ID, PrereqID: prereqID, Delay: delay, CreatedBy: p.actionID}
 	if prereq.Done {
-		p.schedule(l, prereq.CompletedAt)
+		p.startWait(l, prereq.CompletedAt)
 	}
 	p.State.Links[l.ID] = l
 	p.record(t.ID, "linked", Owner, Event{OtherID: prereqID, Data: map[string]any{"delay": delay}})
@@ -138,12 +146,70 @@ func (p *Planner) setDelay(c Command) (string, error) {
 		return "", err
 	}
 	old := l.Delay
+	if delay == old {
+		return l.TaskID, nil
+	}
 	l.Delay = delay
 	if prereq := p.State.Tasks[l.PrereqID]; prereq.Done {
-		p.schedule(l, prereq.CompletedAt)
+		p.startWait(l, prereq.CompletedAt)
 	}
 	p.record(l.TaskID, "delay_changed", Owner, Event{OtherID: l.PrereqID,
 		Data: map[string]any{"from": old, "to": delay}})
+	return l.TaskID, nil
+}
+
+// countingLink finds a link whose prerequisite is done and whose wait is running
+// or over.
+func (p *Planner) countingLink(c Command) (*Link, error) {
+	l, err := p.linkAt(c)
+	if err != nil {
+		return nil, err
+	}
+	if !p.State.Tasks[l.PrereqID].Done {
+		return nil, refuse(CodeBlocked, "The task before it is not done yet.")
+	}
+	if l.Delay.Kind == NoDelay {
+		return nil, refuse(CodeInvalid, "There is no wait between those tasks.")
+	}
+	return l, nil
+}
+
+// endWait records that what a task waited for has come, or takes that back.
+func (p *Planner) endWait(c Command) (string, error) {
+	l, err := p.countingLink(c)
+	if err != nil {
+		return "", err
+	}
+	if l.Released == !c.Undo {
+		return l.TaskID, nil
+	}
+	l.Released = !c.Undo
+	action := "wait_ended"
+	if c.Undo {
+		action = "wait_end_undone"
+	}
+	p.record(l.TaskID, action, Owner, Event{OtherID: l.PrereqID})
+	return l.TaskID, nil
+}
+
+// moreTime sets another day to ask.
+func (p *Planner) moreTime(c Command) (string, error) {
+	l, err := p.countingLink(c)
+	if err != nil {
+		return "", err
+	}
+	on, err := optionalDate(c.AskOn)
+	if err != nil {
+		return "", err
+	}
+	if on <= p.today {
+		return "", refuse(CodeInvalid, "Choose a day after today to ask again.")
+	}
+	if l.Released {
+		return "", refuse(CodeInvalid, "That wait is already over.")
+	}
+	l.AskOn = on
+	p.record(l.TaskID, "more_time", Owner, Event{OtherID: l.PrereqID, Data: map[string]any{"askOn": on}})
 	return l.TaskID, nil
 }
 
@@ -231,9 +297,12 @@ type Affected struct {
 
 // removalSet works out every task a removal takes away, following "remove"
 // answers to dependents of dependents, and refuses until each is answered.
-func (p *Planner) removalSet(t *Task, answers map[string]Resolution) ([]*Task, error) {
-	removing := []*Task{t}
-	in := map[string]bool{t.ID: true}
+func (p *Planner) removalSet(tasks []*Task, answers map[string]Resolution) ([]*Task, error) {
+	removing := append([]*Task{}, tasks...)
+	in := map[string]bool{}
+	for _, t := range tasks {
+		in[t.ID] = true
+	}
 	for i := 0; i < len(removing); i++ {
 		for _, l := range p.linksFrom(removing[i].ID) {
 			d := p.State.Tasks[l.TaskID]
@@ -264,20 +333,20 @@ func (p *Planner) removalSet(t *Task, answers map[string]Resolution) ([]*Task, e
 	}
 	if len(unanswered) > 0 {
 		return nil, &Error{Code: CodeNeedsResolution,
-			Message: "Other tasks are waiting for this one.", Details: unanswered}
+			Message: "Other tasks are waiting for this.", Details: unanswered}
 	}
 	return removing, nil
 }
 
-func (p *Planner) archive(t *Task, answers map[string]Resolution) error {
-	removing, err := p.removalSet(t, answers)
+func (p *Planner) archive(tasks []*Task, answers map[string]Resolution) error {
+	removing, err := p.removalSet(tasks, answers)
 	if err != nil {
 		return err
 	}
 	for _, r := range removing {
 		if !r.Archived {
 			r.Archived, r.ArchivedAt, r.ArchivedBy = true, p.now, p.actionID
-			p.record(r.ID, "removed", Owner, Event{From: r.Card.String()})
+			p.record(r.ID, "removed", Owner, Event{From: r.Home.String()})
 		}
 	}
 	for _, r := range removing {
@@ -308,13 +377,12 @@ func (p *Planner) remove(c Command) (string, error) {
 	if t.Archived {
 		return "", refuse(CodeInvalid, "That task is already removed.")
 	}
-	return t.ID, p.archive(t, c.Resolutions)
+	return t.ID, p.archive([]*Task{t}, c.Resolutions)
 }
 
 // undoRemove reverses one removal: the tasks it archived, the links
-// it dropped and the replacements it added.
-// A task that was free meanwhile waits again, on the card where a deadline rule
-// may have brought it.
+// it dropped and the replacements it added. A task that was free meanwhile waits
+// again.
 func (p *Planner) undoRemove(c Command) (string, error) {
 	var tasks []*Task
 	for _, t := range p.sortedTasks() {
@@ -348,29 +416,24 @@ func (p *Planner) undoRemove(c Command) (string, error) {
 }
 
 // reattach puts a dropped link back in force. Its prerequisite may have been
-// completed or reopened in the meantime.
+// completed or reopened in the meantime; a wait the owner has not answered since
+// then stays unanswered.
 func (p *Planner) reattach(l *Link) {
 	l.DetachedBy = ""
 	prereq := p.State.Tasks[l.PrereqID]
-	if !prereq.Done {
-		l.Released, l.ReleaseAt = false, time.Time{}
-		return
+	switch {
+	case !prereq.Done:
+		l.clearWait()
+	case l.EndsAt.IsZero():
+		p.startWait(l, prereq.CompletedAt)
 	}
-	if l.ReleaseAt.IsZero() {
-		p.schedule(l, prereq.CompletedAt)
-	}
-	l.Released = !l.ReleaseAt.After(p.now)
 }
 
-// unarchive brings a task back. Work that was waiting, or that still needs a
-// new date, stays on its card; other open work never returns to an ended one.
 func (p *Planner) unarchive(t *Task) {
 	t.Archived, t.ArchivedAt, t.ArchivedBy = false, time.Time{}, ""
-	from := t.Card
-	if t.Open() && !t.NewlyAvailable && !p.blockedTasks()[t.ID] {
-		p.returnToCard(t)
-	}
-	p.record(t.ID, "restored", Owner, Event{From: from.String(), To: t.Card.String()})
+	from := t.Home
+	p.outOfArchive(t)
+	p.record(t.ID, "restored", Owner, Event{From: from.String(), To: t.Home.String()})
 }
 
 func (p *Planner) restore(c Command) (string, error) {
@@ -393,7 +456,7 @@ func (p *Planner) erase(c Command) (string, error) {
 	if !c.Confirm {
 		return "", refuse(CodeConfirm, "Permanent deletion cannot be undone.")
 	}
-	if err := p.archive(t, c.Resolutions); err != nil {
+	if err := p.archive([]*Task{t}, c.Resolutions); err != nil {
 		return "", err
 	}
 	for id, l := range p.State.Links {

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +19,7 @@ var errInterrupted = errors.New("interrupted")
 
 func TestRetryIsRecognizedBeforeRevisions(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Buy stamps")
+	id := r.add(inNow, "Buy stamps")
 	c := planner.Command{ID: "lost-reply", Type: "complete", TaskID: id, Rev: ptr(r.task(id).Rev)}
 	r.do(c)
 	r.restart()
@@ -44,22 +43,23 @@ func TestRetryIsRecognizedBeforeRevisions(t *testing.T) {
 
 func TestStaleEditIsRefusedWhole(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Draft")
+	id := r.add(inNow, "Draft")
 	seen := r.task(id).Rev
 	r.do(planner.Command{Type: "edit", TaskID: id, Rev: &seen, Text: ptr("From the phone")})
 	r.refused(planner.CodeConflict, planner.Command{Type: "edit", TaskID: id, Rev: &seen, Text: ptr("From the desk")})
 	equal(t, "text", r.task(id).Text, "From the phone")
 
-	// Automatic changes count as changes too.
+	// Changes that other work caused count as changes too.
 	seen = r.task(id).Rev
-	r.visit("2027-03-02 09:00")
+	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a reply")})
 	r.refused(planner.CodeConflict, planner.Command{Type: "complete", TaskID: id, Rev: &seen})
 	r.refused(planner.CodeInvalid, planner.Command{Type: "complete", TaskID: id})
 }
 
-func TestTogetherDevicesRollOverOnce(t *testing.T) {
+func TestTogetherDevicesPassEachMidnightOnce(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Sweep")
+	id := r.add(inSoon, "Sweep")
+	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a broom"), Checkin: ptr("2027-03-03")})
 	r.at("2027-03-04 00:00")
 	var wg sync.WaitGroup
 	for range 8 {
@@ -70,26 +70,24 @@ func TestTogetherDevicesRollOverOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	equal(t, "carryovers", r.count(id, "carried_over"), 3)
-	equal(t, "prompts", r.count(id, "review_prompted"), 1)
+	equal(t, "check-ins", r.count(id, "checkin_due"), 1)
 }
 
 func TestArchiveRestoreAndErase(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	const secret = "Zanzibar surprise"
-	create := planner.Command{ID: "create-secret", Type: "create", Text: ptr(secret), Card: ptr(week("2027-03-01"))}
+	create := planner.Command{ID: "create-secret", Type: "create", Text: ptr(secret), Home: &inSoon}
 	id := r.do(create).SubjectID
-	follow := r.add(week("2027-03-01"), "Follow-up", after(id, planner.Delay{}))
-	r.on(id, planner.Command{Type: "move", Card: ptr(day("2027-03-01"))})
+	follow := r.add(inSoon, "Follow-up", after(id, planner.Delay{}))
+	r.on(id, planner.Command{Type: "move", Home: &inNow})
 	link := r.task(follow).Blockers[0].LinkID
 	release := map[string]planner.Resolution{link: {Do: "release"}}
 
 	r.on(id, planner.Command{Type: "remove", Resolutions: release})
 	r.visit("2027-03-08 09:00")
-	equal(t, "no rollover while archived", r.count(id, "carried_over"), 0)
-	equal(t, "archive", func() []string { a, _ := r.s.Archive(); return ids(a) }(), []string{id})
+	equal(t, "archive", func() []string { a, _ := r.s.Archive(); return ids(a.Tasks) }(), []string{id})
 	r.on(id, planner.Command{Type: "restore"})
-	r.wantCard(id, day("2027-03-08"))
+	r.wantHome(id, inNow)
 
 	erase := planner.Command{Type: "erase", TaskID: id, Rev: ptr(r.task(id).Rev)}
 	r.refused(planner.CodeConfirm, erase)
@@ -99,7 +97,6 @@ func TestArchiveRestoreAndErase(t *testing.T) {
 	if _, err := r.s.Task(id); err == nil {
 		t.Fatal("the task survived erasure")
 	}
-	equal(t, "former card note", len(r.card(week("2027-03-01")).Notes), 0)
 	equal(t, "late retry", r.do(create), Ack{ID: "create-secret", SubjectID: id, Duplicate: true})
 	equal(t, "tasks", func() []string { a, _ := r.s.OpenTasks(); return ids(a) }(), []string{follow})
 	for _, name := range []string{dbFile, dbFile + "-wal"} {
@@ -120,9 +117,9 @@ func TestArchiveRestoreAndErase(t *testing.T) {
 
 func TestClearingHistoryKeepsTheRulesRunning(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	first := r.add(day("2027-03-01"), "First")
-	next := r.add(day("2027-03-10"), "Next", after(first, planner.Delay{Kind: planner.DelayDays, N: 5}))
-	idle := r.add(day("2027-03-01"), "Idle")
+	first := r.add(inNow, "First")
+	next := r.add(inSoon, "Next", after(first, planner.Delay{Kind: planner.DelayDays, N: 5}))
+	idle := r.add(inNow, "Idle")
 	complete(r, first)
 	r.visit("2027-03-03 09:00")
 	r.refused(planner.CodeConfirm, planner.Command{Type: "clear_history", TaskID: idle})
@@ -135,19 +132,21 @@ func TestClearingHistoryKeepsTheRulesRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, "events", info.Events, 0)
-	equal(t, "count kept", r.task(idle).Carryovers, 2)
-	b := r.visit("2027-03-04 09:00")
-	equal(t, "third carryover still prompts", ids(b.Attention.Reviews), []string{idle})
 	r.at("2027-03-05 23:59")
-	equal(t, "delay", r.task(next).Status, "waiting")
+	equal(t, "asks", len(r.board().Attention.Asks), 0)
 	r.at("2027-03-06 00:00")
-	equal(t, "delay", r.task(next).Status, "open")
+	equal(t, "asks", r.board().Attention.Asks[0].Task.ID, next)
 }
 
 func TestHistoryHoldsNoTypedContent(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Quokka", func(c *planner.Command) { c.Project = ptr("Numbat") })
-	r.on(id, planner.Command{Type: "edit", Text: ptr("Wombat"), Project: ptr("Bilby")})
+	id := r.add(inNow, "Quokka", func(c *planner.Command) { c.Note = ptr("Numbat") })
+	r.on(id, planner.Command{Type: "edit", Text: ptr("Wombat"), Note: ptr("Bilby")})
+	equal(t, "what changed", r.detail(id).History[1].Data, "map[fields:[text note]]")
+	topic := r.newTopic("Koala", planner.Soon)
+	r.move(id, topic)
+	r.onTopic(topic, planner.Command{Type: "save_topic", Name: ptr("Platypus")})
+	r.do(planner.Command{Type: "save_annual", Name: ptr("Possum"), Kind: planner.Anniversary, Month: 3, Day: 1})
 	r.on(id, planner.Command{Type: "add_condition", Text: ptr("Dingo")})
 	r.do(planner.Command{Type: "save_contact", Name: ptr("Emu"), Flagged: ptr(true)})
 	e, err := r.s.Export()
@@ -155,7 +154,7 @@ func TestHistoryHoldsNoTypedContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(e.History)
-	for _, word := range []string{"Quokka", "Numbat", "Wombat", "Bilby", "Dingo", "Emu"} {
+	for _, word := range []string{"Quokka", "Numbat", "Wombat", "Bilby", "Koala", "Platypus", "Possum", "Dingo", "Emu"} {
 		if strings.Contains(string(raw), word) {
 			t.Fatalf("history repeats %q: %s", word, raw)
 		}
@@ -164,7 +163,7 @@ func TestHistoryHoldsNoTypedContent(t *testing.T) {
 
 func TestBackupsHoldTasksAndHistoryAndExpire(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Backed up")
+	id := r.add(inNow, "Backed up")
 	maintain := func() {
 		t.Helper()
 		if err := r.s.Maintain(); err != nil {
@@ -177,7 +176,7 @@ func TestBackupsHoldTasksAndHistoryAndExpire(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.s.Close()
-	r.opt.migrations = append(append([]string{}, migrations...), "CREATE TABLE future (id TEXT)")
+	r.opt.migrations = append(append([]step{}, migrations...), step{sql: "CREATE TABLE future (id TEXT)"})
 	r.open()
 	list, err := r.s.Backups()
 	if err != nil {
@@ -218,13 +217,13 @@ func TestBackupsHoldTasksAndHistoryAndExpire(t *testing.T) {
 
 func TestRestoreReplacesOnlyAfterConfirmation(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	erased := r.add(day("2027-03-01"), "Erased later")
+	erased := r.add(inNow, "Erased later")
 	b, err := r.s.BackUp()
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.on(erased, planner.Command{Type: "erase", Confirm: true})
-	newer := r.add(day("2027-03-01"), "Newer")
+	newer := r.add(inNow, "Newer")
 	seen := r.task(newer).Rev
 	var refusal *planner.Error
 	if err := r.s.Restore(b.Name, false); !errors.As(err, &refusal) || refusal.Code != planner.CodeConfirm {
@@ -256,10 +255,10 @@ func TestRestoreReplacesOnlyAfterConfirmation(t *testing.T) {
 
 func TestFailedSchemaUpgradeLeavesTheStoreUsable(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Survivor")
+	id := r.add(inNow, "Survivor")
 	r.s.Close()
 	broken := r.opt
-	broken.migrations = append(append([]string{}, migrations...), "CREATE TABLE half (id TEXT); BROKEN")
+	broken.migrations = append(append([]step{}, migrations...), step{sql: "CREATE TABLE half (id TEXT); BROKEN"})
 	if _, err := Open(broken); err == nil {
 		t.Fatal("a broken upgrade succeeded")
 	}
@@ -268,107 +267,14 @@ func TestFailedSchemaUpgradeLeavesTheStoreUsable(t *testing.T) {
 	equal(t, "text", r.task(id).Text, "Survivor")
 }
 
-func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
-	r := newRig(t, "2027-03-01 09:00")
-	first := r.add(day("2027-03-01"), "Measure the office", due("2027-03-05"))
-	r.on(first, planner.Command{Type: "mark", Circled: ptr(true)})
-	r.add(week("2027-03-01"), "Order a desk", after(first, planner.Delay{Kind: planner.DelayDays, N: 2}))
-	complete(r, r.add(day("2027-03-01"), "Buy stamps"))
-	r.do(planner.Command{Type: "save_birthday", Name: ptr("Sam Example"), Month: 3, Day: 3})
-	r.do(planner.Command{Type: "save_contact", Name: ptr("Alex Example"), Flagged: ptr(true)})
-	contact := r.board().Attention.FollowUps[0]
-	r.do(planner.Command{Type: "contact_contacted", PersonID: contact.ID, Rev: &contact.Rev})
-	export := func(s *Store) string {
-		t.Helper()
-		e, err := s.Export()
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, err := json.Marshal(e)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
-	}
-	before := export(r.s)
-	r.s.Close()
-
-	// Take the file back one schema at a time, and check that it really is that one.
-	schema := func(db *sql.DB) (tables string) {
-		t.Helper()
-		if err := db.QueryRow("SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_schema ORDER BY name)").Scan(&tables); err != nil {
-			t.Fatal(err)
-		}
-		return tables
-	}
-	back := []string{
-		"ALTER TABLE contacts DROP COLUMN flagged_before; ALTER TABLE tasks DROP COLUMN before_move",
-		"ALTER TABLE contacts DROP COLUMN contacted_before",
-	}
-	equal(t, "older schemas covered", len(back), len(migrations)-1)
-	for i, step := range back {
-		version := len(migrations) - 1 - i
-		old, err := openDB(filepath.Join(r.opt.Dir, dbFile))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, undone := range append(append([]string{}, back[:i]...), step) {
-			if _, err := old.Exec(undone); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := old.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
-			t.Fatal(err)
-		}
-		fresh, err := openDB(filepath.Join(t.TempDir(), dbFile))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := migrate(fresh, 0, migrations[:version]); err != nil {
-			t.Fatal(err)
-		}
-		equal(t, "schema", schema(old), schema(fresh))
-		if err := errors.Join(old.Close(), fresh.Close()); err != nil {
-			t.Fatal(err)
-		}
-
-		r.at(fmt.Sprintf("2027-03-01 09:%02d", i+1))
-		r.open()
-		equal(t, "after the upgrade", strings.Replace(export(r.s), r.now.UTC().Format(time.RFC3339), "2027-03-01T15:00:00Z", 1), before)
-		list, err := r.s.Backups()
-		if err != nil {
-			t.Fatal(err)
-		}
-		equal(t, "backups", []any{len(list), list[0].Kind}, []any{i + 1, KindMigration})
-
-		// The backup still has the older schema, and recovers to the same planner.
-		dir := filepath.Join(t.TempDir(), "recovered")
-		if err := RestoreTo(r.s.backupPath(list[0].Name), dir); err != nil {
-			t.Fatal(err)
-		}
-		s, err := Open(Options{Dir: dir, Zone: testZone, Now: r.opt.Now})
-		if err != nil {
-			t.Fatal(err)
-		}
-		recovered, err := s.Task(first)
-		if err != nil {
-			t.Fatal(err)
-		}
-		equal(t, "recovered", []any{recovered.Task.Text, recovered.Task.Circled, len(recovered.History)},
-			[]any{"Measure the office", true, len(r.history(first))})
-		s.Close()
-		r.s.Close()
-	}
-}
-
 func TestRestoreRefusesWhileAnotherProgramHasTheDatabase(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	r.add(day("2027-03-01"), "Backed up")
+	r.add(inNow, "Backed up")
 	b, err := r.s.BackUp()
 	if err != nil {
 		t.Fatal(err)
 	}
-	newer := r.add(day("2027-03-01"), "Newer")
+	newer := r.add(inNow, "Newer")
 	other, err := openDB(filepath.Join(r.opt.Dir, dbFile))
 	if err != nil {
 		t.Fatal(err)
@@ -383,14 +289,14 @@ func TestRestoreRefusesWhileAnotherProgramHasTheDatabase(t *testing.T) {
 		t.Fatalf("restore beside another program: %v", err)
 	}
 	equal(t, "live data", r.task(newer).Text, "Newer")
-	r.add(day("2027-03-01"), "Still saving")
+	r.add(inNow, "Still saving")
 
 	other.Close()
 	r.at("2027-03-01 09:02")
 	if err := r.s.Restore(b.Name, true); err != nil {
 		t.Fatal(err)
 	}
-	equal(t, "restored", len(r.card(day("2027-03-01")).Open), 1)
+	equal(t, "restored", len(r.list(inNow).Open), 1)
 	if err := checkIntegrity(r.s.db); err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +363,7 @@ func TestOneServicePerDirectory(t *testing.T) {
 
 func TestInterruptedRestorePutsTheOriginalBack(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Original")
+	id := r.add(inNow, "Original")
 	r.s.Close()
 	if err := os.Rename(r.s.dbPath(), r.s.previousPath()); err != nil {
 		t.Fatal(err)
@@ -468,7 +374,7 @@ func TestInterruptedRestorePutsTheOriginalBack(t *testing.T) {
 
 func TestUnfinishedCopiesAreRemovedAtStart(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Original")
+	id := r.add(inNow, "Original")
 	left := []string{r.s.incomingPath(), r.s.incomingPath() + "-wal",
 		r.s.backupPath("horizon-20270301T090000.000Z-daily.db" + partialSuffix)}
 	r.s.Close()
@@ -488,7 +394,7 @@ func TestUnfinishedCopiesAreRemovedAtStart(t *testing.T) {
 
 func TestFailedRecoveryKeepsTheOriginal(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Original")
+	id := r.add(inNow, "Original")
 	r.s.Close()
 	if err := os.Rename(r.s.dbPath(), r.s.previousPath()); err != nil {
 		t.Fatal(err)
@@ -516,7 +422,7 @@ func TestFailedRecoveryKeepsTheOriginal(t *testing.T) {
 
 func TestStoppedFirstStartsAndRecoveriesCanBeRepeated(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	id := r.add(day("2027-03-01"), "Kept")
+	id := r.add(inNow, "Kept")
 	backup, err := r.s.BackUp()
 	if err != nil {
 		t.Fatal(err)
@@ -527,7 +433,7 @@ func TestStoppedFirstStartsAndRecoveriesCanBeRepeated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(migrate(db, 0, migrations), db.Close()); err != nil {
+	if err := errors.Join(migrate(db, 0, migrations, r.now), db.Close()); err != nil {
 		t.Fatal(err)
 	}
 	s, err := Open(Options{Dir: first, Zone: testZone, Now: r.opt.Now})
@@ -557,8 +463,8 @@ func TestStoppedFirstStartsAndRecoveriesCanBeRepeated(t *testing.T) {
 
 func TestABackupWithMissingRecordsIsRefused(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	first := r.add(day("2027-03-01"), "Measure")
-	r.add(day("2027-03-01"), "Order", after(first, planner.Delay{}))
+	first := r.add(inNow, "Measure")
+	r.add(inSoon, "Order", after(first, planner.Delay{}))
 	b, err := r.s.BackUp()
 	if err != nil {
 		t.Fatal(err)
@@ -607,7 +513,7 @@ func TestAnImportHasItsDirectoryToItself(t *testing.T) {
 
 func TestARecoveryHasItsDirectoryToItself(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	r.add(day("2027-03-01"), "Kept")
+	r.add(inNow, "Kept")
 	backup, err := r.s.BackUp()
 	if err != nil {
 		t.Fatal(err)

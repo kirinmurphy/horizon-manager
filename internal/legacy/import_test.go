@@ -110,7 +110,7 @@ func (o *original) fill() {
 
 func options(o *original, to string) Options {
 	return Options{From: o.dir, To: to, Zone: zone, Date: "2027-03-03", Now: now, Accept: map[string]bool{},
-		Place: map[string]planner.Card{"example-project": {Kind: planner.Someday}}}
+		Place: map[string]planner.HomeKind{"example-project": planner.Eventually}}
 }
 
 func readBack(t *testing.T, dir string) store.Export {
@@ -148,15 +148,22 @@ func TestImportAccountsForEverything(t *testing.T) {
 	}
 
 	e := readBack(t, to)
-	today := planner.Card{Kind: planner.Day, Period: "2027-03-03"}
+	if len(e.Topics) != 1 {
+		t.Fatalf("topics: %+v", e.Topics)
+	}
+	inNow := planner.Home{Kind: planner.Now}
+	topic := e.Tasks["p1"].Home
+	if got := e.Topics[topic.TopicID]; got.Name != "Example Project" || got.List != planner.Eventually || got.Archived {
+		t.Errorf("topic: %+v", got)
+	}
 	for id, want := range map[string]planner.Task{
-		"t0": {Text: "Dated", Card: today, Position: 0, Deadline: "2027-03-04", DeadlineTime: "14:30"},
-		"t1": {Text: "First", Card: today, Position: 1, Circled: true},
-		"t2": {Text: "Second", Card: today, Position: 2, Group: "Errands", Icon: "🧰", Warn: true},
-		"w1": {Text: "Weekly", Card: planner.Card{Kind: planner.Week, Period: "2027-03-01"}},
-		"m1": {Text: "Monthly", Card: planner.Card{Kind: planner.Month, Period: "2027-03-01"}, Deadline: "2027-03-30"},
-		"p1": {Text: "Project step", Card: planner.Card{Kind: planner.Someday}, Project: "Example Project"},
-		"d1": {Text: "Finished", Card: planner.Card{Kind: planner.Day, Period: "2027-02-20"}, Project: "Example Project",
+		"t0": {Text: "Dated", Home: inNow, Position: 0, Deadline: "2027-03-04", DeadlineTime: "14:30"},
+		"t1": {Text: "First", Home: inNow, Position: 1, Circled: true},
+		"t2": {Text: "Second", Home: inNow, Position: 2, Group: "Errands", Icon: "🧰", Warn: true},
+		"w1": {Text: "Weekly", Home: inNow, Position: 3},
+		"m1": {Text: "Monthly", Home: planner.Home{Kind: planner.Soon}, Deadline: "2027-03-30"},
+		"p1": {Text: "Project step", Home: topic, Position: 1},
+		"d1": {Text: "Finished", Home: topic,
 			Done: true, CompletedOn: "2027-02-20", CompletedAt: time.Date(2027, 2, 20, 6, 0, 0, 0, time.UTC)},
 	} {
 		got := *e.Tasks[id]
@@ -168,10 +175,10 @@ func TestImportAccountsForEverything(t *testing.T) {
 			t.Errorf("%s:\n got %+v\nwant %+v", id, got, want)
 		}
 	}
-	if b := e.Birthdays["b1"]; b.Month != 2 || b.Day != 29 {
+	if b := e.Annual["b1"]; b.Month != 2 || b.Day != 29 {
 		t.Errorf("leap birthday: %+v", b)
 	}
-	if b := e.Birthdays["b2"]; b.Name != "Robin Example" || b.Month != 1 || b.Day != 2 {
+	if b := e.Annual["b2"]; b.Name != "Robin Example" || b.Month != 1 || b.Day != 2 {
 		t.Errorf("birthday from text: %+v", b)
 	}
 	if len(report.Corrections) != 1 || report.Corrections[0].RecordID != "b2" {
@@ -210,7 +217,7 @@ func TestImportStopsOnWhatItCannotPlace(t *testing.T) {
 	o.add(item{ID: "x4", ListID: "today", Text: "Finished sometime", Status: "done", SourceList: "today"})
 	to := filepath.Join(t.TempDir(), "v1")
 	opt := options(o, to)
-	opt.Place = map[string]planner.Card{}
+	opt.Place = map[string]planner.HomeKind{}
 	report, err := Import(opt)
 	if !errors.Is(err, ErrUnresolved) {
 		t.Fatalf("got %v", err)
@@ -232,13 +239,13 @@ func TestImportStopsOnWhatItCannotPlace(t *testing.T) {
 	}
 
 	// The same directory works once every question is answered.
-	opt.Place = map[string]planner.Card{"example-project": {Kind: planner.Someday}, "mystery": {Kind: planner.Someday}}
+	opt.Place = map[string]planner.HomeKind{"example-project": planner.Eventually, "mystery": planner.Soon}
 	opt.Accept = map[string]bool{"x2": true, "x3": true, "x4": true}
 	if report, err = Import(opt); err != nil {
 		t.Fatalf("%v: %+v", err, report.Unresolved)
 	}
 	e := readBack(t, to)
-	if e.Tasks["x2"].Deadline != "" || e.Contacts["x3"] == nil || !e.Tasks["x4"].Done || e.Tasks["x1"].Project != "mystery" {
+	if e.Tasks["x2"].Deadline != "" || e.Contacts["x3"] == nil || !e.Tasks["x4"].Done || e.Topics[e.Tasks["x1"].Home.TopicID].Name != "mystery" {
 		t.Error("accepted fallbacks were not applied")
 	}
 	// The original still opens and holds everything.
@@ -266,7 +273,7 @@ func TestSavedRecordsAreCheckedAgainstTheSource(t *testing.T) {
 		"mark":    func(s *planner.State) { s.Tasks["t1"].Circled = false },
 		"time":    func(s *planner.State) { s.Tasks["t0"].DeadlineTime = "" },
 		"order":   func(s *planner.State) { s.Tasks["t0"].Position = 7 },
-		"date":    func(s *planner.State) { s.Birthdays["b1"].Day = 28 },
+		"date":    func(s *planner.State) { s.Annual["b1"].Day = 28 },
 		"flag":    func(s *planner.State) { s.Contacts["c1"].Flagged = false },
 	} {
 		src, err := findSource(o.dir)
@@ -304,10 +311,10 @@ func TestDatesRepeatedInBirthdayText(t *testing.T) {
 		t.Fatalf("%v: %+v", err, report.Unresolved)
 	}
 	e := readBack(t, to)
-	if b := e.Birthdays["same"]; b.Name != "Robin Example" || b.Month != 1 || b.Day != 2 {
+	if b := e.Annual["same"]; b.Name != "Robin Example" || b.Month != 1 || b.Day != 2 {
 		t.Errorf("repeated date: %+v", b)
 	}
-	if b := e.Birthdays["other"]; b.Name != "Kim Example @03-04" || b.Month != 5 || b.Day != 6 {
+	if b := e.Annual["other"]; b.Name != "Kim Example @03-04" || b.Month != 5 || b.Day != 6 {
 		t.Errorf("different date: %+v", b)
 	}
 	if c := e.Contacts["invalid"]; c == nil || c.Name != "Sam @13-45 Example" {
@@ -372,7 +379,7 @@ func TestImportStartsOverAfterStoppingPartway(t *testing.T) {
 	if report, err := Import(options(o, to)); err != nil {
 		t.Fatalf("%v: %+v", err, report.Unresolved)
 	}
-	if e := readBack(t, to); len(e.Tasks)+len(e.Birthdays)+len(e.Contacts) != 11 {
+	if e := readBack(t, to); len(e.Tasks)+len(e.Annual)+len(e.Contacts) != 11 {
 		t.Fatal("the second import is incomplete")
 	}
 }
@@ -461,7 +468,7 @@ func TestImportAsksBeforeShorteningAReminderWindow(t *testing.T) {
 	if _, err := Import(opt); err != nil {
 		t.Fatal(err)
 	}
-	if lead := readBack(t, opt.To).Settings.BirthdayLead; lead != 60 {
+	if lead := readBack(t, opt.To).Settings.AnnualNotice; lead != 60 {
 		t.Fatalf("lead = %d", lead)
 	}
 }
@@ -520,5 +527,31 @@ func TestImportLeavesADirectoryInUseAlone(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(to, keepDir)); err == nil {
 		t.Fatal("replaced the other import's copy")
+	}
+}
+
+func TestProjectListsBecomeTopics(t *testing.T) {
+	o := newOriginal(t)
+	raw := "lists:\n  - {id: garden, label: Garden}\n  - {id: garden-old, label: GARDEN}\n  - {id: shed, label: Shed}\n"
+	if err := os.WriteFile(filepath.Join(o.dir, sourceConfig), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o.add(item{ID: "a", ListID: "garden", Text: "Dig"})
+	o.add(item{ID: "b", ListID: "garden-old", Text: "Weed"})
+	o.add(item{ID: "c", ListID: "today", Text: "Built", Status: "done", CompletedAt: "2027-02-20", SourceList: "shed"})
+	to := filepath.Join(t.TempDir(), "v1")
+	opt := options(o, to)
+	opt.Place = map[string]planner.HomeKind{"garden": planner.Eventually, "garden-old": planner.Soon}
+	report, err := Import(opt)
+	if err != nil {
+		t.Fatalf("%v: %+v", err, report.Unresolved)
+	}
+	e := readBack(t, to)
+	garden, shed := e.Topics[e.Tasks["a"].Home.TopicID], e.Topics[e.Tasks["c"].Home.TopicID]
+	if len(e.Topics) != 2 || e.Tasks["b"].Home != e.Tasks["a"].Home || garden.List != planner.Soon || garden.Archived {
+		t.Errorf("one topic for both spellings: %+v", garden)
+	}
+	if shed.Name != "Shed" || !shed.Archived {
+		t.Errorf("a topic with only finished work: %+v", shed)
 	}
 }

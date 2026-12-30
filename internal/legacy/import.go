@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,10 +27,10 @@ type Options struct {
 	From string // the Python planner's data directory
 	To   string // a new v1 data directory
 	Zone string
-	// Date is the day that "today", "this week" and "this month" mean.
+	// Date is the day the import counts from.
 	Date planner.Date
-	// Place gives each list without a period of its own a card for active work.
-	Place map[string]planner.Card
+	// Place says whether the topic made of each project list goes in Soon or Eventually.
+	Place map[string]planner.HomeKind
 	// Accept lists record IDs whose reported fallback the owner agreed to.
 	Accept map[string]bool
 	Now    time.Time
@@ -135,13 +136,19 @@ type mapper struct {
 	events    []planner.Event
 	originals []store.LegacyRecord
 	report    Report
-	positions map[planner.Card]int
+	// placed holds every task in the order its home will show it.
+	placed []placedTask
+}
+
+// placedTask is a task with what decides its order: Today's before This Week's.
+type placedTask struct {
+	*planner.Task
+	rank int
 }
 
 func newMapper(opt Options, loc *time.Location, src source) *mapper {
 	return &mapper{opt: opt, loc: loc, src: src,
-		state:     planner.NewState(planner.DefaultSettings(opt.Zone)),
-		positions: map[planner.Card]int{},
+		state: planner.NewState(planner.DefaultSettings(opt.Zone)),
 		report: Report{Source: opt.From, Date: opt.Date, Zone: opt.Zone, Records: len(src.items),
 			Counts: map[string]int{}, Mapped: []Mapping{}, Corrections: []Finding{}, Notes: []Finding{}, Unresolved: []Finding{}},
 	}
@@ -154,6 +161,7 @@ func (m *mapper) mapAll() {
 		m.keep("item:"+i.ID, "item", i)
 		m.mapItem(i)
 	}
+	m.orderTasks()
 	for _, l := range m.src.meta {
 		m.keep("list_meta:"+l.ListID, "list_meta", l)
 		m.note(Finding{RecordID: "list_meta:" + l.ListID, List: l.ListID,
@@ -187,8 +195,7 @@ func (m *mapper) ask(f Finding) bool {
 func (m *mapper) mapSettings() {
 	s := &m.state.Settings
 	if d := m.src.config.Transfer.EscalationWindowDays; d != nil {
-		s.TodayDays = m.window("deadline-window", "The deadline window", *d)
-		s.WeekDays = max(s.WeekDays, s.TodayDays)
+		s.DueSoonDays = max(s.DueSoonDays, m.window("deadline-window", "The deadline window", *d))
 	}
 	leads := map[int]bool{}
 	for _, l := range m.src.config.Lists {
@@ -198,7 +205,7 @@ func (m *mapper) mapSettings() {
 				lead = m.window("reminder-window:"+l.ID, fmt.Sprintf("The reminder window of list %q", l.ID), *l.Escalation.TodayWindow)
 			}
 			leads[lead] = true
-			s.BirthdayLead = lead
+			s.AnnualNotice = lead
 		}
 	}
 	if len(leads) > 1 {
@@ -206,7 +213,7 @@ func (m *mapper) mapSettings() {
 		for lead := range leads {
 			longest = max(longest, lead)
 		}
-		s.BirthdayLead = longest
+		s.AnnualNotice = longest
 		m.ask(Finding{RecordID: "birthday-lead", What: "Birthday lists use different reminder windows, and v1 has one.",
 			Fallback: fmt.Sprintf("use %d days for every birthday", longest)})
 	}
@@ -283,23 +290,26 @@ func splitDate(s string) (planner.Date, string, bool) {
 
 func (m *mapper) mapTask(i item, l listConfig, known bool) {
 	t := &planner.Task{ID: i.ID, Text: i.Text, Group: i.Subheader, Icon: i.Icon, Warn: i.Warn, Circled: i.High}
-	placed, isPlaced := m.opt.Place[l.ID]
-	periodList := map[string]planner.CardKind{"today": planner.Day, "this-week": planner.Week, "this-month": planner.Month}[l.ID]
-	if periodList == "" {
-		t.Project = l.label()
+	// Only finished work can have lost the list it came from.
+	single, isSingle := map[string]planner.HomeKind{"today": planner.Now, "this-week": planner.Now,
+		"this-month": planner.Soon, "": planner.Now}[l.ID]
+	list, isPlaced := m.opt.Place[l.ID]
+	ok, rank := true, 0
+	if l.ID == "this-week" {
+		rank = 1
 	}
-	ok := true
+	if i.Status == "done" {
+		ok = m.finish(i, t, known)
+	}
 	switch {
-	case i.Status == "done":
-		ok = m.placeCompleted(i, t, known)
-	case periodList != "" && known:
-		t.Card = planner.CurrentCard(periodList, m.opt.Date)
-	case isPlaced:
-		t.Card = placed
+	case isSingle && (known || i.Status == "done"):
+		t.Home = planner.Home{Kind: single}
+	case i.Status == "done", isPlaced:
+		t.Home = m.topicHome(l.label(), list, i.Status == "active")
 	case known:
-		ok = m.ask(m.finding(i, fmt.Sprintf("List %q has no period. Choose a card for its active work with --place %s=<card>.", l.ID, l.ID), ""))
+		ok = m.ask(m.finding(i, fmt.Sprintf("List %q becomes a topic. Choose where it goes with --place %s=soon or --place %s=eventually.", l.ID, l.ID, l.ID), ""))
 	default:
-		ok = m.ask(m.finding(i, fmt.Sprintf("List %q is not in the configuration. Choose a card for it with --place %s=<card>.", l.ID, l.ID), ""))
+		ok = m.ask(m.finding(i, fmt.Sprintf("List %q is not in the configuration. Choose where its topic goes with --place %s=soon or --place %s=eventually.", l.ID, l.ID, l.ID), ""))
 	}
 	if i.Due != "" {
 		var valid bool
@@ -313,26 +323,63 @@ func (m *mapper) mapTask(i item, l listConfig, known bool) {
 	if !ok {
 		return
 	}
-	t.Position = m.positions[t.Card]
-	m.positions[t.Card]++
+	m.placed = append(m.placed, placedTask{t, rank})
 	m.state.Tasks[t.ID] = t
-	m.recordImport(t.ID, "task", t.Card.String())
-	m.mapped(i, "tasks", t.Card.String())
+	m.recordImport(t.ID, "task", t.Home.String())
+	m.mapped(i, "tasks", m.describe(t.Home))
 }
 
-// placeCompleted puts finished work on the day it was finished. The original
-// does not say which card it was planned for.
-func (m *mapper) placeCompleted(i item, t *planner.Task, known bool) bool {
+// describe names a home for the report, which is private and may hold names.
+func (m *mapper) describe(h planner.Home) string {
+	if topic := m.state.Topics[h.TopicID]; topic != nil {
+		return "topic " + topic.Name
+	}
+	return string(h.Kind)
+}
+
+// topicHome finds or makes the topic for a project list. Lists whose names
+// differ only in case share one. A topic with no active work is archived, and
+// Soon wins when the lists that share it were placed differently.
+func (m *mapper) topicHome(name string, list planner.HomeKind, active bool) planner.Home {
+	var topic *planner.Topic
+	for _, t := range m.state.Topics {
+		if strings.EqualFold(t.Name, name) {
+			topic = t
+		}
+	}
+	if topic == nil {
+		topic = &planner.Topic{ID: store.NewID(), Name: name, List: planner.Soon, Position: len(m.state.Topics), Archived: true}
+		m.state.Topics[topic.ID] = topic
+	}
+	if active {
+		if topic.Archived || list == planner.Soon {
+			topic.List = list
+		}
+		topic.Archived = false
+	}
+	return planner.Home{Kind: planner.InTopic, TopicID: topic.ID}
+}
+
+func (m *mapper) orderTasks() {
+	slices.SortStableFunc(m.placed, func(a, b placedTask) int { return a.rank - b.rank })
+	ends := map[planner.Home]int{}
+	for _, t := range m.placed {
+		t.Position = ends[t.Home]
+		ends[t.Home]++
+	}
+}
+
+// finish marks a task as done on the day the original says.
+func (m *mapper) finish(i item, t *planner.Task, known bool) bool {
 	t.Done = true
 	if !known {
-		m.note(m.finding(i, fmt.Sprintf("Its original list %q is no longer configured. The name is kept as its label.", i.SourceList), ""))
+		m.note(m.finding(i, fmt.Sprintf("Its original list %q is no longer configured. The name is kept as its topic.", i.SourceList), ""))
 	}
 	d, clock, valid := splitDate(i.CompletedAt)
 	if !valid {
-		t.Card = planner.Card{Kind: planner.Someday}
-		return m.ask(m.finding(i, "It is completed, but has no completion date.", "keep it as completed on Someday, with no date"))
+		return m.ask(m.finding(i, "It is completed, but has no completion date.", "keep it as completed, with no date"))
 	}
-	t.Card, t.CompletedOn = planner.CurrentCard(planner.Day, d), d
+	t.CompletedOn = d
 	t.CompletedAt = d.StartIn(m.loc).UTC()
 	if clock != "" {
 		at, _ := time.ParseInLocation("2006-01-02 15:04", string(d)+" "+clock, m.loc)
@@ -373,7 +420,7 @@ func withoutDate(text, date string) string {
 }
 
 func (m *mapper) mapBirthday(i item) {
-	b := &planner.Birthday{ID: i.ID, Name: strings.TrimSpace(i.Text)}
+	b := &planner.Annual{ID: i.ID, Kind: planner.Birthday, Name: strings.TrimSpace(i.Text)}
 	value, correction := i.Due, ""
 	if found := monthDayInText.FindStringSubmatch(i.Text); found != nil {
 		switch {
@@ -393,7 +440,7 @@ func (m *mapper) mapBirthday(i item) {
 		fmt.Sscan(strings.TrimLeft(parts[2], "0"), &b.Day)
 	}
 	switch {
-	case parts == nil || !planner.ValidBirthday(b.Month, b.Day):
+	case parts == nil || !planner.ValidMonthDay(b.Month, b.Day):
 		what := "This birthday has no date."
 		if value != "" {
 			what = fmt.Sprintf("The birthday %q is not a real month and day.", value)
@@ -413,8 +460,8 @@ func (m *mapper) mapBirthday(i item) {
 	if i.Status == "done" {
 		m.note(m.finding(i, "It was marked done on "+i.CompletedAt+". The birthday stays in the annual list.", ""))
 	}
-	m.state.Birthdays[b.ID] = b
-	m.recordImport(b.ID, "birthday", "")
+	m.state.Annual[b.ID] = b
+	m.recordImport(b.ID, "annual", "")
 	m.mapped(i, "birthdays", fmt.Sprintf("birthday %02d-%02d", b.Month, b.Day))
 }
 
@@ -437,9 +484,9 @@ func (m *mapper) addContact(i item, name string) {
 
 // recordImport starts a record's history with the one fact known now: that it
 // was imported. Nothing about its past is inferred.
-func (m *mapper) recordImport(id, kind, card string) {
+func (m *mapper) recordImport(id, kind, home string) {
 	m.events = append(m.events, planner.Event{SubjectID: id, SubjectType: kind, At: m.opt.Now.UTC().Round(0),
-		PlanningDate: planner.DateOf(m.opt.Now.In(m.loc)), Action: "imported", Source: planner.Imported, To: card})
+		PlanningDate: planner.DateOf(m.opt.Now.In(m.loc)), Action: "imported", Source: planner.Imported, To: home})
 }
 
 // ---- reconciliation ----
@@ -447,13 +494,13 @@ func (m *mapper) recordImport(id, kind, card string) {
 // reconcile checks what was saved against the source rows, by ID and record
 // type, independently of how the mapper built it.
 func reconcile(src source, m *mapper, saved *planner.State) error {
-	found := len(saved.Tasks) + len(saved.Birthdays) + len(saved.Contacts)
+	found := len(saved.Tasks) + len(saved.Annual) + len(saved.Contacts)
 	if found != len(src.items) {
 		return fmt.Errorf("the original has %d records but %d were saved", len(src.items), found)
 	}
 	last := map[string]*planner.Task{}
 	for _, i := range src.items {
-		t, b, c := saved.Tasks[i.ID], saved.Birthdays[i.ID], saved.Contacts[i.ID]
+		t, b, c := saved.Tasks[i.ID], saved.Annual[i.ID], saved.Contacts[i.ID]
 		switch {
 		case t != nil:
 			wrong := t.Text != i.Text || t.Done != (i.Status == "done") || t.Circled != i.High || t.Warn != i.Warn ||
@@ -465,10 +512,11 @@ func reconcile(src source, m *mapper, saved *planner.State) error {
 			if wrong {
 				return fmt.Errorf("task %s was not saved as it was", i.ID)
 			}
-			if before := last[t.Card.String()]; before != nil && before.Position >= t.Position {
+			from := i.ListID + "/" + i.Status + "/" + t.Home.String()
+			if before := last[from]; before != nil && before.Position >= t.Position {
 				return fmt.Errorf("task %s lost its place in the order", i.ID)
 			}
-			last[t.Card.String()] = t
+			last[from] = t
 		case b != nil:
 			date := fmt.Sprintf("%02d-%02d", b.Month, b.Day)
 			if !strings.Contains(i.Due+" "+i.Text, date) || withoutDate(b.Name, date) != withoutDate(i.Text, date) {

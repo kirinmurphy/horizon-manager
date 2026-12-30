@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -13,8 +14,23 @@ import (
 // ever opened, migrated or restored by mistake.
 const applicationID = 0x48525a31 // "HRZ1"
 
+// step brings a database from one schema version to the next: SQL, or a function
+// for what SQL cannot do.
+type step struct {
+	sql string
+	run func(tx *sql.Tx, now time.Time) error
+}
+
+func (s step) apply(tx *sql.Tx, now time.Time) error {
+	if s.run != nil {
+		return s.run(tx, now)
+	}
+	_, err := tx.Exec(s.sql)
+	return err
+}
+
 // migrations holds one step per schema version. Append; never edit a released step.
-var migrations = []string{`
+var migrations = []step{{sql: `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE tasks (
 	id TEXT PRIMARY KEY,
@@ -108,12 +124,14 @@ CREATE TABLE legacy_records (
 	kind TEXT NOT NULL,
 	payload TEXT NOT NULL
 );
-`, `
+`}, {sql: `
 ALTER TABLE contacts ADD COLUMN contacted_before TEXT NOT NULL DEFAULT '';
-`, `
+`}, {sql: `
 ALTER TABLE contacts ADD COLUMN flagged_before INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE tasks ADD COLUMN before_move TEXT NOT NULL DEFAULT '';
-`}
+`}, {sql: `
+ALTER TABLE tasks ADD COLUMN note TEXT NOT NULL DEFAULT '';
+`}, {run: convertCards}}
 
 func openDB(path string) (*sql.DB, error) {
 	q := url.Values{"_txlock": {"immediate"}, "_pragma": {
@@ -138,7 +156,7 @@ func pragmaInt(db *sql.DB, name string) (int, error) {
 
 // checkIdentity confirms db is a Horizon v1 database this build can read, and
 // returns its schema version (0 for a new file).
-func checkIdentity(db *sql.DB, steps []string) (int, error) {
+func checkIdentity(db *sql.DB, steps []step) (int, error) {
 	var tables int
 	if err := db.QueryRow("SELECT count(*) FROM sqlite_schema").Scan(&tables); err != nil {
 		return 0, fmt.Errorf("not a readable SQLite database: %w", err)
@@ -163,8 +181,9 @@ func checkIdentity(db *sql.DB, steps []string) (int, error) {
 	return version, nil
 }
 
-// migrate brings db to the latest schema in one transaction.
-func migrate(db *sql.DB, version int, steps []string) error {
+// migrate brings db to the latest schema in one transaction. now is the time that
+// steps record in history.
+func migrate(db *sql.DB, version int, steps []step, now time.Time) error {
 	if version == len(steps) {
 		return nil
 	}
@@ -174,7 +193,7 @@ func migrate(db *sql.DB, version int, steps []string) error {
 	}
 	defer tx.Rollback()
 	for i := version; i < len(steps); i++ {
-		if _, err := tx.Exec(steps[i]); err != nil {
+		if err := steps[i].apply(tx, now); err != nil {
 			return fmt.Errorf("schema step %d: %w", i+1, err)
 		}
 	}

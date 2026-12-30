@@ -71,7 +71,7 @@ The service makes every planning decision and the web client shows the result. T
  Next
    > Did “Submit visa application” come through?   Wait is over
    [ ] Return library books     Due today                            highlighted
-   [ ] Find a glasses place     [map icon]
+   [ ] Find a glasses place     3 links
    [ ] Learn 20 phrases         Brazil
    [ ] Pay water bill           Due Friday · Soon
    [ ] Get passport photos      Due Wed   2 waiting   Brazil
@@ -79,8 +79,10 @@ The service makes every planning decision and the web client shows the result. T
 
  Soon                                                  New topic
    [ ] Pay water bill           Due Friday
-   (o) Brazil 2 ready
+   (o) Brazil
    [ ] Order running shoes
+   [-] Order the shelves
+       Waits for Measure the hallway
 ```
 
 Each list is one flat list without headings. Rows, highlighting and folding keep the rules the dated cards had.
@@ -115,8 +117,8 @@ Tasks can be dragged to the Next, Soon and Eventually tabs and onto a topic row.
 - A topic cannot be put in Next. Only its tasks can.
 - Where a task has its checkbox, a topic has a ring: black for what is left, green for what is done, and all green once every task is done. In dark mode, the part left uses a gray of the dark theme.
 - Opening a topic row shows its tasks in a popup. Dialogs opened from it return to it. The tabs are behind it, so its tasks move to a list by their menu.
-- Waiting tasks appear under the task they wait for, already unfolded.
-- A task that was waiting and no longer is shows **Ready**. The topic row counts every task that can start, whether or not it ever waited.
+- Waiting tasks are rows after the ones that can start, in the order they can be done, as in every list. Each says what it waits for. A worked-out date that a set wait decides says so, such as “Due Jan 7, 2 weeks before Book flights”.
+- A task that was waiting and no longer is shows **Ready**.
 
 When every task in a topic is done, the topic offers to archive itself. Archiving a topic that still has open tasks asks first:
 
@@ -219,7 +221,7 @@ Entries are not tasks: they cannot be moved, wait for anything or appear in a to
 
 ### Notes and links
 
-A note is plain text of up to 5,000 characters in the task's details. Web addresses in it become links that open in a new tab. The row shows an icon for each of the first three links, which opens it, or a note icon when there are none.
+A note is plain text of up to 5,000 characters in the task's details. Web addresses in it become links that open in a new tab. The row shows how many links there are, or a note icon when there are none. Either opens the task, which lists the links.
 
 | Kind | Recognized by address |
 | --- | --- |
@@ -476,6 +478,9 @@ Made while building. Each could be changed later without converting data again, 
 | User decision, 2026-12-30: linking makes no topic by itself; the owner is asked, and names it. This replaces the automatic topic in the row above | Keep a topic named after the last task | That name made no sense for a task that only happens to come last |
 | User decision, 2026-12-30: the first list is called Next. Its stored name stays `now`, so saved data and the export do not change | Rename the stored name too | Only what the owner reads had to change |
 | User decision, 2026-12-30: completed tasks, removed tasks and archived topics are in their own popup, the Archive, opened from the header. This replaces what the plan says about finding them in Settings | Keep them in Settings | They are the owner's work, not settings |
+| User decision, 2026-12-30: no task is nested under another. Every waiting task is a row at the end of its list or topic, with a dashed checkbox and what it waits for. The count of waiting tasks opens their topic, or the task itself when it has none | Keep nesting inside topics | Two looks for one thing, and deep chains read badly when nested |
+| User decision, 2026-12-30: a row counts the links in its note, and a topic row no longer says how many tasks are ready | An icon for each link; “3 ready” | Both can be seen by opening the row |
+| Dates give no year. One that is a year or more away still does | Never give a year | An old completed task or a deadline set a year too late would look like a close date |
 | User decision, 2026-12-30: a waiting task that its list does not show under another is a row of its own after all that can start, with its checkbox off. It cannot be dragged; its menu still moves it. This replaces the folded line of waiting tasks | Keep the folded line | It was one more thing to open |
 | The count of waiting tasks stays, between the date and the topic. The owner was undecided | Drop it, and rely on the date worked out from later tasks | That date exists only when a later task has a deadline, and the count is how the waiting tasks of a task without a topic are opened |
 | A waiting task without a topic is shown below the task it waits for, on pressing the count | Always show it | Next stays short, and holds what can be started |
@@ -552,6 +557,12 @@ None.
 - [x] Owner: the browser tab and home screen icons should match the new logo — fixed (4912bbf)
 - [x] Owner: the count of waiting tasks should stand between the date and the topic — fixed (4912bbf)
 - [x] Owner: waiting tasks should be rows at the end of Soon, not a folded line, with a disabled checkbox that says what blocks them, and no dragging — fixed (4912bbf)
+- [x] Owner: a row should show one badge with the number of links, not an icon for each — fixed (10c0899)
+- [x] Owner: a topic row should not say how many tasks are ready — fixed (10c0899)
+- [x] Owner: dates should not give the year — fixed (10c0899)
+- [x] Owner: in the details, the topic and the task it waits for should each be shown once, as links; Move sits beside the topic; the buttons say Change and Unlink — fixed (10c0899)
+- [x] Owner: the wait between two tasks should be said once, on the earlier one, such as “Due Jan 7, 2 weeks before Book flights” — fixed (10c0899)
+- [x] Owner: waiting tasks should look the same everywhere: flat rows with a dashed checkbox, no nesting — fixed (10c0899)
 
 ### Verification
 
@@ -602,3 +613,5 @@ None.
 - Tweaks at f9f93a4: Go, web unit (51) and browser (155, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and the Archive were looked at in light and dark. No validation pass has covered the changes since 51f8b0d.
 - GitHub checks passed at f9f93a4, including browser tests in WebKit.
 - Tweaks at 4912bbf: Go, web unit (51) and browser (155, in Chromium) tests passed on the owner's Mac. Next, Soon and a topic were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
+- GitHub checks passed at 4912bbf, including browser tests in WebKit.
+- Tweaks at 10c0899: Go, web unit (51) and browser (156, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and a task's details were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.

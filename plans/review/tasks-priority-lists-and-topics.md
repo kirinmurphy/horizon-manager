@@ -139,7 +139,7 @@ Highlighting stays as it is today: highlighted tasks come first in every list an
 
 ### Tasks that wait
 
-A waiting task cannot be in Next. The menu says which task or wait is in the way, and the service refuses the move. If a task in Next starts waiting, it leaves Next and shows only in its topic. It does not return by itself when the wait ends.
+A waiting task cannot be in Next. The menu says which task or wait is in the way, and the service refuses the move. If a task in Next starts waiting, it leaves Next and shows only in its topic, or goes to Soon when it has none. The form that links it says so first. It does not return by itself when the wait ends.
 
 **Linking can put tasks in one topic.** It never makes a topic unless the owner asks for one by name:
 
@@ -284,7 +284,7 @@ Removed with the dated cards: carrying forward, the “keep this?” questions, 
 | Address | Change |
 | --- | --- |
 | `GET /api/board` | Returns Next, Soon and Eventually, their topic rows, and what needs attention |
-| `GET /api/topics/{id}`, `GET /api/annual`, `GET /api/completed` | New |
+| `GET /api/topics/{id}`, `GET /api/tasks/{id}/linked`, `GET /api/annual`, `GET /api/completed` | New |
 | `GET /api/archive` | Also returns archived topics |
 | `GET /api/people` | Returns contacts only |
 | `GET /api/card` | Removed |
@@ -478,6 +478,7 @@ Made while building. Each could be changed later without converting data again, 
 | User decision, 2026-12-30: linking makes no topic by itself; the owner is asked, and names it. This replaces the automatic topic in the row above | Keep a topic named after the last task | That name made no sense for a task that only happens to come last |
 | User decision, 2026-12-30: the first list is called Next. Its stored name stays `now`, so saved data and the export do not change | Rename the stored name too | Only what the owner reads had to change |
 | User decision, 2026-12-30: completed tasks, removed tasks and archived topics are in their own popup, the Archive, opened from the header. This replaces what the plan says about finding them in Settings | Keep them in Settings | They are the owner's work, not settings |
+| User decision, 2026-12-30: the count of waiting tasks reads “2 waiting” and opens a popup of every task linked to that one, in any list and either direction. A topic's badge opens the topic in place. This replaces the plain count below | A count that only informs | Linked tasks can be in several lists, and this shows them together without making a topic |
 | User decision, 2026-12-30: only a task without a topic shows how many tasks wait for it, and links in a note are a plain icon beside the name. Neither is a button | A count on every task; a badge with the number of links | A topic shows what waits, and a badge that opens the task does what the row does |
 | User decision, 2026-12-30: no task is nested under another. Every waiting task is a row at the end of its list or topic, with a dashed checkbox and what it waits for. | Keep nesting inside topics | Two looks for one thing, and deep chains read badly when nested |
 | User decision, 2026-12-30: a row does not show each link in its note, and a topic row no longer says how many tasks are ready | An icon for each link; “3 ready” | Both can be seen by opening the row |
@@ -566,6 +567,9 @@ None.
 - [x] Owner: waiting tasks should look the same everywhere: flat rows with a dashed checkbox, no nesting — fixed (10c0899)
 - [x] Owner: the link badge does what the row does; use a plain link icon beside the name instead — fixed (468e9f0)
 - [x] Owner: tasks in a topic should not show how many tasks wait for them — fixed (468e9f0)
+- [x] Owner: the count should read “2 waiting” and open the full set of linked tasks in a popup, as a topic does — fixed (60b3a9d)
+- [x] Owner: a topic's badge should open the topic, as its row does — fixed (60b3a9d)
+- [x] Owner: linking a task in Next to one that must come first moves it without saying so — fixed (60b3a9d): the form says where it goes
 
 ### Verification
 
@@ -620,3 +624,5 @@ None.
 - Tweaks at 10c0899: Go, web unit (51) and browser (156, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and a task's details were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
 - GitHub checks passed at 10c0899, including browser tests in WebKit.
 - Tweaks at 468e9f0: web unit (51) and browser (156, in Chromium) tests passed on the owner's Mac; no Go code changed. Next, Soon, a topic and a task's details were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
+- GitHub's WebKit run failed once at 468e9f0: the keyboard test of a long topic read the last row before it had scrolled into view. The test now waits for that (8e76f08), and still fails without the scroll rule. GitHub checks passed at 8e76f08, including browser tests in WebKit.
+- Tweaks at 60b3a9d: Go, web unit (51) and browser (157, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and the linked tasks were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.

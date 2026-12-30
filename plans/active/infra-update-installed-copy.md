@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Run /plan-execute to finish the third validation pass at 4703c72, then handle reviewer comments on pull request 4, mark it ready and submit the plan for review.
+next_action: Run /plan-execute to finish the fourth validation pass, then handle reviewer comments on pull request 4, mark it ready and submit the plan for review.
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]
@@ -291,9 +291,10 @@ The longest run stays at 8 minutes 15 seconds.
 - [x] A failed `launchctl print` could be taken for an answer while stopping Horizon — fixed (d0b6993)
 - [x] No test for Horizon not starting again after a swap that failed before anything was replaced — fixed (d0b6993)
 - [x] README recovery steps could put the data back while leaving the faulty new program in place — fixed (4703c72)
+- [x] A sandbox refusal at the lock file was reported as "unable to open database file", which the closing commands would not rerun — fixed (e963722)
 
 ### Verification
 
 - CI: both GitHub checks passed at 4703c72
-- On the Mac at d0b6993: 26 of 26 update tests passed, including both real `launchctl` cases. Only the README changed after that
-- Validation: passes 1 and 2 had findings, all fixed. Pass 3, at 4703c72, was started and has no recorded result yet
+- On the Mac at e963722: 27 of 27 update tests passed, including both real `launchctl` cases
+- Validation: passes 1, 2 and 3 had findings, all fixed

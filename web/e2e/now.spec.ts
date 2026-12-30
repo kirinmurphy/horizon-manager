@@ -152,6 +152,34 @@ test("a wait can be given more time, and is asked about again then", async ({ ho
   await expect(asks).toContainText("Did “Order the desk” come through?");
 });
 
+test("more time for a wait that still counts is suggested from the day it would ask", async ({ horizon, desktop }) => {
+  const [visa = ""] = await horizon.addNow("Visa");
+  const delay = { kind: "days", n: 21 } as const;
+  await horizon.act({ type: "create", text: "Flights", prereqId: visa, delay, deadline: "2027-03-10" });
+  await horizon.act({ type: "complete", taskId: visa, rev: await horizon.rev(visa) });
+  const page = await desktop();
+  const held = reminders(page, "Held up");
+  await expect(held).toContainText("Horizon asks Mar 24");
+  await held.getByRole("button", { name: "More time for “Visa”" }).click();
+  await expect(held.getByLabel("Ask again on")).toHaveValue("2027-03-31");
+});
+
+test("the keyboard keeps its place as a yearly date is edited", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "save_annual", name: "Robin Example", kind: "birthday", month: 5, day: 4 });
+  const page = await desktop();
+  await tab(page, "Annually").click();
+  const annual = card(page, "Annually");
+  const edit = annual.getByRole("button", { name: "Edit Robin Example" });
+  const name = annual.getByRole("form", { name: "Edit Robin Example" }).getByLabel("Name");
+  await edit.press("Enter");
+  await expect(name).toBeFocused();
+  await annual.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(edit).toBeFocused();
+  await edit.press("Enter");
+  await name.press("Enter");
+  await expect(edit).toBeFocused();
+});
+
 test("the keyboard keeps its place when a wait is given more time", async ({ horizon, desktop }) => {
   await finishedWait(horizon);
   const page = await desktop();

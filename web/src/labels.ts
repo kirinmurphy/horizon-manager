@@ -142,7 +142,7 @@ function dayName(date: string, days: number, today: string): string {
 }
 
 /** The calendar day of an instant in a time zone. */
-function dateIn(instant: number, zone: string): string {
+export function dateIn(instant: number, zone: string): string {
   // Swedish writes dates as YYYY-MM-DD.
   return new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short" }).format(instant);
 }
@@ -229,12 +229,14 @@ export function historyLabel(event: HistoryEvent, today: string, topics: Record<
   let text = ACTIONS[event.action] ?? event.action;
   const from = event.from && placeLabel(event.from, today, topics);
   const to = event.to && placeLabel(event.to, today, topics);
+  if (event.action === "left_now") return text;
   if (from && to && from !== to) text += ` from ${from} to ${to}`;
   else if (to && !from) text += ` in ${to}`;
   if (event.action === "reviewed") text += `: ${String(event.data?.outcome)}`;
   if (event.action === "edited" && Array.isArray(event.data?.fields)) {
     text += ` ${event.data.fields.map((field) => FIELDS[String(field)] ?? String(field)).join(" and ")}`;
   }
+  if (event.action === "converted" && event.data?.deadline) text += ", with that day as its deadline";
   if (event.action === "deadline_changed") {
     text += ` from ${String(event.data?.from || "none")} to ${String(event.data?.to || "none")}`;
   }

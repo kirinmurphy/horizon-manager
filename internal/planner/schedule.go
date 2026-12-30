@@ -56,9 +56,14 @@ func (s *schedule) workBack(t *Task, known map[string]need, gap int) need {
 	known[t.ID] = n
 	for _, l := range s.waits.from[t.ID] {
 		after := s.p.State.Tasks[l.TaskID]
-		// A finished task may have freed the next one already. The date it was
-		// finished for is still wanted, to list it with what Now showed today.
-		if !after.Open() || l.Released && !t.Done {
+		// The date a finished task was finished for is still wanted, to list it with
+		// what Now showed that day. It may have freed the next one since, and that
+		// one may be finished too.
+		wanted := after.Open() && !l.Released
+		if t.Done {
+			wanted = after.Open() || after.Done && !after.Archived && after.CompletedOn == t.CompletedOn
+		}
+		if !wanted {
 			continue
 		}
 		on := s.workBack(after, known, gap).on

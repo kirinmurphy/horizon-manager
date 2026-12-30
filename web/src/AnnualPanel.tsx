@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type Annual, type AnnualKind } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
-import { useKeptFocus } from "./focus.ts";
+import { restoreFocus, useKeptFocus } from "./focus.ts";
 import { dateLabel, monthDay, monthName } from "./labels.ts";
 import { Confirm } from "./TaskDetails.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
@@ -39,10 +39,14 @@ function AnnualRow({ entry }: { entry: Annual }) {
   const [asking, setAsking] = useState(false);
   const row = useKeptFocus<HTMLLIElement>();
   const { id, rev, name, kind, month, day, notice, next } = entry;
+  const close = () => {
+    setEditing(false);
+    restoreFocus(() => [row.current?.querySelector("button")]);
+  };
   if (editing) {
     return (
-      <li>
-        <AnnualForm entry={entry} onDone={() => setEditing(false)} />
+      <li ref={row}>
+        <AnnualForm entry={entry} onDone={close} />
       </li>
     );
   }
@@ -116,7 +120,7 @@ function AnnualForm({ entry, onDone }: { entry?: Annual; onDone?: () => void }) 
     >
       <label>
         Name
-        <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={2000} />
+        <input value={name} onChange={(event) => setName(event.target.value)} autoFocus={entry !== undefined} required maxLength={2000} />
       </label>
       <label className="month">
         Type

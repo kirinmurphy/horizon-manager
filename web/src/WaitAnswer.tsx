@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
-import { addDays } from "./labels.ts";
+import { addDays, dateIn } from "./labels.ts";
 import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
@@ -30,6 +30,10 @@ export function WaitAnswer({
   useOpenDraft(draft !== null, openDrafts);
   const moreTime = useRef<HTMLButtonElement>(null);
   const today = board.planningDate;
+  // A wait can still be counting. More time is then more than it already has.
+  const asksAt = task.blockers?.find((blocker) => blocker.linkId === linkId)?.asksAt;
+  const asksOn = asksAt ? dateIn(Date.parse(asksAt), board.settings.timeZone) : today;
+  const suggested = addDays(asksOn > today ? asksOn : today, MORE_DAYS);
   return (
     <>
       <div className="choices">
@@ -46,7 +50,7 @@ export function WaitAnswer({
           type="button"
           aria-label={`More time for “${prereqText}”`}
           aria-expanded={draft !== null}
-          onClick={() => setDraft(draft ? null : { base: task, askOn: addDays(today, MORE_DAYS) })}
+          onClick={() => setDraft(draft ? null : { base: task, askOn: suggested })}
         >
           More time
         </button>

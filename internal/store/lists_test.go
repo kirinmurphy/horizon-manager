@@ -201,6 +201,15 @@ func TestCloseDeadlinesShowInNowWithoutMoving(t *testing.T) {
 	equal(t, "a shorter notice", ids(r.list(inNow).DueSoon), []string{call})
 }
 
+func TestFinishedWorkStaysInNowAsTheTaskAfterItIsFinished(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	photos := r.add(inSoon, "Photos")
+	form := r.add(inSoon, "Form", after(photos, planner.Delay{}), due("2027-03-03"))
+	complete(r, photos)
+	complete(r, form)
+	equal(t, "done where they were seen", ids(r.list(inNow).Completed), []string{photos, form})
+}
+
 func TestTimedDeadlinesCarryTheirInstant(t *testing.T) {
 	// Clocks go forward at 02:00 on 2027-03-14 in this zone.
 	r := newRig(t, "2027-03-13 18:00")

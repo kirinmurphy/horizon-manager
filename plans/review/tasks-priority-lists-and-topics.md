@@ -93,7 +93,7 @@ Each list is one flat list without headings. Rows, highlighting and folding keep
 
 Next also reminds of yearly dates that are close. A finished wait or a held-up task is one folded line, which opens to show its answers.
 
-Each list and topic ends with the tasks completed there today. A topic also keeps its earlier completed tasks, folded. Settings gains a list of all completed tasks by date, because earlier day cards no longer exist to show them.
+Each list and topic ends with the tasks completed there today. A topic also keeps its earlier completed tasks, folded. The Archive, a popup opened from the header, has a list of all completed tasks by date, because earlier day cards no longer exist to show them.
 
 ### Where a task lives
 
@@ -125,7 +125,7 @@ When every task in a topic is done, the topic offers to archive itself. Archivin
 | Keep them | They become single tasks in the topic's list. Those in Next stay in Next |
 | Remove them | They go to removed tasks. Tasks elsewhere that wait for them are asked about, as removal does today |
 
-Settings lists archived topics, to restore or delete permanently. Restoring one brings back the topic with its completed tasks. Deleting one makes the completed and removed tasks still in it single tasks whose home is Soon, and erases the topic's name.
+The Archive lists archived topics, to restore or delete permanently. Restoring one brings back the topic with its completed tasks. Deleting one makes the completed and removed tasks still in it single tasks whose home is Soon, and erases the topic's name.
 
 Reopening a completed task, or restoring a removed one, whose topic is archived makes it a single task in the topic's list.
 
@@ -355,7 +355,7 @@ Notes come first because they depend on nothing else. The browser tests for date
 - [x] Replace the tabs and card panel with the lists, topic rows and topic view, on phone and desktop.
 - [x] Update the task menu, details, dragging, attention lines and settings.
 - [x] Cover topics in the conflict comparison in `web/src/Questions.tsx` and in `web/src/replaces.ts`, which drops unsaved edits that a newer one replaced.
-- [x] Add completed tasks and archived topics to Settings.
+- [x] Add completed tasks and archived topics to Settings (now in the Archive).
 
 ### 5. Yearly dates
 
@@ -475,6 +475,7 @@ Made while building. Each could be changed later without converting data again, 
 | User decision, 2026-12-30: tasks that wait for each other share a topic, made automatically and named after the last task | Ask for a name each time; leave them as single tasks | Nothing to type, it can be renamed, and no list needs a line of waiting tasks |
 | User decision, 2026-12-30: linking makes no topic by itself; the owner is asked, and names it. This replaces the automatic topic in the row above | Keep a topic named after the last task | That name made no sense for a task that only happens to come last |
 | User decision, 2026-12-30: the first list is called Next. Its stored name stays `now`, so saved data and the export do not change | Rename the stored name too | Only what the owner reads had to change |
+| User decision, 2026-12-30: completed tasks, removed tasks and archived topics are in their own popup, the Archive, opened from the header. This replaces what the plan says about finding them in Settings | Keep them in Settings | They are the owner's work, not settings |
 | A waiting task without a topic is shown below the task it waits for, on pressing the count | Always show it | Next stays short, and holds what can be started |
 | User decision, 2026-12-30: something outside Horizon is an ordinary task, not its own kind of item | Keep check-in reminders | A checkbox and a deadline already do the same |
 | User decision, 2026-12-30: each list is one flat list, without headings or a Due soon list. Topics and tasks share one order, a topic shows a ring, and it opens in a popup | Dimmed rows for waiting tasks; a restyled list | The screens were too busy. The owner approved mock-ups made from the app's own rows: rows, highlighting and folding keep the rules of the dated cards, and dark mode keeps its theme |
@@ -539,6 +540,13 @@ None.
 - [x] Owner: linking should not make a topic named after the dependent task; ask instead — fixed (107d099)
 - [x] Owner: when a row wraps, dates and counts go below first and the topic stays beside the name; on a phone all of them go below, dates first — fixed (107d099)
 - [x] Owner: the form for a yearly date needs short month names, “Days Notice”, small number boxes and a wide name, on one row or two — fixed (107d099)
+- [x] Owner: the hourglass should be as tall as a capital letter — fixed (f9f93a4)
+- [x] Owner: topic badges need a background that sets them apart from the row — fixed (f9f93a4)
+- [x] Owner: the count of waiting tasks should be a badge too, right after the name of the task — fixed (f9f93a4)
+- [x] Owner: the empty row at the top of Next should be half as high — fixed (f9f93a4)
+- [x] Owner: a little space between the line under the header and the tabs — fixed (f9f93a4)
+- [x] Owner: the logo should be only the sun, a bit bigger, in a lower header — fixed (f9f93a4)
+- [x] Owner: completed tasks, removed tasks and archived topics should be in a separate Archive popup, behind a file cabinet icon — fixed (f9f93a4)
 
 ### Verification
 
@@ -586,3 +594,4 @@ None.
 - Linked topics at 7d9e966: Go, web unit (51) and browser (150, in Chromium) tests passed on the owner's Mac. No validation pass has run on the owner's tweaks yet.
 - Tweaks at 107d099: Go, Python (85), web unit (51), browser (154, in Chromium) and updater (29) tests passed on the owner's Mac. All changed screens were looked at in light and dark, at 375, 560 and 1000 pixels wide. No validation pass has covered the changes since 51f8b0d.
 - GitHub checks passed at 05aa3f8, including browser tests in WebKit.
+- Tweaks at f9f93a4: Go, web unit (51) and browser (155, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and the Archive were looked at in light and dark. No validation pass has covered the changes since 51f8b0d.

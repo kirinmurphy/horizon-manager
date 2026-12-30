@@ -18,8 +18,7 @@ func TestFollowUpWaitsForItsPrerequisite(t *testing.T) {
 	shelves := r.add(inSoon, "Order shelves")
 	r.on(shelves, planner.Command{Type: "link", PrereqID: measure})
 
-	topic := r.task(desk).Home
-	v := r.list(topic)
+	v := r.list(inSoon)
 	equal(t, "actionable", ids(v.Open), []string{measure})
 	equal(t, "waiting", ids(v.Waiting), []string{desk, shelves})
 	r.refused(planner.CodeBlocked, planner.Command{Type: "complete", TaskID: desk, Rev: ptr(r.task(desk).Rev)})
@@ -30,15 +29,15 @@ func TestFollowUpWaitsForItsPrerequisite(t *testing.T) {
 	equal(t, "unchanged", r.task(measure).Rev, before)
 
 	complete(r, measure)
-	equal(t, "actionable", ids(r.list(topic).Open), []string{desk, shelves})
+	equal(t, "actionable", ids(r.list(inSoon).Open), []string{desk, shelves})
 	equal(t, "unlocks", r.count(desk, "unlocked")+r.count(shelves, "unlocked"), 2)
 
 	complete(r, shelves)
 	r.on(measure, planner.Command{Type: "reopen", Undo: true})
-	v = r.list(topic)
+	v = r.list(inSoon)
 	equal(t, "waiting again", ids(v.Waiting), []string{desk})
 	equal(t, "finished stays finished", ids(v.Completed), []string{shelves})
-	equal(t, "history", r.history(measure), []string{"created", "joined_topic", "completed", "completion_undone"})
+	equal(t, "history", r.history(measure), []string{"created", "completed", "completion_undone"})
 }
 
 func TestATaskListsTheQueueBehindIt(t *testing.T) {
@@ -88,7 +87,7 @@ func TestWaitsAskAndNeverEndByThemselves(t *testing.T) {
 	equal(t, "answered", []any{r.task(calendar).Status, r.task(calendar).Ready}, []any{"open", true})
 	r.on(calendar, planner.Command{Type: "end_wait", LinkID: link, Undo: true})
 	equal(t, "undone", len(r.board().Attention.Asks), 2)
-	equal(t, "history", r.history(calendar), []string{"created", "linked", "joined_topic", "blocked", "wait_ended", "unlocked", "wait_end_undone", "blocked"})
+	equal(t, "history", r.history(calendar), []string{"created", "linked", "blocked", "wait_ended", "unlocked", "wait_end_undone", "blocked"})
 }
 
 func TestMoreTimeAsksAgainLater(t *testing.T) {
@@ -216,11 +215,10 @@ func TestAFollowUpStartsBesideTheTaskItFollows(t *testing.T) {
 		return r.do(planner.Command{Type: "create", Text: ptr("Next"), PrereqID: id}).SubjectID
 	}
 	r.wantHome(follow(r.add(topic, "Photos")), topic)
-	for home, list := range map[planner.Home]planner.HomeKind{inEventually: planner.Eventually, inNow: planner.Soon} {
+	for home, beside := range map[planner.Home]planner.Home{inEventually: inEventually, inNow: inSoon} {
 		first := r.add(home, "First")
-		together := r.task(follow(first)).Home
-		r.wantHome(first, together)
-		equal(t, "list of the new topic", r.topic(together).Topic.List, list)
+		r.wantHome(follow(first), beside)
+		r.wantHome(first, home)
 	}
 	r.refused(planner.CodeInvalid, planner.Command{Type: "create", Text: ptr("Nowhere")})
 }
@@ -280,7 +278,7 @@ func TestSeveralRequirements(t *testing.T) {
 	id := r.add(inSoon, "Compare quotes", after(visit, planner.Delay{Kind: planner.DelayHours, N: 24}))
 	r.on(id, planner.Command{Type: "create_before", Text: ptr("Get the estimate"), Deadline: ptr("2027-03-05")})
 	estimate := r.task(id).Blockers[1].PrereqID
-	equal(t, "an ordinary task", []any{r.task(estimate).Text, r.task(estimate).Deadline, r.task(estimate).Topic}, []any{"Get the estimate", "2027-03-05", "Compare quotes"})
+	equal(t, "an ordinary task", []any{r.task(estimate).Text, r.task(estimate).Deadline, r.task(estimate).Home}, []any{"Get the estimate", "2027-03-05", inSoon})
 	complete(r, visit)
 	r.at("2027-03-02 10:00")
 	r.on(id, planner.Command{Type: "end_wait", LinkID: r.task(id).Blockers[0].LinkID})
@@ -293,30 +291,41 @@ func TestSeveralRequirements(t *testing.T) {
 	r.refused(planner.CodeInvalid, planner.Command{Type: "create_before", TaskID: id, Rev: ptr(r.task(id).Rev), Text: ptr(" ")})
 }
 
-func TestLinkedTasksShareATopic(t *testing.T) {
+func TestLinkedTasksShareATopicWhenOneIsNamed(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
+	// Linking alone leaves single tasks where they are.
+	wash, dry := r.add(inNow, "Wash"), r.add(inEventually, "Dry")
+	r.on(dry, planner.Command{Type: "link", PrereqID: wash})
+	r.wantHome(wash, inNow)
+	r.wantHome(dry, inEventually)
+
 	above, estimate, below := r.add(inSoon, "Above"), r.add(inSoon, "Get an estimate"), r.add(inSoon, "Below")
 	r.move(estimate, inNow)
 	r.move(estimate, inSoon)
 	roofer := r.add(inEventually, "Choose a roofer")
 	photos := r.add(inNow, "Take photos")
-	r.on(roofer, planner.Command{Type: "link", PrereqID: estimate})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "link", TaskID: roofer, Rev: ptr(r.task(roofer).Rev), PrereqID: estimate, Name: ptr(" ")})
+	r.on(roofer, planner.Command{Type: "link", PrereqID: estimate, Name: ptr("Roof")})
 	topic := r.task(roofer).Home
-	equal(t, "named after the last task", []any{r.task(roofer).Topic, r.task(estimate).Home}, []any{"Choose a roofer", topic})
+	equal(t, "topic", []any{r.task(roofer).Topic, r.task(estimate).Home}, []any{"Roof", topic})
 	equal(t, "in the place of its first task", r.list(inSoon).Order, []string{above, below, topic.TopicID})
-	equal(t, "nothing left alone", []int{len(r.list(inSoon).Waiting), len(r.list(inEventually).Waiting)}, []int{0, 0})
+	equal(t, "nothing left alone", ids(r.list(inEventually).Waiting), []string{dry})
 
 	// A single task joins, and stays in Now while it can start.
 	r.on(estimate, planner.Command{Type: "link", PrereqID: photos})
 	r.wantHome(photos, topic)
-	equal(t, "still in Now", ids(r.list(inNow).Open), []string{photos})
+	equal(t, "still in Now", ids(r.list(inNow).Open), []string{wash, photos})
 	equal(t, "history", r.history(photos), []string{"created", "joined_topic"})
 
 	// The first task of a topic decides for a follow-up too, and a list that all
 	// of them are in is kept.
 	bake := r.add(inEventually, "Bake")
-	eat := r.add(inEventually, "Eat", after(bake, planner.Delay{}))
-	equal(t, "topic in Eventually", []any{r.task(eat).Topic, r.task(bake).Home, len(r.list(inEventually).Topics)}, []any{"Eat", r.task(eat).Home, 1})
+	eat := r.add(inEventually, "Eat", after(bake, planner.Delay{}), func(c *planner.Command) { c.Name = ptr("Bread") })
+	equal(t, "topic in Eventually", []any{r.task(eat).Topic, r.task(bake).Home, len(r.list(inEventually).Topics)}, []any{"Bread", r.task(eat).Home, 1})
+
+	// So does a task added before a single one.
+	r.on(dry, planner.Command{Type: "create_before", Text: ptr("Buy pegs"), Name: ptr("Laundry")})
+	equal(t, "with all that is linked", []any{r.task(dry).Topic, r.task(wash).Topic, r.task(wash).InNow}, []any{"Laundry", "Laundry", true})
 
 	// Tasks of different topics stay where they are.
 	other := r.newTopic("Garden", planner.Soon)
@@ -332,19 +341,18 @@ func TestLinkedTasksShareATopic(t *testing.T) {
 	r.wantHome(free, inSoon)
 }
 
-func TestTasksTakenOutOfTheirTopicComeAlongAgain(t *testing.T) {
+func TestATopicTakesEveryTaskLinkedAroundIt(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	a := r.add(inSoon, "A")
 	b := r.add(inSoon, "B", after(a, planner.Delay{}))
 	c := r.add(inSoon, "C", after(b, planner.Delay{}))
-	r.onTopic(r.task(a).Home, planner.Command{Type: "archive_topic", Choice: "keep"})
 	for _, id := range []string{a, b, c} {
 		r.wantHome(id, inSoon)
 	}
 	d := r.add(inSoon, "D")
-	r.on(b, planner.Command{Type: "link", PrereqID: d})
+	r.on(b, planner.Command{Type: "link", PrereqID: d, Name: ptr("Letters")})
 	topic := r.task(b).Home
-	equal(t, "name", r.task(b).Topic, "C")
+	equal(t, "name", r.task(b).Topic, "Letters")
 	for _, id := range []string{a, b, c, d} {
 		r.wantHome(id, topic)
 	}
@@ -421,7 +429,7 @@ func TestRemovingAPrerequisiteAsksFirst(t *testing.T) {
 
 	r.do(planner.Command{Type: "undo_remove", UndoActionID: ack.ID})
 	v := r.list(r.task(gone).Home)
-	equal(t, "open", ids(v.Open), []string{gone, reply, other})
+	equal(t, "open", ids(v.Open), []string{gone, other, reply})
 	equal(t, "waiting", ids(v.Waiting), []string{free, drop, swap})
 	b = r.task(swap).Blockers
 	equal(t, "original link", []any{len(b), b[0].PrereqID}, []any{1, gone})

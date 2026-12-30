@@ -11,8 +11,8 @@ import (
 )
 
 // gatherLinkedTasks is a schema step. It makes an ordinary task of each thing
-// outside Horizon that a task still waits for, and puts tasks that wait for each
-// other in one topic. As in convertCards, its table and value names are written
+// outside Horizon that a task still waits for, and puts a single task in the topic
+// of one it is linked to. As in convertCards, its table and value names are written
 // out here.
 func gatherLinkedTasks(tx *sql.Tx, now time.Time) error {
 	seq, err := revSeq(tx)
@@ -120,11 +120,11 @@ func (g *gathering) outsideWaits() error {
 }
 
 type linkedTask struct {
-	id, text, home, topicID string
-	position                int
-	inNow                   bool
-	nowPosition             int
-	before, after           []*linkedTask
+	id, home, topicID string
+	position          int
+	inNow             bool
+	nowPosition       int
+	before, after     []*linkedTask
 }
 
 // stepsBefore is the longest chain of tasks that must be done before this one.
@@ -136,15 +136,15 @@ func (t *linkedTask) stepsBefore() int {
 	return n
 }
 
-// topics puts single tasks that wait for each other in one topic: that of a task
-// they are linked to, or a new one named after the last of them.
+// topics puts single tasks in the topic of a task they are linked to, directly or
+// through others. Those with no topic among them stay where they are.
 func (g *gathering) topics() error {
 	byID := map[string]*linkedTask{}
 	var all []*linkedTask
-	if err := each(g.tx, `SELECT id, text, home_kind, coalesce(topic_id, ''), position, in_now, now_position FROM tasks
+	if err := each(g.tx, `SELECT id, home_kind, coalesce(topic_id, ''), position, in_now, now_position FROM tasks
 		WHERE NOT archived ORDER BY home_kind DESC, position, id`, func(r *sql.Rows) error {
 		t := &linkedTask{}
-		err := r.Scan(&t.id, &t.text, &t.home, &t.topicID, &t.position, &t.inNow, &t.nowPosition)
+		err := r.Scan(&t.id, &t.home, &t.topicID, &t.position, &t.inNow, &t.nowPosition)
 		byID[t.id] = t
 		all = append(all, t)
 		return err
@@ -190,23 +190,12 @@ func (g *gathering) topics() error {
 }
 
 func (g *gathering) join(group []*linkedTask, topicID string) error {
-	if topicID != "" {
-		var archived bool
-		if err := g.tx.QueryRow("SELECT archived FROM topics WHERE id=?", topicID).Scan(&archived); err != nil {
-			return err
-		}
-		if archived {
-			topicID = ""
-		}
-	}
-	if topicID == "" && len(group) == 1 {
+	if topicID == "" {
 		return nil
 	}
-	if topicID == "" {
-		var err error
-		if topicID, err = g.newTopic(group); err != nil {
-			return err
-		}
+	var archived bool
+	if err := g.tx.QueryRow("SELECT archived FROM topics WHERE id=?", topicID).Scan(&archived); err != nil || archived {
+		return err
 	}
 	end, err := g.end("topic", topicID)
 	if err != nil {
@@ -226,34 +215,4 @@ func (g *gathering) join(group []*linkedTask, topicID string) error {
 		}
 	}
 	return nil
-}
-
-// newTopic makes a topic in the place of the first task of a group. It goes in
-// Eventually only when all of them are there.
-func (g *gathering) newTopic(group []*linkedTask) (string, error) {
-	list := "eventually"
-	for _, t := range group {
-		if t.home != "eventually" {
-			list = "soon"
-		}
-	}
-	position, err := g.end(list, "")
-	if err != nil {
-		return "", err
-	}
-	for _, t := range group {
-		if t.home == list {
-			position = min(position, t.position)
-		}
-	}
-	last := group[0]
-	for len(last.after) > 0 {
-		last = last.after[0]
-	}
-	id := NewID()
-	if _, err := g.tx.Exec("INSERT INTO topics (id, name, list, position, archived, rev) VALUES (?,?,?,?,0,?)",
-		id, last.text, list, position, g.nextRev()); err != nil {
-		return "", err
-	}
-	return id, g.record(id, "topic", "topic_created", "", list)
 }

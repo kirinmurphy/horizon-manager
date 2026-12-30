@@ -117,8 +117,7 @@ func (p *Planner) link(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	p.gather(l)
-	return t.ID, nil
+	return t.ID, p.gather(l, c.Name)
 }
 
 func (p *Planner) linkAt(c Command) (*Link, error) {
@@ -296,7 +295,9 @@ func (p *Planner) archive(tasks []*Task, answers map[string]Resolution) error {
 				if err != nil {
 					return err
 				}
-				p.gather(replacement)
+				if err := p.gather(replacement, nil); err != nil {
+					return err
+				}
 			}
 		}
 	}

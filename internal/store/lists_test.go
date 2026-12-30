@@ -188,7 +188,6 @@ func TestCloseDeadlinesShowInNowWithoutMoving(t *testing.T) {
 	v := r.list(inNow)
 	equal(t, "by date, overdue too", ids(v.DueSoon), []string{form, bill})
 	equal(t, "shown once", ids(v.Open), []string{call})
-	equal(t, "count", v.Count, 3)
 	r.wantHome(bill, inSoon)
 	r.wantHome(form, topic)
 	equal(t, "still in its list", ids(r.list(inSoon).Open), []string{bill})
@@ -233,7 +232,6 @@ func TestTopicRowsCountTheirWork(t *testing.T) {
 	v := r.list(inSoon)
 	row := v.Topics[0]
 	equal(t, "row", []any{row.Name, row.ToDo, row.CanStart, row.Done, row.NextDate}, []any{"Fictional trip", 3, 2, 1, "2027-03-17"})
-	equal(t, "tab count", v.Count, 4)
 
 	view := r.visitTopic("2027-03-02 09:00", topic)
 	equal(t, "done today", len(view.Completed), 0)

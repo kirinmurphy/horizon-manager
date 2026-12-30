@@ -41,7 +41,7 @@ export interface Task {
   home: Home;
   /** The name of the task's topic. */
   topic?: string;
-  /** On a topic's task: it is in Now too. */
+  /** On a topic's task: it is in Next too. */
   inNow?: boolean;
   circled: boolean;
   deadline?: string;
@@ -78,13 +78,11 @@ export interface TopicRow {
 export interface ListView {
   home: Home;
   rev: string;
-  /** Its open tasks, with those in its topics. */
-  count: number;
   /** The IDs of `open` and `topics`, which share one order. */
   order: string[];
   open: Task[];
   topics: TopicRow[];
-  /** In Now: tasks that live elsewhere and are there for their date. */
+  /** In Next: tasks that live elsewhere and are there for their date. */
   dueSoon: Task[];
   waiting: Task[];
   /** What was done here today. */
@@ -110,7 +108,7 @@ export interface Held {
   blockers: Blocker[];
 }
 
-/** A yearly date that Now shows. */
+/** A yearly date that Next shows. */
 export interface AnnualReminder {
   id: string;
   rev: number;
@@ -148,7 +146,7 @@ export interface Board {
   now: string;
   planningDate: string;
   settings: Settings;
-  /** Now, Soon and Eventually. */
+  /** Next, Soon and Eventually. */
   lists: [ListView, ListView, ListView];
   attention: Attention;
 }
@@ -209,7 +207,7 @@ export interface Command {
   circled?: boolean;
   /** Where a task goes, or the list being ordered. */
   home?: Home;
-  /** False takes a topic's task out of Now, or keeps it out as it moves. */
+  /** False takes a topic's task out of Next, or keeps it out as it moves. */
   inNow?: boolean;
   beforeId?: string;
   confirm?: boolean;
@@ -227,6 +225,7 @@ export interface Command {
   resolutions?: Record<string, Resolution>;
   undoActionId?: string;
   annualId?: string;
+  /** Of a yearly date or topic, such as the new one for linked tasks. */
   name?: string;
   month?: number;
   day?: number;

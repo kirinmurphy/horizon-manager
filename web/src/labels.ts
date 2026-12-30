@@ -30,10 +30,10 @@ export function monthDay(month: number, day: number): string {
 }
 
 export function monthName(month: number): string {
-  return format(`2000-${String(month).padStart(2, "0")}-01`, { month: "long" });
+  return format(`2000-${String(month).padStart(2, "0")}-01`, { month: "short" });
 }
 
-export const LIST_NAMES: Record<ListKind, string> = { now: "Now", soon: "Soon", eventually: "Eventually" };
+export const LIST_NAMES: Record<ListKind, string> = { now: "Next", soon: "Soon", eventually: "Eventually" };
 
 /** Names a home in the page, as history does. */
 export function homeKey(home: Home): string {
@@ -175,9 +175,9 @@ const ACTIONS: Record<string, string> = {
   converted: "Moved from its card to the new lists:",
   moved: "Moved",
   joined_topic: "Joined the tasks it is linked to:",
-  put_in_now: "Put in Now",
-  taken_from_now: "Taken out of Now",
-  left_now: "Left Now because it has to wait",
+  put_in_now: "Put in Next",
+  taken_from_now: "Taken out of Next",
+  left_now: "Left Next because it has to wait",
   move_undone: "Undid the move",
   deferred: "Deferred",
   deadline_moved: "Moved because of its deadline",
@@ -222,7 +222,7 @@ export function historyLabel(event: HistoryEvent, today: string, topics: Record<
   if (event.action === "edited" && Array.isArray(event.data?.fields)) {
     text += ` ${event.data.fields.map((field) => FIELDS[String(field)] ?? String(field)).join(" and ")}`;
   }
-  if (event.action === "converted" && event.data?.inNow) text += ", and put in Now";
+  if (event.action === "converted" && event.data?.inNow) text += ", and put in Next";
   if (event.action === "converted" && event.data?.deadline) text += ", with that day as its deadline";
   if (event.action === "deadline_changed") {
     text += ` from ${String(event.data?.from || "none")} to ${String(event.data?.to || "none")}`;

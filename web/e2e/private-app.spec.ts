@@ -77,10 +77,10 @@ async function fill(horizon: Horizon) {
 
 /** Shows each screen in turn. */
 async function* screens(page: Page, topic: string) {
-  for (const name of ["Now", "Soon", "Eventually", "Annually"] as const) {
+  for (const name of ["Next", "Soon", "Eventually", "Annually"] as const) {
     await tab(page, name).click();
     await expect(card(page, name)).toBeVisible();
-    if (name === "Now") await openReminders(page, "Held up");
+    if (name === "Next") await openReminders(page, "Held up");
     yield name;
   }
   await openTopic(page, "Soon", topic);
@@ -122,7 +122,7 @@ test("a long name leaves a menu's Close button whole", async ({ horizon, phone }
   const page = await phone();
   const close = page.getByRole("button", { name: "Close" });
   const title = page.getByRole("dialog").getByRole("heading").first();
-  for (const list of ["Now", "Soon"] as const) {
+  for (const list of ["Next", "Soon"] as const) {
     await tab(page, list).tap();
     await menu(page, name);
     const [button, text] = [await close.boundingBox(), await title.boundingBox()];
@@ -153,7 +153,7 @@ test("clearing all history leaves the tasks alone", async ({ horizon, desktop })
   await page.getByRole("button", { name: "Clear all history", exact: true }).click();
   await expect(page.getByText("Recorded changes: 0. Tasks: 1.")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
-  await expect(list(page, "Now", "To do")).toHaveText([/Keep this task/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Keep this task/]);
   expect((await horizon.task(id)).history).toHaveLength(0);
 });
 
@@ -169,7 +169,7 @@ test("restoring an older backup brings back an erased task", async ({ horizon, d
   await dialog.getByRole("button", { name: "Delete permanently…" }).click();
   await expect(dialog.getByText(/Backups that still contain it are kept until Apr 2, 2027/)).toBeVisible();
   await dialog.getByRole("button", { name: "Delete permanently", exact: true }).click();
-  await expect(list(page, "Now", "To do")).toHaveCount(0);
+  await expect(list(page, "Next", "To do")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Settings" }).click();
   const backups = page.getByRole("region", { name: "Backups" });
@@ -178,5 +178,5 @@ test("restoring an older backup brings back an erased task", async ({ horizon, d
   await backups.getByRole("button", { name: "Restore this backup" }).click();
   await expect(page.getByRole("status").getByText("Backup restored")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
-  await expect(list(page, "Now", "To do")).toHaveText([/Old secret plan/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Old secret plan/]);
 });

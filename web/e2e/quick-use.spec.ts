@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, closeTopic, details, expect, list, menu, openTopic, queue, reminders, tab, test, typeDate } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, openWaiting, queue, reminders, tab, test, typeDate } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -21,10 +21,10 @@ test("a refused retry keeps what was typed", async ({ horizon, phone }) => {
   await horizon.start();
   await horizon.act({ type: "archive_topic", topicId: id, rev: 1 });
   await unsaved.getByRole("button", { name: "Retry" }).tap();
-  await unsaved.getByRole("button", { name: "Add to Now" }).tap();
+  await unsaved.getByRole("button", { name: "Add to Next" }).tap();
   await expect(unsaved).toHaveCount(0);
-  await tab(page, "Now").tap();
-  await expect(list(page, "Now", "To do")).toHaveText([/Buy stamps/]);
+  await tab(page, "Next").tap();
+  await expect(list(page, "Next", "To do")).toHaveText([/Buy stamps/]);
 });
 
 test.describe("a birthday answered late", () => {
@@ -84,7 +84,7 @@ test("two outdated changes each get their question", async ({ horizon, desktop }
     await expect(question.getByText(`Highlight “${name}”`)).toBeVisible();
     await question.getByRole("button", { name: "Apply my change" }).click();
   }
-  await expect(card(page, "Now").getByText("(high priority)")).toHaveCount(2);
+  await expect(card(page, "Next").getByText("(high priority)")).toHaveCount(2);
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeEnabled();
 });
 
@@ -93,7 +93,7 @@ test("a typed date to ask again is saved once, when it is complete", async ({ ho
   const bravo = await horizon.act({ type: "create", text: "Bravo", prereqId: alpha, delay: { kind: "days", n: 5 } });
   await horizon.act({ type: "complete", taskId: alpha, rev: await horizon.rev(alpha) });
   const page = await desktop();
-  await openTopic(page, "Soon", "Bravo");
+  await openWaiting(page, "Soon");
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
   await dialog.getByLabel("Ask again on").focus();
@@ -122,7 +122,7 @@ test("the keyboard keeps its place", async ({ horizon, desktop }) => {
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Remove", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(tab(page, "Now")).toBeFocused();
+  await expect(tab(page, "Next")).toBeFocused();
 });
 
 test("saving one setting keeps another device's change to a different one", async ({ horizon, desktop }) => {
@@ -144,10 +144,9 @@ test("tasks ticked off in quick succession are all completed", async ({ horizon,
   await page.getByRole("checkbox", { name: "Complete Alpha" }).tap();
   await page.getByRole("checkbox", { name: "Complete Bravo" }).tap();
   // Completing Alpha changes Charlie too, which is still this page's own doing.
-  await queue(page, "Now", "Alpha");
+  await queue(page, "Next", "Alpha");
   await menu(page, "Charlie", "Highlight");
   await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/);
-  await closeTopic(page, "Charlie");
-  await expect(list(page, "Now", "Completed")).toHaveCount(2);
+  await expect(list(page, "Next", "Completed")).toHaveCount(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openTopic, queue, tab, test, type Horizon } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, openWaiting, queue, tab, test, type Horizon } from "./horizon.ts";
 
 /** Holds back the next change until the returned function lets it through. */
 async function holdNextChange(page: Page) {
@@ -68,7 +68,7 @@ test("a late save leaves the next dialog and its text open", async ({ horizon, d
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("textbox", { name: "Task" }).fill("Bravo, reworded");
   release();
-  await expect(card(page, "Now").getByRole("button", { name: "waiting for Alpha", includeHidden: true })).toHaveCount(1);
+  await expect(card(page, "Next").getByRole("button", { name: "waiting for Alpha", includeHidden: true })).toHaveCount(1);
   await expect(dialog.getByRole("textbox", { name: "Task" })).toHaveValue("Bravo, reworded");
 });
 
@@ -156,7 +156,7 @@ test("a late save leaves another step of the same menu open", async ({ horizon, 
   await dialog.getByRole("button", { name: "Add a task to do first…" }).click();
   await dialog.getByLabel("Task to do first").fill("Get the estimate");
   release();
-  await expect(card(page, "Now").getByRole("button", { name: "waiting for Alpha", includeHidden: true })).toHaveCount(1);
+  await expect(card(page, "Next").getByRole("button", { name: "waiting for Alpha", includeHidden: true })).toHaveCount(1);
   await expect(dialog.getByLabel("Task to do first")).toHaveValue("Get the estimate");
 });
 
@@ -275,7 +275,7 @@ async function changingWait(horizon: Horizon, desktop: () => Promise<Page>) {
   const [alpha = "", id = ""] = await horizon.addNow("Alpha", "Bravo");
   await horizon.act({ type: "link", taskId: id, prereqId: alpha, rev: await horizon.rev(id) });
   const page = await desktop();
-  await queue(page, "Now", "Alpha");
+  await queue(page, "Next", "Alpha");
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "Change wait" }).click();
   const savedDays = async () => (await horizon.task(id)).task.blockers?.[0]?.delay?.n;
@@ -494,10 +494,10 @@ test("a task typed for a topic that another device archived is not lost", async 
   await page.keyboard.press("Enter");
   const unsaved = page.getByRole("list", { name: "Unsaved changes" });
   await expect(unsaved).toContainText("Pack the bags");
-  await unsaved.getByRole("button", { name: "Add to Now" }).click();
+  await unsaved.getByRole("button", { name: "Add to Next" }).click();
   await expect(unsaved).toHaveCount(0);
-  await tab(page, "Now").click();
-  await expect(list(page, "Now", "To do")).toHaveText([/Pack the bags/]);
+  await tab(page, "Next").click();
+  await expect(list(page, "Next", "To do")).toHaveText([/Pack the bags/]);
 });
 
 test("a topic created late does not open over what the owner went on to", async ({ horizon, desktop }) => {
@@ -509,11 +509,11 @@ test("a topic created late does not open over what the owner went on to", async 
   const release = await holdNextChange(page);
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Close" }).click();
-  await tab(page, "Now").click();
+  await tab(page, "Next").click();
   release();
   await expect(page.locator(".topic").filter({ hasText: "Trip" })).toHaveCount(1);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(card(page, "Now")).toBeVisible();
+  await expect(card(page, "Next")).toBeVisible();
 });
 
 test("an open topic that could not be loaded again says it may be out of date", async ({ horizon, desktop }) => {
@@ -540,7 +540,7 @@ async function runningWait(horizon: Horizon) {
 test("saving a task keeps a new date for its wait that is not saved yet", async ({ horizon, desktop }) => {
   const bravo = await runningWait(horizon);
   const page = await desktop();
-  await openTopic(page, "Soon", "Bravo");
+  await openWaiting(page, "Soon");
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
   await dialog.getByLabel("Ask again on").fill("2027-04-20");
@@ -556,7 +556,7 @@ test("a new date for a wait is not saved over one from another device", async ({
   const bravo = await runningWait(horizon);
   const linkId = (await horizon.task(bravo)).task.blockers?.[0]?.linkId;
   const page = await desktop();
-  await openTopic(page, "Soon", "Bravo");
+  await openWaiting(page, "Soon");
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
   await dialog.getByLabel("Ask again on").fill("2027-03-20");

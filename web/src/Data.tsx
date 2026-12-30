@@ -74,7 +74,7 @@ function SettingsForm() {
           ))}
         </datalist>
       </label>
-      {number("dueSoonDays", "Days before a date to show a task in Now")}
+      {number("dueSoonDays", "Days before a date to show a task in Next")}
       {number("gapDays", "Days to leave between tasks that wait for each other")}
       {number("annualNotice", "Days before a yearly date to remind me")}
       <ActionButton type="submit">Save settings</ActionButton>

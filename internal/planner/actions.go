@@ -25,7 +25,7 @@ type Command struct {
 	Circled      *bool   `json:"circled,omitempty"`
 
 	// Home is where a task goes, or the list being ordered. A move to a topic
-	// without an ID creates one called Name.
+	// without an ID creates one called Name, and so does linking single tasks.
 	Home *Home `json:"home,omitempty"`
 	// InNow false takes a topic's task out of Now, or keeps it out as it moves.
 	InNow    *bool  `json:"inNow,omitempty"`
@@ -261,7 +261,7 @@ func (p *Planner) create(c Command) (string, error) {
 				return "", err
 			}
 		}
-		p.gather(l)
+		return t.ID, p.gather(l, c.Name)
 	}
 	return t.ID, nil
 }
@@ -280,8 +280,7 @@ func (p *Planner) createBefore(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	p.gather(l)
-	return next.ID, nil
+	return next.ID, p.gather(l, c.Name)
 }
 
 func (p *Planner) edit(c Command) (string, error) {

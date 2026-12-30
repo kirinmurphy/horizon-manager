@@ -15,7 +15,6 @@ test("a topic is made on the phone, filled, and shown in its list", async ({ pho
   await expect(list(page, "Home office", "To do")).toHaveText([/Measure the room/, /Choose a lamp/]);
   await closeTopic(page, "Home office");
   await expect(list(page, "Soon", "To do")).toHaveText([/Home office\s*2 ready/]);
-  await expect(tab(page, "Soon 2 to do")).toBeVisible();
 });
 
 test("a topic's row says how many tasks are ready", async ({ horizon, desktop }) => {
@@ -30,53 +29,53 @@ test("a topic's row says how many tasks are ready", async ({ horizon, desktop })
   await expect(card(page, "Trip").getByRole("list", { name: "Waiting for Book the train" }).getByRole("listitem")).toHaveText([/Print the tickets/]);
 });
 
-test("a topic's task is put in Now, completed in either place, and undone", async ({ horizon, phone }) => {
+test("a topic's task is put in Next, completed in either place, and undone", async ({ horizon, phone }) => {
   await horizon.topic("Home office", "soon", "Measure the room", "Choose a lamp");
   const page = await phone();
   await openTopic(page, "Soon", "Home office");
-  await menu(page, "Measure the room", "Put in Now");
+  await menu(page, "Measure the room", "Put in Next");
   const rows = list(page, "Home office", "To do");
-  await expect(rows).toHaveText([/Measure the room\s*In Now/, /Choose a lamp/]);
+  await expect(rows).toHaveText([/Measure the room\s*In Next/, /Choose a lamp/]);
   await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
-  await expect(rows.first()).not.toContainText("In Now");
-  await menu(page, "Measure the room", "Put in Now");
-  await expect(rows.first()).toContainText("In Now");
+  await expect(rows.first()).not.toContainText("In Next");
+  await menu(page, "Measure the room", "Put in Next");
+  await expect(rows.first()).toContainText("In Next");
   await closeTopic(page, "Home office");
 
-  await tab(page, "Now").tap();
-  await expect(list(page, "Now", "To do")).toHaveText([/Measure the room\s*Home office/]);
+  await tab(page, "Next").tap();
+  await expect(list(page, "Next", "To do")).toHaveText([/Measure the room\s*Home office/]);
   await page.getByRole("checkbox", { name: "Complete Measure the room" }).filter({ visible: true }).tap();
-  await expect(list(page, "Now", "Completed")).toHaveText([/Measure the room/]);
+  await expect(list(page, "Next", "Completed")).toHaveText([/Measure the room/]);
   await openTopic(page, "Soon", "Home office");
   await expect(list(page, "Home office", "Completed")).toHaveText([/Measure the room/]);
   await page.getByRole("checkbox", { name: "Reopen Measure the room" }).filter({ visible: true }).tap();
   await expect(rows).toHaveCount(2);
   await closeTopic(page, "Home office");
-  await tab(page, "Now").tap();
-  await expect(list(page, "Now", "To do")).toHaveText([/Measure the room/]);
+  await tab(page, "Next").tap();
+  await expect(list(page, "Next", "To do")).toHaveText([/Measure the room/]);
 
-  await menu(page, "Measure the room", "Take out of Now");
-  await expect(list(page, "Now", "To do")).toHaveCount(0);
+  await menu(page, "Measure the room", "Take out of Next");
+  await expect(list(page, "Next", "To do")).toHaveCount(0);
   await openTopic(page, "Soon", "Home office");
   await expect(rows).toHaveCount(2);
 });
 
-test("a task in Now can go to a topic and stay in Now, or leave it", async ({ horizon, desktop }) => {
+test("a task in Next can go to a topic and stay in Next, or leave it", async ({ horizon, desktop }) => {
   const { id } = await horizon.topic("Errands", "soon");
   const [alpha = "", bravo = "", charlie = ""] = await horizon.addNow("Alpha", "Bravo", "Charlie");
   const page = await desktop();
   const dialog = page.getByRole("dialog");
   await menu(page, "Alpha", "A topic…");
   await dialog.getByRole("button", { name: /^Errands/ }).click();
-  await expect(list(page, "Now", "To do").first()).toHaveText(/Alpha\s*Errands/);
+  await expect(list(page, "Next", "To do").first()).toHaveText(/Alpha\s*Errands/);
   await menu(page, "Bravo", "A topic…");
-  await dialog.getByLabel("Keep it in Now").uncheck();
+  await dialog.getByLabel("Keep it in Next").uncheck();
   await dialog.getByRole("button", { name: /^Errands/ }).click();
-  await expect(list(page, "Now", "To do")).toHaveText([/Alpha/, /Charlie/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Alpha/, /Charlie/]);
   await menu(page, "Charlie", "A topic…");
   await dialog.getByLabel("New topic").fill("Garden");
   await dialog.getByRole("button", { name: "Create and move" }).click();
-  await expect(list(page, "Now", "To do")).toHaveText([/Alpha/, /Charlie\s*Garden/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Alpha/, /Charlie\s*Garden/]);
   expect((await horizon.task(alpha)).task).toMatchObject({ home: { kind: "topic", topicId: id }, inNow: true });
   expect((await horizon.task(bravo)).task.inNow ?? false).toBe(false);
   expect((await horizon.task(charlie)).task.topic).toBe("Garden");
@@ -494,7 +493,7 @@ test("a row shows what its note links to", async ({ horizon, desktop }) => {
   });
   await horizon.act({ type: "create", text: "Choose a lamp", home: { kind: "now" }, note: "Warm light" });
   const page = await desktop();
-  const rows = list(page, "Now", "To do");
+  const rows = list(page, "Next", "To do");
   await expect(rows.first().getByRole("link")).toHaveCount(3);
   for (const kind of ["Google Maps", "YouTube", "Instagram"]) {
     const link = rows.getByRole("link", { name: `${kind} for Visit the museum` });
@@ -528,7 +527,6 @@ test("tasks sit under the one they wait for, even if that one waits too", async 
   const page = await phone();
   await openTopic(page, "Soon", "Trip");
   await expect(card(page, "Trip")).toContainText("1 waiting");
-  await expect(page.getByRole("button", { name: "2 waiting for Choose the dates" })).toHaveAttribute("aria-expanded", "true");
   await expect(await queue(page, "Trip", "Choose the dates")).toHaveText([/Book the train/, /Pack the bags/]);
   await expect(card(page, "Trip").getByRole("button", { name: "Actions for Pack the bags" })).toHaveCount(1);
 });

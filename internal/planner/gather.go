@@ -4,11 +4,11 @@ import "slices"
 
 // gather puts the two tasks of a new link in one topic, which is where the owner
 // follows what comes after what. A single task joins the topic of the other. Two
-// single ones get a topic named after the last task. Tasks of different topics
-// stay where the owner put them.
-func (p *Planner) gather(l *Link) {
+// single ones get a topic only when the owner gave a name for it. Tasks of
+// different topics stay where the owner put them.
+func (p *Planner) gather(l *Link, name *string) error {
 	if l.Released {
-		return
+		return nil
 	}
 	next, first := p.State.Tasks[l.TaskID], p.State.Tasks[l.PrereqID]
 	switch {
@@ -17,10 +17,15 @@ func (p *Planner) gather(l *Link) {
 		p.join(p.singlesAround(first), p.State.Topics[next.Home.TopicID])
 	case first.Home.Kind == InTopic:
 		p.join(p.singlesAround(next), p.State.Topics[first.Home.TopicID])
-	default:
+	case name != nil:
+		text, err := cleanText(name, "The topic name")
+		if err != nil {
+			return err
+		}
 		tasks := p.singlesAround(next)
-		p.join(tasks, p.topicFor(tasks, p.lastAfter(next, tasks)))
+		p.join(tasks, p.topicFor(tasks, text))
 	}
+	return nil
 }
 
 // singlesAround lists a single task with every other that it waits for or that
@@ -41,6 +46,16 @@ func (p *Planner) singlesAround(t *Task) []*Task {
 			}
 		}
 	}
+	p.firstThingsFirst(found)
+	return found
+}
+
+// firstThingsFirst puts each task after those of the others that it waits for.
+func (p *Planner) firstThingsFirst(tasks []*Task) {
+	waits, among := p.waits(), map[string]bool{}
+	for _, t := range tasks {
+		among[t.ID] = true
+	}
 	steps := map[string]int{}
 	var stepsBefore func(string) int
 	stepsBefore = func(id string) int {
@@ -49,48 +64,26 @@ func (p *Planner) singlesAround(t *Task) []*Task {
 		}
 		n := 0
 		for _, l := range waits.of[id] {
-			if !l.Released && seen[l.PrereqID] {
+			if !l.Released && among[l.PrereqID] {
 				n = max(n, stepsBefore(l.PrereqID)+1)
 			}
 		}
 		steps[id] = n
 		return n
 	}
-	slices.SortStableFunc(found, func(a, b *Task) int { return stepsBefore(a.ID) - stepsBefore(b.ID) })
-	return found
-}
-
-// lastAfter follows what waits for a task to the one that nothing else waits for.
-func (p *Planner) lastAfter(t *Task, among []*Task) *Task {
-	in := map[string]bool{}
-	for _, other := range among {
-		in[other.ID] = true
-	}
-	for {
-		var next *Task
-		for _, l := range p.linksFrom(t.ID) {
-			if !l.Released && in[l.TaskID] {
-				next = p.State.Tasks[l.TaskID]
-				break
-			}
-		}
-		if next == nil {
-			return t
-		}
-		t = next
-	}
+	slices.SortStableFunc(tasks, func(a, b *Task) int { return stepsBefore(a.ID) - stepsBefore(b.ID) })
 }
 
 // topicFor makes a topic that takes the place of the first of its tasks. It goes
 // in Eventually only when all of them are there.
-func (p *Planner) topicFor(tasks []*Task, last *Task) *Topic {
+func (p *Planner) topicFor(tasks []*Task, name string) *Topic {
 	list := Eventually
 	for _, t := range tasks {
 		if t.Home.Kind != Eventually {
 			list = Soon
 		}
 	}
-	topic := &Topic{ID: p.newID(), Name: last.Text, List: list, Position: p.endOf(Home{Kind: list})}
+	topic := &Topic{ID: p.newID(), Name: name, List: list, Position: p.endOf(Home{Kind: list})}
 	for _, t := range tasks {
 		if t.Home.Kind == list {
 			topic.Position = min(topic.Position, t.Position)

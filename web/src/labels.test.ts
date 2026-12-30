@@ -19,7 +19,7 @@ test("a page address names a home and back", () => {
   expect(homeKey(parseHome("soon"))).toBe("soon");
 });
 
-test("a task in Now from a topic is in both", () => {
+test("a task in Next from a topic is in both", () => {
   const topic = { kind: "topic", topicId: "a" } as const;
   const both = { ...task, home: topic, inNow: true };
   expect(isIn(both, { kind: "now" })).toBe(true);
@@ -86,20 +86,20 @@ test("history names lists, and topics by their current name", () => {
   const moved = { ...entry, action: "moved", from: "soon", to: "topic:a" };
   expect(historyLabel(moved, today, { a: "Brazil" })).toBe("Moved from Soon to Brazil");
   expect(historyLabel(moved, today, {})).toBe("Moved from Soon to a deleted topic");
-  expect(historyLabel({ ...entry, action: "created", to: "now" }, today, {})).toBe("Created in Now");
-  expect(historyLabel({ ...entry, action: "put_in_now", from: "topic:a", to: "topic:a" }, today, { a: "Brazil" })).toBe("Put in Now");
-  expect(historyLabel({ ...entry, action: "left_now", from: "now", to: "soon" }, today, {})).toBe("Left Now because it has to wait");
+  expect(historyLabel({ ...entry, action: "created", to: "now" }, today, {})).toBe("Created in Next");
+  expect(historyLabel({ ...entry, action: "put_in_now", from: "topic:a", to: "topic:a" }, today, { a: "Brazil" })).toBe("Put in Next");
+  expect(historyLabel({ ...entry, action: "left_now", from: "now", to: "soon" }, today, {})).toBe("Left Next because it has to wait");
   expect(historyLabel({ ...entry, action: "edited", data: { fields: ["text", "note"] } }, today, {})).toBe("Edited the text and the note");
 });
 
 test("history from before the lists keeps its dated cards", () => {
   const from = (card: string) => historyLabel({ ...entry, action: "converted", from: card, to: "now" }, today, {});
-  expect(from("day:2027-03-04")).toBe("Moved from its card to the new lists: from Tomorrow to Now");
+  expect(from("day:2027-03-04")).toBe("Moved from its card to the new lists: from Tomorrow to Next");
   const dated = { ...entry, action: "converted", from: "day:2027-03-12", to: "soon", data: { deadline: "2027-03-12" } };
   expect(historyLabel(dated, today, {})).toBe("Moved from its card to the new lists: from Fri, Mar 12 to Soon, with that day as its deadline");
   const inBoth = { ...entry, action: "converted", from: "day:2027-03-04", to: "topic:a", data: { inNow: true } };
-  expect(historyLabel(inBoth, today, { a: "Brazil" })).toBe("Moved from its card to the new lists: from Tomorrow to Brazil, and put in Now");
-  expect(from("week:2027-03-01")).toBe("Moved from its card to the new lists: from the week of Mar 1, 2027 to Now");
-  expect(from("month:2027-03-01")).toBe("Moved from its card to the new lists: from March 2027 to Now");
-  expect(from("someday")).toBe("Moved from its card to the new lists: from Someday to Now");
+  expect(historyLabel(inBoth, today, { a: "Brazil" })).toBe("Moved from its card to the new lists: from Tomorrow to Brazil, and put in Next");
+  expect(from("week:2027-03-01")).toBe("Moved from its card to the new lists: from the week of Mar 1, 2027 to Next");
+  expect(from("month:2027-03-01")).toBe("Moved from its card to the new lists: from March 2027 to Next");
+  expect(from("someday")).toBe("Moved from its card to the new lists: from Someday to Next");
 });

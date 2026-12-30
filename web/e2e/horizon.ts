@@ -165,7 +165,7 @@ export function list(page: Page, cardName: string, name: Part): Locator {
 }
 
 export async function menu(page: Page, task: string, ...path: string[]) {
-  // Now and a topic can both show a task.
+  // Next and a topic can both show a task.
   await page.getByRole("button", { name: `Actions for ${task}` }).filter({ visible: true }).first().click();
   // The menu is over the topic it was opened from.
   for (const name of path) await page.getByRole("dialog").last().getByRole("button", { name, exact: true }).click();
@@ -191,9 +191,9 @@ export async function typeDate(page: Page, month: string, day: string, year: str
   }
 }
 
-/** One group of the reminders that Now starts with. */
+/** One group of the reminders that Next starts with. */
 export function reminders(page: Page, group: "Did it come through?" | "Held up" | "Yearly dates"): Locator {
-  return card(page, "Now").getByRole("region", { name: group });
+  return card(page, "Next").getByRole("region", { name: group });
 }
 
 /** Opens the folded lines of one group of reminders, to show what can be answered. */
@@ -219,9 +219,13 @@ export async function closeTopic(page: Page, topic: string) {
 
 /** Shows the tasks behind another one, and returns their rows. From a list, that opens the topic they are in. */
 export async function queue(page: Page, cardName: string, task: string): Promise<Locator> {
-  const toggle = card(page, cardName).getByRole("button", { name: `waiting for ${task}` });
-  const opensTopic = (await toggle.getAttribute("aria-haspopup")) === "dialog";
-  if (opensTopic || (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  const count = card(page, cardName).getByText(`waiting for ${task}`);
+  await expect(count).toBeAttached();
+  const button = card(page, cardName).getByRole("button", { name: `waiting for ${task}` });
+  // An open topic always shows them.
+  const inTopic = (await button.count()) === 0;
+  const opensTopic = !inTopic && (await button.getAttribute("aria-haspopup")) === "dialog";
+  if (opensTopic || (!inTopic && (await button.getAttribute("aria-expanded")) === "false")) await button.click();
   const shown = opensTopic ? page.getByRole("dialog") : card(page, cardName);
   return shown.getByRole("list", { name: `Waiting for ${task}` }).getByRole("listitem");
 }

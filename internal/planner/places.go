@@ -98,9 +98,9 @@ func (p *Planner) refuseWaitingInNow(t *Task) error {
 		}
 		prereq := p.State.Tasks[l.PrereqID]
 		if prereq.Done {
-			return refuse(CodeBlocked, "It cannot go in Now yet: the wait after “"+prereq.Text+"” is not over.")
+			return refuse(CodeBlocked, "It cannot go in Next yet: the wait after “"+prereq.Text+"” is not over.")
 		}
-		return refuse(CodeBlocked, "It cannot go in Now yet: it waits for “"+prereq.Text+"”.")
+		return refuse(CodeBlocked, "It cannot go in Next yet: it waits for “"+prereq.Text+"”.")
 	}
 	return nil
 }

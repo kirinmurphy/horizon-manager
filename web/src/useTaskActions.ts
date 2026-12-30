@@ -1,16 +1,16 @@
-import type { Command, Home, ListView, Task } from "./api.ts";
+import type { Blocker, Command, Home, ListView, Task } from "./api.ts";
 import { homeName } from "./labels.ts";
 import type { Place } from "./order.ts";
 import { usePlanner, type Outcome } from "./usePlanner.ts";
 
 interface MoveOptions {
-  /** False takes a task that goes to a topic out of Now. */
+  /** False takes a task that goes to a topic out of Next. */
   inNow?: boolean;
   /** The name of a topic to create for the task. */
   newTopic?: string;
 }
 
-/** The actions that rows, menus and Now's reminders share. Each sends the
+/** The actions that rows, menus and Next's reminders share. Each sends the
  * revision of the task the owner was looking at. */
 export function useTaskActions() {
   const { board, act, notify } = usePlanner();
@@ -63,7 +63,7 @@ export function useTaskActions() {
     takeOutOfNow: (task: Task) =>
       undoable(
         task,
-        { command: { type: "move", home: task.home, inNow: false }, label: `Take “${task.text}” out of Now`, done: `Took “${task.text}” out of Now` },
+        { command: { type: "move", home: task.home, inNow: false }, label: `Take “${task.text}” out of Next`, done: `Took “${task.text}” out of Next` },
         undoMove,
       ),
 
@@ -74,6 +74,16 @@ export function useTaskActions() {
         { command: { type: "end_wait", linkId }, label: `“${prereqText}” came through`, done: `“${prereqText}” came through` },
         () => ({ type: "end_wait", linkId, undo: true }),
       ),
+
+    /** Stops a task from waiting for another. */
+    unlink: (task: Task, { linkId, prereqId, text, delay }: Blocker) => {
+      const done = `Unlinked “${task.text}” from “${text}”`;
+      return undoable(
+        task,
+        { command: { type: "unlink", linkId }, label: `Unlink “${task.text}” from “${text}”`, done },
+        () => ({ type: "link", prereqId, delay }),
+      );
+    },
 
     place: (task: Task, list: ListView, { beforeId, circled }: Place) =>
       act(

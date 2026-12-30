@@ -1,12 +1,12 @@
 import { useId, useState, type FormEvent } from "react";
-import type { Delay, Home, ListView, Task } from "./api.ts";
+import { api, type Blocker, type Delay, type Home, type ListView, type Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { blockerLabel, isHighlighted, isIn, LIST_NAMES, topicsOf } from "./labels.ts";
+import { blockerLabel, homeLabel, isHighlighted, isIn, LIST_NAMES, topicsOf } from "./labels.ts";
 import { useNavigation, type MenuStep } from "./navigation.ts";
 import { stepTarget } from "./order.ts";
 import { DelayFields, NO_DELAY, TaskPicker } from "./pickers.tsx";
-import { usePlanner } from "./usePlanner.ts";
+import { useLoaded, usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
@@ -23,6 +23,7 @@ export function TaskMenu({ task, list, start }: { task: Task; list: ListView | n
       {step === "follow-up" && <FollowUp task={task} />}
       {step === "wait-task" && <WaitForTask task={task} />}
       {step === "before" && <AddBefore task={task} />}
+      {step === "unlink" && <Unlink task={task} />}
       {step !== "actions" && step !== start && (
         <footer>
           <button type="button" onClick={() => setStep(start)}>
@@ -73,6 +74,11 @@ function Actions({ task, list, onStep }: { task: Task; list: ListView | null; on
       <button type="button" onClick={() => onStep("wait-task")}>
         Wait for another task…
       </button>
+      {(inTheWay(task).length > 0 || (task.dependents?.length ?? 0) > 0) && (
+        <button type="button" onClick={() => onStep("unlink")}>
+          Unlink…
+        </button>
+      )}
       <button type="button" className="danger" onClick={run(() => actions.remove(task))}>
         Remove
       </button>
@@ -80,12 +86,17 @@ function Actions({ task, list, onStep }: { task: Task; list: ListView | null; on
   );
 }
 
+/** The links that hold a task up. */
+function inTheWay(task: Task): Blocker[] {
+  return task.blockers?.filter((blocker) => !blocker.satisfied) ?? [];
+}
+
 /** Every place a task can go, one press each, except the one it is in. */
 function Move({ task, onStep }: { task: Task; onStep: (step: MenuStep) => void }) {
   const { open } = useNavigation();
   const { board } = usePlanner();
   const { move, takeOutOfNow } = useTaskActions();
-  const inTheWay = task.blockers?.find((blocker) => !blocker.satisfied);
+  const [first] = inTheWay(task);
   const reason = useId();
   const run = (action: () => Promise<unknown>) => () => {
     open(null);
@@ -99,15 +110,15 @@ function Move({ task, onStep }: { task: Task; onStep: (step: MenuStep) => void }
           <button
             type="button"
             disabled={task.status === "waiting"}
-            aria-describedby={inTheWay && reason}
+            aria-describedby={first && reason}
             onClick={run(() => move(task, { kind: "now" }))}
           >
-            Put in Now
+            Put in Next
           </button>
         )}
         {task.inNow && (
           <button type="button" onClick={run(() => takeOutOfNow(task))}>
-            Take out of Now
+            Take out of Next
           </button>
         )}
         {(["soon", "eventually"] as const)
@@ -121,9 +132,9 @@ function Move({ task, onStep }: { task: Task; onStep: (step: MenuStep) => void }
           {task.home.kind === "topic" ? "Another topic…" : "A topic…"}
         </button>
       </div>
-      {task.status === "waiting" && inTheWay && (
+      {task.status === "waiting" && first && (
         <p id={reason} className="muted">
-          It cannot go in Now yet. {blockerLabel(inTheWay, board.settings.timeZone)}
+          It cannot go in Next yet. {blockerLabel(first, board.settings.timeZone)}
         </p>
       )}
     </section>
@@ -148,7 +159,7 @@ function MoveToTopic({ task }: { task: Task }) {
       {inNow && (
         <label className="option">
           <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
-          Keep it in Now
+          Keep it in Next
         </label>
       )}
       {topics.length > 0 && (
@@ -184,11 +195,12 @@ function FollowUp({ task }: { task: Task }) {
   const { open } = useNavigation();
   const [text, setText] = useState("");
   const [delay, setDelay] = useState<Delay>(NO_DELAY);
-  const submit = useSubmit({ text, delay }, () => open(null));
+  const [topicName, setTopicName] = useState<string>();
+  const submit = useSubmit({ text, delay, topicName }, () => open(null));
   const save = (event: FormEvent) => {
     event.preventDefault();
     void submit(() =>
-      act({ type: "create", text, prereqId: task.id, delay }, `Add “${text}” after “${task.text}”`),
+      act({ type: "create", text, prereqId: task.id, delay, name: topicName }, `Add “${text}” after “${task.text}”`),
     );
   };
   return (
@@ -201,7 +213,7 @@ function FollowUp({ task }: { task: Task }) {
       <p className="preview">
         “{text || "The follow-up"}” waits for “{task.text}”
       </p>
-      <SharedTopic tasks={[task]} />
+      <SharedTopic tasks={[task]} name={topicName} onName={setTopicName} />
       <DelayFields value={delay} onChange={setDelay} />
       <footer>
         <ActionButton type="submit">Add follow-up</ActionButton>
@@ -222,18 +234,19 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
   const { open } = useNavigation();
   const { on } = useTaskActions();
   const [delay, setDelay] = useState<Delay>(NO_DELAY);
+  const [topicName, setTopicName] = useState<string>();
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         open(null);
-        void on(task, { type: "link", prereqId: prereq.id, delay }, `Make “${task.text}” wait for “${prereq.text}”`);
+        void on(task, { type: "link", prereqId: prereq.id, delay, name: topicName }, `Make “${task.text}” wait for “${prereq.text}”`);
       }}
     >
       <p className="preview">
         “{task.text}” waits for “{prereq.text}”
       </p>
-      <SharedTopic tasks={[task, prereq]} />
+      <SharedTopic tasks={[task, prereq]} name={topicName} onName={setTopicName} />
       <DelayFields value={delay} onChange={setDelay} />
       <footer>
         <button type="submit">Link them</button>
@@ -245,10 +258,62 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
   );
 }
 
-/** Says where linked tasks go, unless each has a topic already. */
-function SharedTopic({ tasks }: { tasks: Task[] }) {
-  if (tasks.every((task) => task.home.kind === "topic")) return null;
-  return <p className="muted">They will share a topic.</p>;
+/** Says which topic linked tasks will share, or offers to make one when none has any. */
+function SharedTopic({ tasks, name, onName }: { tasks: Task[]; name: string | undefined; onName: (name: string | undefined) => void }) {
+  const inTopic = tasks.filter((task) => task.home.kind === "topic");
+  if (tasks.length > 1 && inTopic.length === tasks.length) return null;
+  if (inTopic[0]) return <p className="muted">They will share the topic “{homeLabel(inTopic[0])}”.</p>;
+  return (
+    <div>
+      <label className="option">
+        <input type="checkbox" checked={name !== undefined} onChange={(event) => onName(event.target.checked ? "" : undefined)} />
+        Make a topic for them
+      </label>
+      {name !== undefined && (
+        <label>
+          Topic name
+          <input value={name} onChange={(event) => onName(event.target.value)} autoFocus pattern=".*\S.*" required maxLength={2000} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+/** Every link of a task, in either direction, to take away. */
+function Unlink({ task }: { task: Task }) {
+  const { open } = useNavigation();
+  const { unlink } = useTaskActions();
+  const { value: tasks } = useLoaded(api.tasks, "tasks");
+  const behind = tasks?.filter(({ id }) => task.dependents?.includes(id)) ?? [];
+  const links = [
+    ...inTheWay(task).map((blocker) => ({ next: task, blocker })),
+    ...behind.flatMap((next) => inTheWay(next).filter(({ prereqId }) => prereqId === task.id).map((blocker) => ({ next, blocker }))),
+  ];
+  return (
+    <section>
+      <h3>Unlink</h3>
+      {tasks && links.length === 0 && <p className="muted">It is not linked any more.</p>}
+      <ul className="links">
+        {links.map(({ next, blocker }) => (
+          <li key={blocker.linkId}>
+            <span>
+              “{next.text}” waits for “{blocker.text}”
+            </span>
+            <button
+              type="button"
+              aria-label={`Unlink “${next.text}” from “${blocker.text}”`}
+              onClick={() => {
+                open(null);
+                void unlink(next, blocker);
+              }}
+            >
+              Unlink
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /** Adds a task that this one waits for, such as getting an estimate. */
@@ -257,10 +322,11 @@ function AddBefore({ task }: { task: Task }) {
   const { on } = useTaskActions();
   const [text, setText] = useState("");
   const [deadline, setDeadline] = useState("");
-  const submit = useSubmit({ text, deadline }, () => open(null));
+  const [topicName, setTopicName] = useState<string>();
+  const submit = useSubmit({ text, deadline, topicName }, () => open(null));
   const save = (event: FormEvent) => {
     event.preventDefault();
-    void submit(() => on(task, { type: "create_before", text, deadline }, `Add “${text}” before “${task.text}”`));
+    void submit(() => on(task, { type: "create_before", text, deadline, name: topicName }, `Add “${text}” before “${task.text}”`));
   };
   return (
     <form onSubmit={save}>
@@ -276,7 +342,7 @@ function AddBefore({ task }: { task: Task }) {
       <p className="preview">
         “{task.text}” waits for “{text || "the new task"}”
       </p>
-      <SharedTopic tasks={[task]} />
+      <SharedTopic tasks={[task]} name={topicName} onName={setTopicName} />
       <footer>
         <ActionButton type="submit">Add task</ActionButton>
       </footer>

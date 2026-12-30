@@ -102,49 +102,51 @@ function AnnualForm({ entry, onDone }: { entry?: Annual; onDone?: () => void }) 
   };
   return (
     <form
-      className="inline"
+      className="annual-form"
       aria-label={entry ? `Edit ${entry.name}` : "Add a yearly date"}
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <label>
+      <label className="event">
         Event name
         <input value={name} placeholder="Sam Birthday" onChange={(event) => setName(event.target.value)} autoFocus={entry !== undefined} required maxLength={2000} />
       </label>
-      <label className="month">
-        Month
-        <select value={month} onChange={(event) => setMonth(Number(event.target.value))}>
-          {Array.from({ length: 12 }, (_, i) => (
-            <option key={i} value={i + 1}>
-              {monthName(i + 1)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="short">
-        Day
-        <input type="number" inputMode="numeric" min={1} max={31} value={day} onChange={(event) => setDay(Number(event.target.value))} required />
-      </label>
-      <label className="medium">
-        Days of notice
-        <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={365}
-          value={notice}
-          placeholder={`${board.settings.annualNotice}`}
-          onChange={(event) => setNotice(event.target.value)}
-        />
-      </label>
-      <ActionButton type="submit">{entry ? "Save" : "Add"}</ActionButton>
-      {entry && (
-        <button type="button" onClick={onDone}>
-          Cancel
-        </button>
-      )}
+      <div className="when">
+        <label>
+          Month
+          <select value={month} onChange={(event) => setMonth(Number(event.target.value))}>
+            {Array.from({ length: 12 }, (_, i) => (
+              <option key={i} value={i + 1}>
+                {monthName(i + 1)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="day">
+          Day
+          <input type="number" inputMode="numeric" min={1} max={31} value={day} onChange={(event) => setDay(Number(event.target.value))} required />
+        </label>
+        <label className="notice">
+          Days Notice
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={365}
+            value={notice}
+            placeholder={`${board.settings.annualNotice}`}
+            onChange={(event) => setNotice(event.target.value)}
+          />
+        </label>
+        <ActionButton type="submit">{entry ? "Save" : "Add"}</ActionButton>
+        {entry && (
+          <button type="button" className="icon quiet" aria-label="Cancel" title="Cancel" onClick={onDone}>
+            <Icon path={ICONS.close} />
+          </button>
+        )}
+      </div>
     </form>
   );
 }

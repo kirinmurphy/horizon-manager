@@ -1,13 +1,13 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { Home } from "../src/api.ts";
-import { card, closeTopic, details, drag, expect, list, menu, openReminders, openTopic, queue, reminders, tab, test, type Horizon } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, list, menu, openReminders, openTopic, openWaiting, queue, reminders, tab, test, type Horizon } from "./horizon.ts";
 
 // The fixed clock reads Wednesday 3 March 2027, 15:00 UTC.
 const NOW = { kind: "now" } as const;
 const SOON = { kind: "soon" } as const;
 const EVENTUALLY = { kind: "eventually" } as const;
 
-const row = (page: Page, text: string) => card(page, "Now").getByRole("listitem").filter({ hasText: text });
+const row = (page: Page, text: string) => card(page, "Next").getByRole("listitem").filter({ hasText: text });
 const highlighted = (page: Page, text: string) => page.locator(".task.highlighted", { hasText: text });
 const wake = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
@@ -20,31 +20,31 @@ async function finishedWait(horizon: Horizon) {
   return build;
 }
 
-test("a close deadline shows in Now while the task stays in its list", async ({ horizon, desktop }) => {
+test("a close deadline shows in Next while the task stays in its list", async ({ horizon, desktop }) => {
   const { tasks } = await horizon.topic("Trip", "eventually", "Book the train");
   const [book = ""] = tasks;
   await horizon.act({ type: "edit", taskId: book, rev: await horizon.rev(book), deadline: "2027-03-20" });
   await horizon.add(NOW, "Water the plants");
   const page = await desktop();
-  await expect(list(page, "Now", "To do")).toHaveText([/Water the plants/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Water the plants/]);
 
   horizon.setClock("2027-03-13T09:00:00Z");
   await wake(page);
-  await expect(list(page, "Now", "To do")).toHaveText([/Water the plants/, /Book the train.*Due Mar 20.*Trip/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Water the plants/, /Book the train.*Due Mar 20.*Trip/]);
   expect((await horizon.task(book)).task).toMatchObject({ home: { kind: "topic" } });
   await openTopic(page, "Eventually", "Trip");
   await expect(list(page, "Trip", "To do")).toHaveText([/Book the train/]);
   await closeTopic(page, "Trip");
 
-  // Completing it in Now completes it in its topic.
-  await tab(page, "Now").click();
+  // Completing it in Next completes it in its topic.
+  await tab(page, "Next").click();
   await page.getByRole("checkbox", { name: "Complete Book the train" }).filter({ visible: true }).click();
-  await expect(list(page, "Now", "Completed")).toHaveText([/Book the train/]);
+  await expect(list(page, "Next", "Completed")).toHaveText([/Book the train/]);
   await openTopic(page, "Eventually", "Trip");
   await expect(list(page, "Trip", "Completed")).toHaveText([/Book the train/]);
 });
 
-test("in Now, urgent tasks come first and other lists' tasks after its own", async ({ horizon, desktop }) => {
+test("in Next, urgent tasks come first and other lists' tasks after its own", async ({ horizon, desktop }) => {
   const add = (text: string, home: Home, deadline?: string) => horizon.act({ type: "create", text, home, deadline });
   await add("Return the books", SOON, "2027-03-03");
   await add("Pay the water bill", SOON, "2027-03-05");
@@ -52,7 +52,7 @@ test("in Now, urgent tasks come first and other lists' tasks after its own", asy
   await add("Send the letter", NOW, "2027-03-02");
   await add("Reply to the landlord", NOW, "2027-03-04");
   const page = await desktop();
-  const rows = list(page, "Now", "To do");
+  const rows = list(page, "Next", "To do");
   const order = [/Send the letter/, /Return the books.*Due today.*Soon/, /Find a glasses place/, /Reply to the landlord/, /Pay the water bill.*Due Friday.*Soon/];
   await expect(rows).toHaveText(order);
   await expect(page.locator(".task.highlighted:visible")).toHaveText([/Send the letter/, /Return the books/]);
@@ -73,9 +73,9 @@ test("lists have no headings of their own, whatever they hold", async ({ horizon
   const [book = ""] = tasks;
   await horizon.act({ type: "complete", taskId: book, rev: await horizon.rev(book) });
   const page = await desktop();
-  await expect(list(page, "Now", "To do")).toHaveCount(2);
-  await expect(list(page, "Now", "Completed")).toHaveCount(1);
-  await expect(card(page, "Now").getByRole("heading")).toHaveCount(0);
+  await expect(list(page, "Next", "To do")).toHaveCount(2);
+  await expect(list(page, "Next", "Completed")).toHaveCount(1);
+  await expect(card(page, "Next").getByRole("heading")).toHaveCount(0);
   await openTopic(page, "Soon", "Trip");
   await expect(list(page, "Trip", "Completed")).toHaveCount(1);
   await expect(card(page, "Trip").getByRole("heading")).toHaveText(["Trip"]);
@@ -107,9 +107,9 @@ test("a deadline passes back through the tasks that must come first", async ({ h
   await horizon.act({ type: "create", text: "Build the desk", prereqId: order, deadline: "2027-03-12" });
   const page = await desktop();
   // Three days are left between tasks unless the wait itself is longer.
-  await expect(list(page, "Now", "To do")).toHaveText([/Measure the room\s*Due Saturday\s*2 waiting/]);
-  await expect(list(page, "Now", "To do")).not.toContainText("for Order the desk");
-  await expect(await queue(page, "Now", "Measure the room")).toHaveText([
+  await expect(list(page, "Next", "To do")).toHaveText([/Measure the room\s*Due Saturday\s*2 waiting/]);
+  await expect(list(page, "Next", "To do")).not.toContainText("for Order the desk");
+  await expect(await queue(page, "Next", "Measure the room")).toHaveText([
     /Order the desk.*Due Tuesday/,
     /Build the desk.*Due Mar 12/,
   ]);
@@ -160,21 +160,68 @@ test("short details share the line of their task until there is no room", async 
   await horizon.act({ type: "edit", taskId: id, rev: await horizon.rev(id), deadline: "2027-03-03" });
   const page = await phone();
   const bottoms = async () => {
-    const text = await card(page, "Now").getByRole("button", { name: "Buy stamps", exact: true }).boundingBox();
-    const deadline = await card(page, "Now").getByText("Due today").boundingBox();
-    const topic = await card(page, "Now").getByText("Errands").boundingBox();
+    const text = await card(page, "Next").getByRole("button", { name: /^Buy stamps/ }).boundingBox();
+    const deadline = await card(page, "Next").getByText("Due today").boundingBox();
+    const topic = await card(page, "Next").getByText("Errands").boundingBox();
     if (!text || !deadline || !topic) throw new Error("not shown");
     return { text: text.y + text.height, deadline: deadline.y + deadline.height, topic: topic.y + topic.height };
   };
 
   // Fonts differ in width between systems, so leave room to spare, then far too little.
-  await page.setViewportSize({ width: 560, height: 800 });
+  await page.setViewportSize({ width: 700, height: 800 });
   const wide = await bottoms();
   expect(wide.deadline).toBeLessThanOrEqual(wide.text);
   expect(wide.topic).toBeLessThanOrEqual(wide.text);
-  await page.setViewportSize({ width: 240, height: 800 });
+  await horizon.act({ type: "edit", taskId: id, rev: await horizon.rev(id), text: "Buy stamps for all of the letters and the parcels" });
+  await wake(page);
+  // The topic stays beside the name, and the date goes below it.
+  await page.setViewportSize({ width: 520, height: 800 });
+  const medium = await bottoms();
+  expect(medium.deadline).toBeGreaterThan(medium.text);
+  expect(medium.topic).toBeLessThanOrEqual(medium.text);
+  // On a phone, the name has its row and the rest shares the next one.
+  await page.setViewportSize({ width: 375, height: 800 });
   const narrow = await bottoms();
-  expect(narrow.topic).toBeGreaterThan(narrow.text);
+  expect(narrow.deadline).toBeGreaterThan(narrow.text);
+  expect(Math.abs(narrow.topic - narrow.deadline)).toBeLessThan(6);
+});
+
+test("rows reach both edges of their list and of an open topic", async ({ horizon, phone, desktop }) => {
+  await horizon.addNow("Alpha");
+  await horizon.topic("Trip", "soon", "Pack");
+  for (const page of [await phone(), await desktop()]) {
+    const edges = async (name: string) => {
+      const box = await card(page, name).boundingBox();
+      const line = await list(page, name, "To do").first().boundingBox();
+      if (!box || !line) throw new Error("not shown");
+      expect([line.x, line.width]).toEqual([box.x, box.width]);
+      return box.width;
+    };
+    const width = await edges("Next");
+    await openTopic(page, "Soon", "Trip");
+    expect(await edges("Trip")).toBeCloseTo(width * 0.9, 0);
+  }
+});
+
+test("the form for a yearly date takes one row, or two when there is little room", async ({ phone, desktop }) => {
+  for (const [page, rows] of [[await phone(), 2], [await desktop(), 1]] as const) {
+    await tab(page, "Annually").click();
+    const form = card(page, "Annually").getByRole("form", { name: "Add a yearly date" });
+    const box = async (part: Locator) => (await part.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    const [name, month, notice, add] = [
+      await box(form.getByLabel("Event name")),
+      await box(form.getByLabel("Month")),
+      await box(form.getByLabel("Days Notice")),
+      await box(form.getByRole("button", { name: "Add" })),
+    ];
+    const whole = await box(form);
+    expect(Math.abs(add.y - month.y)).toBeLessThan(6);
+    expect(Math.abs(notice.y - month.y)).toBeLessThan(6);
+    expect(add.x + add.width).toBeCloseTo(whole.x + whole.width, 0);
+    if (rows === 1) expect(Math.abs(name.y - month.y)).toBeLessThan(6);
+    else expect(name.width).toBeCloseTo(whole.width, 0);
+    expect(name.width).toBeGreaterThan(month.width + notice.width);
+  }
 });
 
 test("a finished wait asks before the next task can start", async ({ horizon, phone }) => {
@@ -182,19 +229,17 @@ test("a finished wait asks before the next task can start", async ({ horizon, ph
   const page = await phone();
   const asks = reminders(page, "Did it come through?");
   await expect(asks).toContainText("Did “Order the desk” come through?");
-  await openTopic(page, "Soon", "Build the desk");
-  await expect(list(page, "Build the desk", "Waiting")).toHaveText([/Build the desk/]);
-  await closeTopic(page, "Build the desk");
+  await openWaiting(page, "Soon");
+  await expect(list(page, "Soon", "Waiting")).toHaveText([/Build the desk/]);
 
-  await tab(page, "Now").tap();
+  await tab(page, "Next").tap();
   await openReminders(page, "Did it come through?");
   await asks.getByRole("button", { name: "Yes, “Order the desk” came through" }).tap();
   await expect(asks).toHaveCount(0);
-  await openTopic(page, "Soon", "Build the desk");
-  await expect(list(page, "Build the desk", "To do")).toHaveText([/Build the desk\s*Ready/]);
-  await closeTopic(page, "Build the desk");
+  await tab(page, "Soon").tap();
+  await expect(list(page, "Soon", "To do")).toHaveText([/Build the desk\s*Ready/]);
   await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
-  await tab(page, "Now").tap();
+  await tab(page, "Next").tap();
   await expect(asks).toBeVisible();
 });
 
@@ -270,7 +315,7 @@ test("the keyboard keeps its place when a wait is given more time", async ({ hor
   await asks.getByRole("button", { name: "More time for “Order the desk”" }).press("Enter");
   await asks.getByRole("button", { name: "Save date" }).press("Enter");
   await expect(asks).toHaveCount(0);
-  await expect(tab(page, "Now")).toBeFocused();
+  await expect(tab(page, "Next")).toBeFocused();
 });
 
 test("a question about a wait shows the date of the task behind it", async ({ horizon, desktop }) => {
@@ -284,7 +329,7 @@ test("a question about a wait shows the date of the task behind it", async ({ ho
 
 test("the button that adds a task keeps its word whole", async ({ phone, desktop }) => {
   for (const page of [await phone(), await desktop()]) {
-    const add = card(page, "Now").getByRole("button", { name: "Add", exact: true });
+    const add = card(page, "Next").getByRole("button", { name: "Add", exact: true });
     const lines = await add.evaluate((button) => {
       const text = document.createRange();
       text.selectNodeContents(button);
@@ -305,7 +350,7 @@ test("a task that waits with a close date says what holds it up", async ({ horiz
   await openReminders(page, "Held up");
   await held.getByRole("button", { name: "It came through, “Order the desk” came through" }).click();
   await expect(held).toHaveCount(0);
-  await expect(list(page, "Now", "To do")).toHaveText([/Build the desk/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Build the desk/]);
 });
 
 /** Adds a task that has to wait a day after others, which are done. */
@@ -349,13 +394,13 @@ test("the keyboard goes on to what else holds a task up", async ({ horizon, desk
   await expect(got("Estimate")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(held).toHaveCount(0);
-  await expect(tab(page, "Now")).toBeFocused();
+  await expect(tab(page, "Next")).toBeFocused();
 });
 
 test("the keyboard keeps its place in a task as what it used goes away", async ({ horizon, desktop }) => {
   await finishedWait(horizon);
   const page = await desktop();
-  await openTopic(page, "Soon", "Build the desk");
+  await openWaiting(page, "Soon");
   const dialog = await details(page, "Build the desk");
   const wait = dialog.getByRole("button", { name: "Open “Order the desk”" });
   await dialog.getByRole("button", { name: "Change wait" }).press("Enter");
@@ -380,7 +425,7 @@ test("the keyboard keeps its place as a task is reopened", async ({ horizon, des
   const page = await desktop();
   const dialog = await details(page, "Alpha");
   await dialog.getByRole("button", { name: "Reopen" }).press("Enter");
-  await expect(dialog.getByRole("button", { name: "Show in Now" })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Show in Next" })).toBeFocused();
 });
 
 test("a task that must come first is an ordinary one, with a date of its own", async ({ horizon, desktop }) => {
@@ -391,14 +436,15 @@ test("a task that must come first is an ordinary one, with a date of its own", a
   await form.getByLabel("Task to do first").fill("Get the second estimate");
   await form.getByLabel("Deadline").fill("2027-03-05");
   await expect(form).toContainText("“Compare quotes” waits for “Get the second estimate”");
-  await expect(form).toContainText("They will share a topic.");
+  await form.getByLabel("Make a topic for them").check();
+  await form.getByLabel("Topic name").fill("New roof");
   await form.getByRole("button", { name: "Add task" }).click();
-  // The task that has to wait leaves Now, and the one before it shows there for its date.
-  await expect(list(page, "Now", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*1 waiting.*Compare quotes/]);
+  // The task that has to wait leaves Next, and the one before it shows there for its date.
+  await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*1 waiting.*New roof/]);
 
-  await expect(await queue(page, "Now", "Get the second estimate")).toHaveText([/Compare quotes/]);
-  await card(page, "Compare quotes").getByRole("checkbox", { name: "Complete Get the second estimate" }).click();
-  await expect(list(page, "Compare quotes", "To do")).toHaveText([/Compare quotes\s*Ready/]);
+  await expect(await queue(page, "Next", "Get the second estimate")).toHaveText([/Compare quotes/]);
+  await card(page, "New roof").getByRole("checkbox", { name: "Complete Get the second estimate" }).click();
+  await expect(list(page, "New roof", "To do")).toHaveText([/Compare quotes\s*Ready/]);
 });
 
 test("a yearly date is added, reminds before its day, and is ticked off", async ({ horizon, phone }) => {
@@ -408,21 +454,21 @@ test("a yearly date is added, reminds before its day, and is ticked off", async 
   await form.getByLabel("Event name").fill("Robin Birthday");
   await form.getByLabel("Month").selectOption("3");
   await form.getByLabel("Day", { exact: true }).fill("10");
-  await form.getByLabel("Days of notice").fill("4");
+  await form.getByLabel("Days Notice").fill("4");
   await form.getByRole("button", { name: "Add" }).tap();
   await expect(list(page, "Annually", "Yearly dates")).toHaveText(["Robin BirthdayMarch 10"]);
 
-  await tab(page, "Now").tap();
+  await tab(page, "Next").tap();
   const due = reminders(page, "Yearly dates");
   await expect(due).toHaveCount(0);
   horizon.setClock("2027-03-06T09:00:00Z");
   await wake(page);
   await due.getByRole("checkbox", { name: "Done: Robin Birthday is Wednesday" }).tap();
   await expect(due).toHaveCount(0);
-  await expect(list(page, "Now", "Completed")).toHaveText([/Robin Birthday is Wednesday/]);
+  await expect(list(page, "Next", "Completed")).toHaveText([/Robin Birthday is Wednesday/]);
   horizon.setClock("2027-03-10T09:00:00Z");
   await wake(page);
-  await expect(list(page, "Now", "Completed")).toHaveCount(0);
+  await expect(list(page, "Next", "Completed")).toHaveCount(0);
   await expect(due).toHaveCount(0);
 });
 
@@ -445,10 +491,10 @@ test("yearly dates are ticked off like tasks", async ({ horizon, phone }) => {
   await horizon.act({ type: "save_annual", name: "Robin Birthday", month: 3, day: 3 });
   await horizon.act({ type: "save_annual", name: "Dan and Em Anniversary", month: 3, day: 4 });
   const page = await phone();
-  await card(page, "Now").getByText("Dan and Em Anniversary is tomorrow").tap();
+  await card(page, "Next").getByText("Dan and Em Anniversary is tomorrow").tap();
   await expect(page.getByRole("status")).toContainText("Checked off Dan and Em Anniversary");
-  const ticks = card(page, "Now").getByRole("checkbox", { name: /^Done: / });
-  const done = list(page, "Now", "Completed");
+  const ticks = card(page, "Next").getByRole("checkbox", { name: /^Done: / });
+  const done = list(page, "Next", "Completed");
   await expect(done).toHaveText([/Dan and Em Anniversary is tomorrow/]);
   await page.getByRole("button", { name: "Undo" }).tap();
   await expect(done).toHaveCount(0);
@@ -481,15 +527,15 @@ test("a row outside its topic gives one date, and its count opens the topic in p
   await horizon.act({ type: "edit", taskId: photos, rev: await horizon.rev(photos), deadline: "2027-03-09" });
   await horizon.act({ type: "create", text: "Apply for the visa", home, prereqId: photos, deadline: "2027-03-08" });
   const page = await desktop();
-  const inNow = list(page, "Now", "To do");
+  const inNow = list(page, "Next", "To do");
   await expect(inNow).toHaveText([/^\s*Get passport photos\s*Due Friday\s*1 waiting for Get passport photos\s*Trip\s*⋯\s*⠿\s*$/]);
 
-  const count = card(page, "Now").getByRole("button", { name: "1 waiting for Get passport photos" });
+  const count = card(page, "Next").getByRole("button", { name: "1 waiting for Get passport photos" });
   await count.press("Enter");
   await expect(list(page, "Trip", "To do").first()).toContainText("Due Friday for Apply for the visa");
   await expect(list(page, "Trip", "To do").first()).toContainText("Due Tuesday");
   await closeTopic(page, "Trip");
-  await expect(card(page, "Now")).toBeVisible();
+  await expect(card(page, "Next")).toBeVisible();
   await expect(count).toBeFocused();
 });
 
@@ -528,10 +574,10 @@ test("a completed task from a past day is found in Settings, and reopens in its 
   await horizon.addNow("Send the parcel");
   const page = await phone();
   await page.getByRole("checkbox", { name: "Complete Send the parcel" }).tap();
-  await expect(list(page, "Now", "Completed")).toHaveCount(1);
+  await expect(list(page, "Next", "Completed")).toHaveCount(1);
   horizon.setClock("2027-03-05T09:00:00Z");
   await page.reload();
-  await expect(list(page, "Now", "Completed")).toHaveCount(0);
+  await expect(list(page, "Next", "Completed")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Settings" }).tap();
   await page.getByRole("dialog").getByText("Completed tasks").tap();
@@ -539,18 +585,18 @@ test("a completed task from a past day is found in Settings, and reopens in its 
   await page.getByRole("button", { name: "Send the parcel" }).tap();
   const dialog = page.getByRole("dialog", { name: "Task" });
   await dialog.getByRole("button", { name: "Reopen" }).tap();
-  await expect(dialog.getByText("To do in Now")).toBeVisible();
+  await expect(dialog.getByText("To do in Next")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).tap();
-  await expect(list(page, "Now", "To do")).toHaveText([/Send the parcel/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Send the parcel/]);
 });
 
-test("unfinished work stays in Now overnight, without questions", async ({ horizon, desktop }) => {
+test("unfinished work stays in Next overnight, without questions", async ({ horizon, desktop }) => {
   await horizon.addNow("Research a laptop");
   const page = await desktop();
   for (const day of ["04", "05", "15"]) {
     horizon.setClock(`2027-03-${day}T09:00:00Z`);
     await page.reload();
-    await expect(card(page, "Now").getByRole("listitem")).toHaveText([/Research a laptop/]);
+    await expect(card(page, "Next").getByRole("listitem")).toHaveText([/Research a laptop/]);
   }
 });
 
@@ -559,7 +605,7 @@ test("a desktop shows one list at a time too", async ({ horizon, desktop }) => {
   const page = await desktop();
   const cards = page.locator(".card:visible");
   await expect(cards).toHaveCount(1);
-  await expect(card(page, "Now")).toBeVisible();
+  await expect(card(page, "Next")).toBeVisible();
   await tab(page, "Eventually").click();
   await expect(cards).toHaveCount(1);
   await expect(card(page, "Eventually")).toBeVisible();
@@ -594,7 +640,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(page.getByRole("dialog").getByRole("heading", { level: 3 }).first()).toBeVisible();
     expect(await faint(), "Settings").toEqual([]);
     await page.getByRole("button", { name: "Close" }).click();
-    await tab(page, "Now").click();
+    await tab(page, "Next").click();
     await details(page, "Send the letter");
     expect(await faint(), "a task").toEqual([]);
     await context.close();

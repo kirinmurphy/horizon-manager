@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ListView, Task } from "./api.ts";
+import { Icon, ICONS } from "./icons.tsx";
 import { isHighlighted } from "./labels.ts";
 import { inShownOrder, rowsOf, taskRow } from "./order.ts";
 import { TaskRow } from "./TaskRow.tsx";
@@ -25,7 +26,7 @@ export function TaskLists({ list, alsoDone = [] }: { list: ListView; alsoDone?: 
       {waiting.length > 0 && (
         <details className="waiting" open={list.home.kind === "topic"}>
           <summary>
-            <span aria-hidden="true">⏳</span> {waiting.length} waiting
+            <Icon path={ICONS.hourglass} /> {waiting.length} waiting
           </summary>
           <ul className="tasks" aria-label="Waiting">
             {rows(waiting)}

@@ -118,17 +118,7 @@ func TestCardsBecomeLists(t *testing.T) {
 		if held == inNow {
 			held = inSoon
 		}
-		// Tasks that wait for each other now share a topic, in the list of the free one.
-		if topic := r.task("free").Home; topic.Kind == planner.InTopic {
-			list := held
-			if c.want == inNow {
-				equal(t, what+" stays in Now", r.task("free").InNow, true)
-			}
-			equal(t, what+" topic", []any{r.topic(topic).Topic.Name, r.topic(topic).Topic.List, r.task("held").Home}, []any{"Text of held", list.Kind, topic})
-		} else {
-			t.Fatalf("%s: linked tasks are apart", what)
-		}
-		for id, want := range map[string]planner.Home{"dated": c.want, "done": c.want, "removed": c.want} {
+		for id, want := range map[string]planner.Home{"free": c.want, "held": held, "dated": c.want, "done": c.want, "removed": c.want} {
 			equal(t, what+" "+id, r.task(id).Home, want)
 		}
 		equal(t, what+" deadline", r.task("free").Deadline, c.deadline)
@@ -225,9 +215,9 @@ func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
 				t.Fatal(err)
 			}
 			equal(t, "records", []int{len(e.Tasks), len(e.Links), len(e.Annual), len(e.Contacts), len(e.Topics)},
-				[]int{3, 1, 2, 1, 1})
+				[]int{3, 1, 2, 1, 0})
 			equal(t, "what a removed task waited for", e.Tasks["gone"].Note, "Waited for a reply")
-			equal(t, "events", len(e.History), 3+3+3)
+			equal(t, "events", len(e.History), 3+3)
 			equal(t, "settings", e.Settings, planner.Settings{TimeZone: testZone, DueSoonDays: 9, GapDays: 3, AnnualNotice: 4})
 			equal(t, "birthday", *e.Annual["b"], planner.Annual{ID: "b", Name: "Sam Example Birthday", Month: 3, Day: 5,
 				SettledFor: "2027-03-05", Rev: e.Annual["b"].Rev})
@@ -243,7 +233,7 @@ func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
 		}
 		check(r.s)
 		history := r.detail("second").History
-		last := history[len(history)-2] // before it joined its topic
+		last := history[len(history)-1]
 		equal(t, "converted entry", []any{last.Action, last.Source, last.From, last.To}, []any{"converted", planner.Rule, "day:2027-03-03", "soon"})
 		equal(t, "old entry", history[1].From, "day:2027-03-01")
 		equal(t, "retry", r.do(planner.Command{ID: "old-action", Type: "complete", TaskID: "second"}).Duplicate, true)
@@ -297,7 +287,7 @@ func TestTheTypeOfAYearlyDateJoinsItsName(t *testing.T) {
 	equal(t, "own notice", *r.annual()[0].Notice, 4)
 }
 
-func TestOutsideWaitsBecomeTasksAndLinkedTasksShareATopic(t *testing.T) {
+func TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	trip := r.newTopic("Trip", planner.Eventually)
 	roofer := r.add(inSoon, "Choose a roofer")
@@ -335,18 +325,17 @@ func TestOutsideWaitsBecomeTasksAndLinkedTasksShareATopic(t *testing.T) {
 	}
 	r.open()
 
-	topic := r.task(roofer).Home
-	v := r.topic(topic)
-	equal(t, "topic", []any{v.Topic.Name, v.Topic.List}, []any{"Choose a roofer", "soon"})
-	estimate := v.Open[0]
-	equal(t, "ordinary task", []any{len(v.Open), estimate.Text, estimate.Deadline, ids(v.Waiting)}, []any{1, "Get the second estimate", "2027-03-05", []string{roofer}})
+	r.wantHome(roofer, inSoon)
+	estimate := r.task(r.task(roofer).Blockers[0].PrereqID)
+	equal(t, "ordinary task", []any{estimate.Text, estimate.Deadline, estimate.Home, r.task(roofer).Status}, []any{"Get the second estimate", "2027-03-05", inSoon, "waiting"})
 	complete(r, estimate.ID)
 	equal(t, "freed", r.task(roofer).Status, "open")
 
 	r.wantHome(bags, trip)
 	equal(t, "still in Now", ids(r.list(inNow).Open), []string{bags})
-	eaten := r.topic(r.task(bake).Home)
-	equal(t, "kept in Eventually", []any{eaten.Topic.Name, eaten.Topic.List, ids(eaten.Waiting)}, []any{"Eat", "eventually", []string{eat}})
+	r.wantHome(bake, inEventually)
+	r.wantHome(eat, inEventually)
+	equal(t, "no new topics", []int{len(r.list(inSoon).Topics), len(r.list(inEventually).Topics)}, []int{0, 1})
 	r.wantHome(alone, inSoon)
 	equal(t, "nothing new to wait for", r.task(alone).Status, "open")
 	equal(t, "note", r.task(finished).Note, "By the door\nWaited for the paint")

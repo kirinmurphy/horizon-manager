@@ -7,7 +7,7 @@ import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useFocusOnShown, useFocusRecovery } from "./focus.ts";
 import { isHighlighted, LIST_NAMES, topicsOf } from "./labels.ts";
-import { Icon, ICONS } from "./icons.tsx";
+import { Icon, ICONS, Logo } from "./icons.tsx";
 import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { NavigationProvider, type Navigation, type Overlay } from "./navigation.ts";
@@ -157,7 +157,7 @@ function Planner({ board }: { board: Board }) {
     <NavigationProvider value={navigation}>
       <header className="top">
         <h1>
-          <img src="/icon.svg" alt="Horizon" width="36" height="36" />
+          <Logo />
         </h1>
         <button type="button" className="icon quiet" aria-label="Settings" title="Settings" onClick={() => open({ kind: "data" })}>
           <Icon path={ICONS.settings} />
@@ -165,22 +165,19 @@ function Planner({ board }: { board: Board }) {
       </header>
       {top ? createPortal(<Messages />, top) : <Messages />}
       <nav className="tabs" aria-label="Lists">
-        {(Object.keys(TABS) as Tab[]).map((tab) => {
-          const count = board.lists.find(({ home }) => home.kind === tab)?.count ?? 0;
-          return (
-            <button
-              key={tab}
-              type="button"
-              aria-current={tab === active ? "page" : undefined}
-              className={dropKey === tab ? "drop-here" : undefined}
-              data-kind={tab}
-              data-drop-key={tab === "annually" ? undefined : tab}
-              onClick={() => show(tab)}
-            >
-              {TABS[tab]} {count > 0 && <small aria-label={`${count} to do`}>{count}</small>}
-            </button>
-          );
-        })}
+        {(Object.keys(TABS) as Tab[]).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            aria-current={tab === active ? "page" : undefined}
+            className={dropKey === tab ? "drop-here" : undefined}
+            data-kind={tab}
+            data-drop-key={tab === "annually" ? undefined : tab}
+            onClick={() => show(tab)}
+          >
+            {TABS[tab]}
+          </button>
+        ))}
       </nav>
       <main className="board">
         {board.lists.map((list) => {

@@ -84,7 +84,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 
 ## Use it every day
 
-**Lists.** Work lives in one of three lists, named for how soon you want it done: **Now**, **Soon** and
+**Lists.** Work lives in one of three lists, named for how soon you want it done: **Next**, **Soon** and
 **Eventually**. A fourth, **Annually**, holds yearly dates. One list shows at a time, and the tabs switch between
 them. A task stays where you put it until you move it.
 
@@ -97,6 +97,7 @@ them. A task stays where you put it until you move it.
 | Move | ⋯ menu, or drag the handle to a tab or a topic | ⋯ menu, or drag the row to a tab or a topic |
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
 | Add a task that has to be done first | ⋯ menu | ⋯ menu |
+| Unlink two tasks | ⋯ menu of either one | ⋯ menu of either one |
 | See details, note and history | Tap the task | Click the task |
 
 Pressing `m` on a task opens its menu. Completing, moving and removing all offer Undo. Highlighted tasks go first:
@@ -111,33 +112,34 @@ has a ring that turns green as its tasks are done, and closes when all of them a
 many tasks are ready to start.
 
 Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list with their ⋯ menu. You
-can also put one of them in Now: it is still one task, shown in both places. When everything in a topic is done, it
+can also put one of them in Next: it is still one task, shown in both places. When everything in a topic is done, it
 offers to archive itself. Drag a topic to put it in order or in the other list, or use its ⋯ menu. Archiving a topic
 with open tasks asks whether to keep or remove them. Settings lists archived topics, to restore or delete.
 
-Tasks that wait for each other share a topic. When you link two tasks and one is in a topic, the other joins it. When
-neither is, they get a new topic, named after the last task, which you can rename. Tasks in different topics stay where
-they are, and a task in Now that can start stays there too.
+When you link two tasks and one is in a topic, the other joins it. When neither is, they stay where they are, unless you
+choose to make a topic for them and name it. Tasks in different topics stay where they are too, and so does a task in
+Next that can start.
 
-**Deadlines** do not move a task. From seven days ahead, a task you can start also shows in Now, with the list or topic
-it lives in. It comes after Now's own tasks, by date, and cannot be reordered there. Tasks show the time that is left,
+**Deadlines** do not move a task. From seven days ahead, a task you can start also shows in Next, with the list or topic
+it lives in. It comes after Next's own tasks, by date, and cannot be reordered there. Tasks show the time that is left,
 such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by itself,
 so it goes first. Point at the text, or open the task, for the exact deadline.
 
 **Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
-such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Now until its turn comes, and its
-menu says what is in the way. If a task in Now starts to wait, it leaves Now and stays in its topic. A task that others
-wait for shows how many. Press that to open their topic. If you take a waiting task out of its topic, its list shows it
-in a folded line at the end, such as “1 waiting”.
+such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
+menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
+has none. A task that others wait for shows how many, beside an hourglass. Press that to open their topic, or to show
+them below the task when it has none. A waiting task can itself have others waiting for it, to any depth. A waiting task
+whose list does not show what it waits for is in a folded line at the end, such as “1 waiting”.
 
 - **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
-  while 24 hours means exactly that. When the time is up, Now asks whether it came through, in one line that opens to
+  while 24 hours means exactly that. When the time is up, Next asks whether it came through, in one line that opens to
   show the answers. **Yes** frees the next task, and **More time** asks again on a day you choose. Nothing is freed
   until you say so. A link with no wait frees the next task at once, and it shows **Ready**.
 - **Worked-out dates.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
   three days, or the wait if that is longer, between one and the next. It shows as “Due Friday”, and in the topic as
-  “Due Friday for Order the desk”. It brings a task into Now like a deadline.
-- **Held up.** When a task's date is close and it still waits for a set time, Now shows it as a folded line. Open the
+  “Due Friday for Order the desk”. It brings a task into Next like a deadline.
+- **Held up.** When a task's date is close and it still waits for a set time, Next shows it as a folded line. Open the
   line to say that what it waits for has come.
 - **At risk** means that the waits still ahead of a task end after its date. A wait in hours counts as whole days
   here and for worked-out dates, so an hour counts as a day until it starts.
@@ -145,11 +147,11 @@ in a folded line at the end, such as “1 waiting”.
 **Notes.** Each task can hold a note. Web addresses in it become links, and the row shows an icon for each of the first
 three: Google Maps, Apple Maps, YouTube, Instagram or any other page.
 
-**Annually** lists yearly dates by name, such as “Sam Birthday”, next one first. A date within a week stands out. Now
+**Annually** lists yearly dates by name, such as “Sam Birthday”, next one first. A date within a week stands out. Next
 shows each one from two days before, or the notice you give it, until you check it off or the day ends. February 29
 shows on February 28 in other years.
 
-Reminders appear only inside Horizon. Settings has how many days ahead a deadline shows in Now, the days between waiting
+Reminders appear only inside Horizon. Settings has how many days ahead a deadline shows in Next, the days between waiting
 tasks, and the notice for yearly dates.
 
 **Days** start at midnight in the planning time zone, on every device, even when your phone is elsewhere.
@@ -345,7 +347,7 @@ directory. That file contains your tasks, so keep it private.
 
 | In the Python planner | In v1 |
 | --- | --- |
-| `today`, `this-week` | Now |
+| `today`, `this-week` | Next |
 | `this-month` | Soon |
 | A project list | A topic, where `--place` puts it |
 | Birthdays | Annually |

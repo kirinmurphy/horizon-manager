@@ -50,12 +50,12 @@ function Connection() {
                       void retry({
                         id: item.id,
                         made: item.made,
-                        label: `Add “${item.command.text}” to Now`,
+                        label: `Add “${item.command.text}” to Next`,
                         command: { type: "create", text: item.command.text, home: { kind: "now" } },
                       })
                     }
                   >
-                    Add to Now
+                    Add to Next
                   </ActionButton>
                 )}{" "}
                 <ActionButton type="button" onClick={() => discard(item)}>

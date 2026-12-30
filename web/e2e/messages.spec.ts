@@ -1,4 +1,4 @@
-import { card, closeTopic, details, expect, list, menu, openTopic, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, expect, list, menu, openTopic, openWaiting, tab, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
@@ -43,9 +43,9 @@ test("an unsaved change can be retried from inside a dialog", async ({ horizon, 
 test("a save without an answer is shown, then listed as not saved", async ({ phone }) => {
   const page = await phone();
   await page.route("**/api/actions", () => undefined);
-  await page.getByLabel("Add a task to Now").fill("Buy milk");
+  await page.getByLabel("Add a task to Next").fill("Buy milk");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("status")).toContainText("Saving… Add “Buy milk” to Now");
+  await expect(page.getByRole("status")).toContainText("Saving… Add “Buy milk” to Next");
   await expect(page.getByRole("list", { name: "Unsaved changes" })).toContainText("Buy milk", { timeout: 20_000 });
   await expect(page.getByRole("status")).not.toContainText("Saving…");
 });
@@ -88,7 +88,7 @@ test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) 
   const page = await desktop();
   await menu(page, "Alpha", "Remove");
   // The removal moves focus first. No person reaches Undo before it has.
-  await expect(tab(page, "Now")).toBeFocused();
+  await expect(tab(page, "Next")).toBeFocused();
   await page.getByRole("button", { name: "Undo" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeFocused();
@@ -117,7 +117,7 @@ test("a message that times out does not take the keyboard's place with it", asyn
   await undo.press("Shift");
   await page.clock.fastForward("00:30");
   await expect(undo).toHaveCount(0);
-  await expect(tab(page, "Now")).toBeFocused();
+  await expect(tab(page, "Next")).toBeFocused();
 });
 
 test("a message that replaces another keeps the keyboard's place", async ({ horizon, desktop }) => {
@@ -143,7 +143,7 @@ test("a message that replaces another keeps the keyboard's place", async ({ hori
 
 test("a box that was left on purpose does not take the keyboard back", async ({ horizon, desktop }) => {
   const page = await desktop();
-  const box = page.getByLabel("Add a task to Now");
+  const box = page.getByLabel("Add a task to Next");
   await box.press("a");
   await box.blur();
   await horizon.addNow("Alpha");
@@ -162,7 +162,7 @@ test("opening Horizon while it cannot be reached says so, then recovers", async 
   await expect(page.getByRole("heading", { name: "Horizon can’t be reached" })).toBeVisible();
   await page.unroute("**/api/board");
   await page.getByRole("button", { name: "Try again" }).tap();
-  await expect(list(page, "Now", "To do")).toHaveText([/Alpha/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Alpha/]);
 });
 
 test("leaving with an unsaved change asks first, until it is discarded", async ({ horizon, desktop }) => {
@@ -174,7 +174,7 @@ test("leaving with an unsaved change asks first, until it is discarded", async (
   });
   await page.route("**/api/actions", (route) => route.abort());
   const add = async () => {
-    await page.getByLabel("Add a task to Now").fill("Buy stamps");
+    await page.getByLabel("Add a task to Next").fill("Buy stamps");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("list", { name: "Unsaved changes" })).toContainText("Buy stamps");
   };
@@ -212,7 +212,7 @@ test("an own change beside an open edit is not reported as someone else's", asyn
   const [estimate = "", id = ""] = await horizon.addNow("Get the estimate", "Alpha");
   await horizon.act({ type: "link", taskId: id, prereqId: estimate, rev: await horizon.rev(id) });
   const page = await desktop();
-  await openTopic(page, "Soon", "Alpha");
+  await openWaiting(page, "Soon");
   const dialog = await details(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
   await text.fill("Alpha, reworded");
@@ -220,7 +220,7 @@ test("an own change beside an open edit is not reported as someone else's", asyn
   await expect(dialog.getByRole("button", { name: "Stop waiting" })).toHaveCount(0);
   await expect(dialog.getByText("This task changed since you started editing.")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(list(page, "Alpha", "To do")).toHaveText([/Get the estimate/, /Alpha, reworded/]);
+  await expect(list(page, "Soon", "To do")).toHaveText([/Alpha, reworded/]);
 });
 
 test("a completion without a recorded date says so", async ({ horizon, desktop }) => {
@@ -234,5 +234,5 @@ test("a completion without a recorded date says so", async ({ horizon, desktop }
     await route.fulfill({ response, json: detail });
   });
   const dialog = await details(page, "Alpha");
-  await expect(dialog).toContainText("Completed, with no date recorded, in Now");
+  await expect(dialog).toContainText("Completed, with no date recorded, in Next");
 });

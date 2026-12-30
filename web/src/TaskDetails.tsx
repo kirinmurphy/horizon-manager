@@ -47,7 +47,7 @@ function Placement({ task }: { task: Task }) {
   const home = homeLabel(task);
   const active = task.status === "open" || task.status === "waiting";
   const status = {
-    open: `To do in ${home}${task.inNow ? ", and in Now" : ""}`,
+    open: `To do in ${home}${task.inNow ? ", and in Next" : ""}`,
     waiting: `Waiting in ${home}`,
     done: `Completed${task.completedOn ? ` ${dateLabel(task.completedOn, today)}` : ", with no date recorded"}, in ${home}`,
     archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was in ${home}`,
@@ -219,7 +219,7 @@ function Waiting({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
 function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Blocker; openDrafts: OpenDrafts }) {
   const { board } = usePlanner();
   const { open } = useNavigation();
-  const { on } = useTaskActions();
+  const { on, unlink } = useTaskActions();
   // The draft keeps the version of the task it started from, so that a newer one is
   // never overwritten unseen.
   const [delay, setDelay] = useState<{ base: Task; value: Delay } | null>(null);
@@ -243,10 +243,7 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
             <button type="button" onClick={() => setDelay(delay ? null : { base: task, value: savedDelay })}>
               Change wait
             </button>
-            <ActionButton
-              type="button"
-              onClick={() => void on(task, { type: "unlink", linkId }, `Stop waiting for “${text}”`)}
-            >
+            <ActionButton type="button" onClick={() => void unlink(task, blocker)}>
               Stop waiting
             </ActionButton>
           </div>

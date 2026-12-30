@@ -26,11 +26,13 @@ export function ListPanel({
   const name = LIST_NAMES[kind];
   return (
     <section className={active ? "card active" : "card"} aria-label={name} data-kind={kind}>
-      {kind !== "now" && (
-        <button type="button" className="new-topic quiet" onClick={() => open({ kind: "new-topic", list: kind satisfies TopicList })}>
-          New topic
-        </button>
-      )}
+      <div className="list-head">
+        {kind !== "now" && (
+          <button type="button" onClick={() => open({ kind: "new-topic", list: kind satisfies TopicList })}>
+            New topic
+          </button>
+        )}
+      </div>
       {children}
       <TaskLists list={list} alsoDone={alsoDone} />
       <Capture home={list.home} label={name} typed={typed} />

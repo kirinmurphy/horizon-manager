@@ -6,7 +6,7 @@ import { useNavigation } from "./navigation.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { WaitAnswer } from "./WaitAnswer.tsx";
 
-/** What Now points out besides the tasks that can be started. */
+/** What Next points out besides the tasks that can be started. */
 export function Attention({ attention }: { attention: AttentionData }) {
   const { asks, held, annual } = attention;
   return (

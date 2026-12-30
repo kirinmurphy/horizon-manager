@@ -25,8 +25,8 @@ function OpenTasksQuestion({ question }: { question: Question }) {
   return (
     <Dialog title="This topic still has open tasks" onClose={() => question.answer(null)}>
       <p>
-        {count === 1 ? "One task is" : `${count} tasks are`} not done. Kept tasks become single tasks in the topic’s list, and those in Now stay
-        in Now.
+        {count === 1 ? "One task is" : `${count} tasks are`} not done. Kept tasks become single tasks in the topic’s list, and those in Next stay
+        in Next.
       </p>
       <footer>
         <button type="button" onClick={() => choose("keep")}>
@@ -246,7 +246,7 @@ function annualFields({ name, month, day, notice }: Pick<Command, "name" | "mont
   return [
     ["Name", name],
     ["Day", month && day ? monthDay(month, day) : undefined],
-    ["Days of notice", month === undefined ? undefined : (notice?.toString() ?? "As in Settings")],
+    ["Days Notice", month === undefined ? undefined : (notice?.toString() ?? "As in Settings")],
   ];
 }
 
@@ -266,7 +266,7 @@ function LatestTask({ task }: { task: Task }) {
       <dt>List</dt>
       <dd>
         {homeLabel(task)}
-        {task.inNow && ", and in Now"}
+        {task.inNow && ", and in Next"}
       </dd>
       <dt>Status</dt>
       <dd>{{ open: "Open", waiting: "Waiting", done: "Completed", archived: "Removed" }[task.status]}</dd>

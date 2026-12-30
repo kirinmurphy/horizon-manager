@@ -74,8 +74,6 @@ type Needed struct {
 type ListView struct {
 	Home Home   `json:"home"`
 	Rev  string `json:"rev"`
-	// Count is the open tasks the list stands for, with those in its topics.
-	Count int `json:"count"`
 	// Order has the IDs of Open and Topics, which share one order.
 	Order   []string   `json:"order"`
 	Open    []TaskView `json:"open"`
@@ -215,9 +213,7 @@ func (p *Planner) ListView(h Home) ListView {
 	for _, r := range p.shownRows(h) {
 		v.Order = append(v.Order, r.id())
 		if r.topic != nil {
-			topic := p.topicRow(r.topic)
-			v.Topics = append(v.Topics, topic)
-			v.Count += topic.ToDo
+			v.Topics = append(v.Topics, p.topicRow(r.topic))
 		} else {
 			v.Open = append(v.Open, p.rowView(r.task))
 		}
@@ -235,7 +231,6 @@ func (p *Planner) ListView(h Home) ListView {
 			v.DueSoon = append(v.DueSoon, p.rowView(t))
 		}
 	}
-	v.Count += len(v.DueSoon) + len(v.Open) + len(v.Waiting)
 	return v
 }
 
@@ -374,6 +369,7 @@ func (p *Planner) queueBehind(t *Task) []*Task {
 			}
 		}
 	}
+	p.firstThingsFirst(queue)
 	return queue
 }
 

@@ -69,7 +69,7 @@ func TestArchiveRestoreAndErase(t *testing.T) {
 	r.visit("2027-03-08 09:00")
 	equal(t, "archive", func() []string { a, _ := r.s.Archive(); return ids(a.Tasks) }(), []string{id})
 	r.on(id, planner.Command{Type: "restore"})
-	equal(t, "still in Now", []any{r.task(id).InNow, r.task(id).Topic}, []any{true, "Follow-up"})
+	r.wantHome(id, inNow)
 
 	erase := planner.Command{Type: "erase", TaskID: id, Rev: ptr(r.task(id).Rev)}
 	r.refused(planner.CodeConfirm, erase)
@@ -107,7 +107,7 @@ func TestClearingHistoryKeepsTheRulesRunning(t *testing.T) {
 	r.refused(planner.CodeConfirm, planner.Command{Type: "clear_history", TaskID: idle})
 	r.do(planner.Command{Type: "clear_history", TaskID: idle, Confirm: true})
 	equal(t, "cleared", len(r.history(idle)), 0)
-	equal(t, "others kept", len(r.history(first)), 3)
+	equal(t, "others kept", len(r.history(first)), 2)
 	r.do(planner.Command{Type: "clear_history", Confirm: true})
 	info, err := r.s.DataInfo()
 	if err != nil {

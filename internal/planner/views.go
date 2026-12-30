@@ -247,7 +247,7 @@ func (p *Planner) ListView(h Home) ListView {
 	}
 	for _, t := range p.listed(h) {
 		if t.Open() && p.blocked[t.ID] {
-			v.Waiting = append(v.Waiting, p.View(t))
+			v.Waiting = append(v.Waiting, p.rowView(t))
 		}
 	}
 	for _, t := range p.completed(func(t *Task) bool { return p.finishedHere(t, h) }) {

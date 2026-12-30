@@ -322,6 +322,20 @@ test("a topic open on one device closes when another archives it", async ({ hori
   await expect(list(page, "Soon", "To do")).toHaveText([/Alpha/]);
 });
 
+test("tasks sit under the one they wait for, even if that one waits too", async ({ horizon, phone }) => {
+  const { tasks } = await horizon.topic("Trip", "soon", "Pack the bags", "Book the train", "Choose the dates");
+  const [pack = "", book = "", choose = ""] = tasks;
+  await horizon.act({ type: "link", taskId: pack, prereqId: book, rev: await horizon.rev(pack) });
+  await horizon.act({ type: "link", taskId: book, prereqId: choose, rev: await horizon.rev(book) });
+  await horizon.act({ type: "add_condition", taskId: choose, rev: await horizon.rev(choose), text: "the school calendar" });
+  const page = await phone();
+  await openTopic(page, "Soon", "Trip");
+  await expect(card(page, "Trip")).toContainText("1 waiting on something else");
+  await expect(page.getByRole("button", { name: "2 waiting for Choose the dates" })).toHaveAttribute("aria-expanded", "true");
+  await expect(await queue(page, "Trip", "Choose the dates")).toHaveText([/Book the train/, /Pack the bags/]);
+  await expect(card(page, "Trip").getByRole("button", { name: "Actions for Pack the bags" })).toHaveCount(1);
+});
+
 test("a follow-up joins the topic of the task before it", async ({ horizon, desktop }) => {
   await horizon.topic("Home office", "soon", "Measure the room");
   const page = await desktop();

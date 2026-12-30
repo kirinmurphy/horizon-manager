@@ -12,7 +12,7 @@ export function TaskLists({ list, alsoDone = [] }: { list: ListView; alsoDone?: 
   const work = inShownOrder(list.open, (task) => isHighlighted(task, now, board.settings.timeZone));
   // A waiting task sits with the row it waits for. The rest wait for something
   // this list does not show.
-  const queued = new Set([...list.dueSoon, ...work, ...list.completed].flatMap((task) => task.queue?.map(({ id }) => id) ?? []));
+  const queued = new Set([...list.dueSoon, ...work, ...list.waiting, ...list.completed].flatMap((task) => task.queue?.map(({ id }) => id) ?? []));
   const waiting = list.waiting.filter(({ id }) => !queued.has(id));
   const empty = [list.dueSoon, list.topics, work, waiting, list.completed, alsoDone].every((part) => part.length === 0);
   const heading = list.dueSoon.length > 0 ? "Your list" : list.topics.length > 0 ? "Tasks" : null;

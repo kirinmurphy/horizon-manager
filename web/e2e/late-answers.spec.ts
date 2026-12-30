@@ -547,3 +547,16 @@ test("a topic created late does not open over what the owner went on to", async 
   await expect(page.locator(".topic").filter({ hasText: "Trip" })).toHaveCount(1);
   await expect(card(page, "Now")).toBeVisible();
 });
+
+test("an open topic that could not be loaded again says it may be out of date", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "soon", "Alpha", "Bravo");
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  const rows = list(page, "Trip", "To do");
+  await expect(rows).toHaveText([/Alpha/, /Bravo/]);
+  await page.route("**/api/topics/*", (route) => route.abort(), { times: 1 });
+  await page.getByRole("checkbox", { name: "Complete Alpha" }).press("Alt+ArrowDown");
+  await page.getByRole("button", { name: "Reconnect" }).click();
+  await expect(rows).toHaveText([/Bravo/, /Alpha/]);
+  await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+});

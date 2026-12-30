@@ -51,8 +51,9 @@ export interface Planner {
   /** The service's time, which keeps running while the service cannot be reached. */
   now: number;
   /** Has a view of something the board does not carry reload with the board. A
-   * change is finished only once every promise is. Returns how to stop. */
-  onRefresh: (reload: () => Promise<void> | void) => () => void;
+   * change is finished only once every promise is. False says that the service
+   * could not be reached. Returns how to stop. */
+  onRefresh: (reload: () => Promise<boolean> | void) => () => void;
   offline: boolean;
   busy: boolean;
   /** Whether a change to this record is on its way. */
@@ -89,7 +90,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   const [now, setNow] = useState(0);
   /** How far the service's clock is ahead of this device's. */
   const ahead = useRef(0);
-  const views = useRef(new Set<() => Promise<void> | void>());
+  const views = useRef(new Set<() => Promise<boolean> | void>());
   const latest = useRef<Board | null>(null);
   const [offline, setOffline] = useState(false);
   const [running, setRunning] = useState<Unsaved[]>([]);
@@ -125,10 +126,11 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   }, []);
 
   const refresh = useCallback(async () => {
-    await Promise.all([loadBoard(), ...[...views.current].map((reload) => reload())]);
+    const [, ...reloaded] = await Promise.all([loadBoard(), ...[...views.current].map((reload) => reload())]);
+    if (reloaded.includes(false)) setOffline(true);
   }, [loadBoard]);
 
-  const onRefresh = useCallback((reload: () => Promise<void> | void) => {
+  const onRefresh = useCallback((reload: () => Promise<boolean> | void) => {
     views.current.add(reload);
     return () => void views.current.delete(reload);
   }, []);
@@ -311,8 +313,11 @@ export function useLoaded<T>(load: () => Promise<T>, key: string, holds = false)
       try {
         const value = await loader.current();
         show(() => ({ value, missing: null }));
+        return true;
       } catch (error) {
-        if (error instanceof Refusal) show((value) => ({ value, missing: error.message }));
+        if (!(error instanceof Refusal)) return false;
+        show((value) => ({ value, missing: error.message }));
+        return true;
       }
     };
     void reload();

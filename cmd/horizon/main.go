@@ -198,7 +198,7 @@ func importLegacy(args []string) error {
 	from := flags.String("from", "", "the Python planner's data directory")
 	to := flags.String("to", "", "new v1 data directory to create")
 	zone := flags.String("timezone", envOr(envZone, systemZone()), "planning time zone")
-	date := flags.String("date", "", "the day the import counts from (default: today)")
+	date := flags.String("date", "", "the day to record as that of the import (default: today)")
 	var places, accepts repeated
 	flags.Var(&places, "place", "where the topic made of a project list goes, such as example-project=eventually; repeatable")
 	flags.Var(&accepts, "accept", "record ID whose reported fallback you accept; repeatable")

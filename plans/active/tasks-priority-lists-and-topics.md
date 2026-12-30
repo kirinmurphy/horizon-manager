@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Check the built lists, topics and yearly dates against the plan, fix what that finds, then move the plan to review.
+next_action: Try the conversion on a copy of your real tasks by the steps under Not tested, then run /plan-review on this plan to approve pull request 5.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -380,7 +380,7 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 | Rows fit a phone, with controls large enough to tap and readable in light and dark | `web/e2e` |
 | Opening the app and a task with links sends nothing outside Horizon | `web/e2e/private-app.spec.ts` |
 
-- [ ] `scripts/check.sh` and both GitHub checks pass.
+- [x] `scripts/check.sh` and both GitHub checks pass.
 - [x] A search finds no remaining use of the removed rules, columns, styles or addresses.
 
 ## Not tested
@@ -488,3 +488,4 @@ None.
 - Validation pass 8 at 75a33ee (fresh-context subagent): no blocking findings, one actionable, above. Its two notes were also fixed in 6970e57: an inaccurate comment, and no history of a topic's task that the conversion also put in Now. That pass converted 80 random old databases and ran 40 random action sequences with 428 undos, all correct.
 - GitHub checks passed at 75a33ee.
 - The validation loop ended at the soft limit of 8 passes. No pass had a blocking finding. The fixes in 6970e57 were not validated by another pass: the Close button, the two notes, and a fix for keyboard focus that was sometimes lost after saving a yearly date (4 of 60 runs before, 0 of 60 after).
+- GitHub checks passed at 6970e57, the last commit: everything in `scripts/check.sh`, and the browser tests in WebKit.

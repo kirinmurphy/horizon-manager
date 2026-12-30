@@ -100,7 +100,7 @@ The script is `scripts/update-installed.mjs`, listed as `["node", "scripts/updat
 
 A refusal exits nonzero, changes nothing and says what to do. An installed commit that Git does not know counts as something to update.
 
-After a cut-off update, the owner checks Horizon, restores by hand if needed, then runs the script with `--clear-interrupted`. That removes the state file and keeps every copy. The refusal prints these steps.
+After a cut-off update, the owner checks Horizon, restores by hand if needed, then runs the script with `--clear-interrupted`. That keeps every copy. It sets the status to `failed` if going back had started, so the same commit still needs `--retry`; otherwise it removes the state file. The refusal prints these steps.
 
 What goes into the program is `cmd/`, `internal/`, `web/`, `go.mod` and `go.sum`, leaving out Go test files, `web/e2e/` and web test files.
 
@@ -127,7 +127,7 @@ If step 1, 2 or 3 fails, nothing has been replaced. The script starts Horizon ag
 
 ### Going back
 
-1. Stop the login item and wait until its process is gone.
+1. Record in the state file that this commit failed. Stop the login item and wait until its process is gone.
 2. Copy the current database and its helper files to `failed-update-<time>/`, readable only by the owner. Read the schema version and counts from that copy.
 3. If the copy has a newer schema, has fewer records or cannot be read, put the earlier database back. Copy it into the data directory under a temporary name, remove the helper files, then rename it over `planner.db`. The database file is never missing, because Horizon would create an empty one in its place.
 4. Put the previous program back, start the login item, and check health and counts.
@@ -200,7 +200,7 @@ CI runs on Linux, so tests put small stand-ins for `launchctl`, `plutil` and `np
 | New program upgrades the database, then will not serve | The previous program is running with the same tasks, including one added after the backup; the upgraded database is set aside |
 | New program deletes tasks without an upgrade, or damages the database, whether or not it then serves | The previous program is running and the tasks are back |
 | Run again after a failed update | Refuses without a restart; `--retry` tries again, and so does a newer commit |
-| Going back fails | Fails and names every kept file; `planner.db` still exists; the next run refuses |
+| Going back fails | Fails and names every kept file; `planner.db` still exists; the next run refuses. After `--clear-interrupted`, the same commit still needs `--retry` |
 | Forced stop during the swap | The next run refuses and names every kept file; `--clear-interrupted` allows the next update |
 | Stop request during the swap | The swap finishes and Horizon is running |
 | `--check` with an update waiting | Reports it; no file, process or backup changed |

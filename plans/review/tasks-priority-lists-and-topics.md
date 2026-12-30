@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Run /plan-review. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
+next_action: Finish the owner's round of tweaks, then run a validation pass over the changes since 51f8b0d, which none has covered. After that, /plan-review. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -72,9 +72,10 @@ The service makes every planning decision and the web client shows the result. T
    > Did “Submit visa application” come through?   Wait is over
    [ ] Return library books     Due today                            highlighted
    [ ] Find a glasses place [link icon]
-   [ ] Learn 20 phrases         Brazil
-   [ ] Pay water bill           Due Friday · Soon
-   [ ] Get passport photos      Due Wed   Brazil
+   [ ] Learn 20 phrases         (Brazil)
+   [ ] Measure the hallway      (1 waiting)
+   [ ] Pay water bill           Due Friday (Soon)
+   [ ] Get passport photos      Due Wed (Brazil)
    [x] Book the car service
 
  Soon                                                  New topic
@@ -85,7 +86,9 @@ The service makes every planning decision and the web client shows the result. T
        Waits for Measure the hallway
 ```
 
-Each list is one flat list without headings. Rows, highlighting and folding keep the rules the dated cards had.
+The tabs are at the top on phones and desktops, below a header that holds the logo, the Archive and Settings. The logo is a sun on the header's line, and the browser tab and home screen icons match it.
+
+Each list is one flat list without headings, and no task is nested under another. Rows, highlighting and folding keep the rules the dated cards had.
 
 | List | Holds |
 | --- | --- |
@@ -96,6 +99,24 @@ Each list is one flat list without headings. Rows, highlighting and folding keep
 Next also reminds of yearly dates that are close. A finished wait or a held-up task is one folded line, which opens to show its answers.
 
 Each list and topic ends with the tasks completed there today. A topic also keeps its earlier completed tasks, folded. The Archive, a popup opened from the header, has a list of all completed tasks by date, because earlier day cards no longer exist to show them.
+
+### What a row shows
+
+| Part | Shown when | Pressing it |
+| --- | --- | --- |
+| Checkbox | Always. Dashed and off while the task waits | Completes the task |
+| Link or note icon, beside the name | The note has links, or is a note without any | Nothing of its own; the row opens the task |
+| Date, such as “Due Friday” | The task has a deadline or a worked-out date. The year is given only when it is a year or more away | Nothing of its own |
+| “2 waiting” | Other tasks wait for it and it has no topic | Opens the linked tasks |
+| Topic badge | The task is shown outside its topic | Opens the topic |
+| List badge, such as “Soon” | The task is shown outside its list | Nothing of its own |
+| “Waits for Measure the hallway” or “Can start 2 weeks after Submit visa application” | The task waits | Nothing of its own |
+
+The count and topic badges are gray, and list badges have the color of their list. When there is no room beside the name, these go below it, dates first.
+
+**Linked tasks** is a popup that looks like a topic. It shows every task tied to the one pressed, directly or through others, in either direction and from any list: open ones in the order they can be done, then completed ones. It makes no topic.
+
+**A task's details** show its topic or list, and what it waits for, once each and as links. **Move** is beside the first, **Change** and **Unlink** beside the second.
 
 ### Where a task lives
 
@@ -139,7 +160,20 @@ Highlighting stays as it is today: highlighted tasks come first in every list an
 
 ### Tasks that wait
 
-A waiting task cannot be in Next. The menu says which task or wait is in the way, and the service refuses the move. If a task in Next starts waiting, it leaves Next and shows only in its topic, or goes to Soon when it has none. A task without a topic, in Next or Soon, that is linked to wait for an unfinished one in Eventually goes to Eventually. The form that links them says so first. Later moves of either task move only that one, and putting back a link moves nothing. It does not return by itself when the wait ends.
+A waiting task cannot be in Next. The menu says which task or wait is in the way, and the service refuses the move.
+
+**Where a task goes when it starts to wait.** The form that links two tasks says so before the owner confirms.
+
+| The task that now waits | Goes to |
+| --- | --- |
+| In a topic, and also in Next | It leaves Next and shows only in its topic |
+| In Next, without a topic | Soon |
+| In Next or Soon, without a topic, linked to wait for an unfinished task in Eventually | Eventually, so that Soon does not fill with tasks behind one that was put off |
+| Anywhere else | It stays, unless it joins a topic as below |
+
+What it waits for keeps its place in Next, and changes home only to join a topic, as below. The waiting task does not return by itself when the wait ends; it shows **Ready** where it is. Moving either task later moves only that one.
+
+**Unlink…** in the ⋯ menu of either task takes the link away. Its Undo puts the link back without moving anything.
 
 **Linking can put tasks in one topic.** It never makes a topic unless the owner asks for one by name:
 
@@ -195,7 +229,7 @@ Example: “Book flights” is due March 20 and waits two weeks after “Submit 
 | Submit visa application | March 6 | February 27, once the photos are done | 14 days before March 20 |
 | Get passport photos | March 3 | February 24 | 3 days before March 6 |
 
-In a topic, a row says which task its date comes from, as in “Due Wednesday for Submit visa application”. Elsewhere it shows only the earliest of its dates, as in “Due Wednesday”.
+A row shows a worked-out date like a deadline, as in “Due Wednesday”. In a topic it also says where the date comes from when a set wait decides it, as in “Due March 6, 2 weeks before Book flights”, or when the task has a deadline of its own too. Outside its topic, a row shows only the earliest of its dates.
 
 A waiting task is marked **At risk** when its date can no longer be met. This uses a second date, the **latest date**, worked out like the needed-by date but subtracting only the wait, never the three days. A task is at risk when today plus the longest remaining chain of waits before it is after its latest date. A wait that is counting adds the days left until it asks, including any **More time**. One that is asking adds none. In the example, “Book flights” is at risk from March 7 if the application is not submitted.
 
@@ -258,7 +292,6 @@ erDiagram
   }
   ANNUAL {
     text name
-    text kind
     int month
     int day
     int notice_days "empty uses the setting"
@@ -362,7 +395,7 @@ Notes come first because they depend on nothing else. The browser tests for date
 ### 5. Yearly dates
 
 - [x] Turn birthdays into yearly dates in the planner, storage and API, including the revision lists in `State.Revs` and `prepareRestore`.
-- [x] Add the Annually tab, and leave contacts in People. The conflict comparison in `web/src/Questions.tsx` finds birthdays through `GET /api/people` today, so point it at `GET /api/annual`.
+- [x] Add the Annually tab, and leave contacts in People (since removed for now; contacts stay stored). The conflict comparison in `web/src/Questions.tsx` finds birthdays through `GET /api/people` today, so point it at `GET /api/annual`.
 
 ### 6. Import and documentation
 
@@ -377,6 +410,17 @@ Notes come first because they depend on nothing else. The browser tests for date
 - [x] README describes the flat lists
 - [x] A linked task joins the topic of the other, and outside waits are ordinary tasks, also after an upgrade
 
+### 8. The owner's changes after trying it
+
+- [x] Next instead of Now, tabs at the top, a header with the sun as its logo, and matching app icons
+- [x] The Archive as a popup of its own, and People removed for now
+- [x] Yearly dates with one event name, a shorter form, and close ones standing out
+- [x] Linking makes a topic only when asked, with a name, and Unlink is in the ⋯ menu
+- [x] Waiting tasks as flat rows with a dashed checkbox, in every list and topic
+- [x] Shorter dates and wait text, and a task's place and what it waits for as links in its details
+- [x] The count of waiting tasks opens the linked tasks, and a topic badge its topic
+- [x] The link form says where a task goes when it has to wait, and it follows a task in Eventually
+
 ## Validation
 
 All tests use made-up tasks, disposable directories and a clock they control. None contacts port 8790, which serves the owner's real tasks.
@@ -389,6 +433,10 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 | History and the converted entries hold no topic name | `internal/store` |
 | Linking puts tasks in one topic by each row of its table, and what must be done first comes first | `internal/store`, `web/e2e` |
 | Outside waits become tasks or notes, and a saved task linked to one in a topic joins it | `internal/store` |
+| A task lists everything it is linked to, in either direction | `internal/store` |
+| The count of waiting tasks opens the linked tasks, and a topic badge its topic | `web/e2e` |
+| A task linked to wait for one in Eventually goes there from Next and Soon, a finished one moves nothing, and neither does putting a link back | `internal/store` |
+| The link form says where the task goes, and says otherwise once a topic is chosen | `web/e2e` |
 | A failed conversion leaves the old database usable, and restoring an older backup converts it | `internal/store` |
 | Nothing changes home when days, weeks and months pass | `internal/store` |
 | The March example gives the dates in its table and is at risk from March 7, not March 6 | `internal/planner` |
@@ -469,7 +517,7 @@ Made while building. Each could be changed later without converting data again, 
 | Topics can also be dragged, into order and to a tab | Menu only | Tasks can, and the menu still offers it |
 | Undo after archiving a topic shows only when no open tasks left it | Always | Restoring would not bring back tasks that left |
 | All links of a note are listed under its field, in the details | Make them links inside the text | The text stays plain and editable |
-| In a topic, a row can show both its deadline and a needed-by date | The earlier one only | The owner's own date stays recognizable |
+| In a topic, a row can show both its deadline and a worked-out date | The earlier one only | The owner's own date stays recognizable |
 | A long name or address breaks across lines everywhere | Break it only on task rows | One long name made the whole phone page wider |
 | User decision, 2026-12-30: no list titles, tabs at the top everywhere, and People removed for now. Contacts stay stored | Delete the contacts | The owner may want them back. This replaces what Proposed design says about People |
 | User decision, 2026-12-30: a yearly date has one event name and no type | Keep both | This replaces the `kind` field. A new schema step adds the type to each saved name |
@@ -486,7 +534,7 @@ Made while building. Each could be changed later without converting data again, 
 | Dates give no year. One that is a year or more away still does | Never give a year | An old completed task or a deadline set a year too late would look like a close date |
 | User decision, 2026-12-30: a waiting task that its list does not show under another is a row of its own after all that can start, with its checkbox off. It cannot be dragged; its menu still moves it. This replaces the folded line of waiting tasks | Keep the folded line | It was one more thing to open |
 | The count of waiting tasks stays, between the date and the topic. The owner was undecided | Drop it, and rely on the date worked out from later tasks | That date exists only when a later task has a deadline, and the count is how the waiting tasks of a task without a topic are opened |
-| A waiting task without a topic is shown below the task it waits for, on pressing the count | Always show it | Next stays short, and holds what can be started |
+| Replaced by the popup of linked tasks: a waiting task without a topic is shown below the task it waits for, on pressing the count | Always show it | Next stays short, and holds what can be started |
 | User decision, 2026-12-30: something outside Horizon is an ordinary task, not its own kind of item | Keep check-in reminders | A checkbox and a deadline already do the same |
 | User decision, 2026-12-30: each list is one flat list, without headings or a Due soon list. Topics and tasks share one order, a topic shows a ring, and it opens in a popup | Dimmed rows for waiting tasks; a restyled list | The screens were too busy. The owner approved mock-ups made from the app's own rows: rows, highlighting and folding keep the rules of the dated cards, and dark mode keeps its theme |
 
@@ -572,6 +620,8 @@ None.
 - [x] Owner: a topic's badge should open the topic, as its row does — fixed (60b3a9d)
 - [x] Owner: linking a task in Next to one that must come first moves it without saying so — fixed (60b3a9d): the form says where it goes
 - [x] Owner: a task linked to wait for one in Eventually should move there, and the form should say so — fixed (dee04b3)
+- [x] Owner: more space between the header's line and the tabs — fixed (4dc178e)
+- [x] Owner: the count of waiting tasks should be gray, not green — fixed (4dc178e)
 
 ### Verification
 
@@ -630,3 +680,5 @@ None.
 - Tweaks at 60b3a9d: Go, web unit (51) and browser (157, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and the linked tasks were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
 - GitHub checks passed at 60b3a9d, including browser tests in WebKit.
 - Tweaks at dee04b3: Go, web unit (51) and browser (158, in Chromium) tests passed on the owner's Mac. The link form was looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
+- GitHub checks passed at dee04b3, including browser tests in WebKit.
+- Tweaks at 4dc178e: web unit (51) and browser (158, in Chromium) tests passed on the owner's Mac; no Go code changed. Next, Soon, a topic and the linked tasks were looked at in light and dark, on a phone and a desktop. This commit changes only the header's space and the count's color, but by mistake has the same message as dee04b3.

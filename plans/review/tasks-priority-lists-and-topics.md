@@ -496,3 +496,4 @@ None.
 - CodeRabbit reviewed 6970e57 with eight comments. Six were fixed in e8956e5, one of which could stop a valid import from the Python planner. Two were answered and left open: hourly waits count as whole days for At risk, as this plan says, and a completed task can still leave Now's completed list, which would need a new stored field.
 - A slow screen update could give keyboard focus to a list's heading instead of the button just used; fixed in ac2011b. The new test failed 5 of 5 times before the fix and passed 20 of 20 after it.
 - At e8956e5: all Go tests, 52 web unit tests, and 131 browser tests run twice, passed. No further validation pass ran on the changes since pass 8.
+- GitHub: "Everything in scripts/check.sh" and "Browser tests in WebKit" both passed at e8956e5, which merges cleanly with main.

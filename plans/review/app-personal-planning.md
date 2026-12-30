@@ -470,6 +470,7 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 | User decision, 2026-12-29: bring this plan up to date first. Larger breaking changes go in a separate plan | Build them into v1 | It keeps a working version to return to. The owner has not yet described those changes |
 | User decision, 2026-12-29: Tailscale and all access from other devices move to a separate plan, “Use Horizon from your phone over a private connection” (p7r4m2qd). Its owner checks (private access, refused devices, the real iPhone) left this plan's Not tested list | Set it up before approving v1 | The owner wants to prioritize it later |
 | The code and README steps for allowing an extra address name stay in v1 | Remove them now and add them back later | They are tested and off by default, and the later plan needs them |
+| A retry that a newer saved change to the same task or person followed always asks | Merge the two by field | Merging missed cases, such as a move that also sets a deadline. Asking covers every kind of change |
 | No service worker | Cache the app shell | Nothing personal can persist, and offline use is a separate plan |
 | Deadline rules run before rollover at midnight | Rollover first | A task moved by a deadline starts its new card without inheriting a count |
 | Carried work goes above work already planned for the new day | Append it | It keeps the owner's priority order |
@@ -538,10 +539,13 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - [x] A form took an edit that could not be saved for saved, so discarding it lost the wording still on screen — fixed in review (0929396)
 - [x] Retrying an unsaved edit put old wording back over a newer saved one — fixed in review (0929396) only where the newer edit covered every field; the rest is below
 - [x] Saving a task discarded a date or wait typed in the same dialog — fixed in review (0929396)
-- [ ] Retrying an unsaved edit still puts back an old value when a newer saved edit covers only some of its fields (`web/src/replaces.ts`)
-- [ ] Retrying "Remind me" for a contact undoes a rename saved since, because the switch also sends the name (`web/src/People.tsx`)
-- [ ] Retrying an unsaved check-in date or wait puts it back over a newer saved one (`web/src/replaces.ts`)
-- [ ] The task form says a date or wait is not saved when it was only opened, or was changed back (`web/src/TaskDetails.tsx`)
+- [x] Retrying an unsaved edit still puts back an old value when a newer saved edit covers only some of its fields (`web/src/replaces.ts`) — fixed in review (43fdcd9, 07bae13)
+- [x] Retrying "Remind me" for a contact undoes a rename saved since, because the switch also sends the name (`web/src/People.tsx`) — fixed in review (43fdcd9)
+- [x] Retrying an unsaved check-in date or wait puts it back over a newer saved one (`web/src/replaces.ts`) — fixed in review (43fdcd9)
+- [x] The task form says a date or wait is not saved when it was only opened, or was changed back (`web/src/TaskDetails.tsx`) — fixed in review (43fdcd9, 07bae13)
+- [x] A retried deadline or move could undo a deadline that a newer move or edit had set — fixed in review (07bae13): any retry that a newer saved change followed now asks first
+- [x] An unsaved birthday date left the list when only the name was saved after it — fixed in review (07bae13)
+- [x] A conflict over a check-in date showed neither date — fixed in review (07bae13)
 
 ### Verification
 
@@ -568,12 +572,15 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Validation pass 10 at 217d7c6 (fresh-context subagent): 0 blocking, 1 actionable, 2 notes. All were fixed at 0929396, notes included. With 0 blocking after pass 8, the soft pass limit ended the loop here, so no validation pass covered those last fixes. All 103 browser tests and 11 unit tests passed on them.
 - GitHub CI at 0929396: `scripts/check.sh` and the browser tests in WebKit both passed.
 - At the owner's request on 2026-12-29, the copy they use every day was updated from 8261cf9 to 0929396, so the owner's checks under Not tested run on the reviewed version. A backup was taken first. Every stored table was identical before and after the restart (17 tasks, 31 history entries). The earlier program is kept as `~/.local/bin/horizon.8261cf9`.
-- Validation pass 11 at 0929396 (fresh-context subagent), run because the scope changed and the last fixes had no pass: 2 blocking, 2 actionable, 5 notes.
+- Validation pass 11 at 0929396 (fresh-context subagent), run because the scope changed and the last fixes had no pass: 2 blocking, 2 actionable, 5 notes. All were fixed at 43fdcd9, notes included.
+- GitHub CI at 43fdcd9: `scripts/check.sh` and the browser tests in WebKit both passed.
+- Validation pass 12 at 43fdcd9 (fresh-context subagent): 2 blocking, 3 actionable, 2 notes. All were fixed at 07bae13, notes included. Pass 12 is the hard limit, so the loop ended here and no validation pass covered those last fixes. All 114 browser tests and 15 unit tests passed on them, and the six browser tests for them were seen to fail at 43fdcd9.
+- The owner's checks under Not tested ran on 0929396. The later fixes change only what happens after a failed save, the conflict dialog and connection messages, so they were not repeated.
 
 ### Result
 
 - Status: pending
-- Reviewed implementation commit: 0929396acda0c3dfbf1c1b8b7658a04cf1de807b
+- Reviewed implementation commit: 07bae1323e12182d7ed4f2b4a2af2cd3cd305545
 - Base commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
 
 ## Follow-up discussion after using v1

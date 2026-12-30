@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: The review is complete; run /plan-review to decide whether to approve the finished planner, then merge its pull request.
+next_action: The finished planner is approved; merge its pull request on GitHub, then run /plan-close.
 blocked_by: []
 depends_on: []
 related: [xk8h19n5, p7r4m2qd]
@@ -577,6 +577,7 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Validation pass 12 at 43fdcd9 (fresh-context subagent): 2 blocking, 3 actionable, 2 notes. All were fixed at 07bae13, notes included. Pass 12 is the hard limit, so the loop ended here and no validation pass covered those last fixes. All 114 browser tests and 15 unit tests passed on them, and the six browser tests for them were seen to fail at 43fdcd9.
 - GitHub CI at 07bae13: `scripts/check.sh` and the browser tests in WebKit both passed.
 - The owner's checks under Not tested ran on 0929396. The later fixes change only what happens after a failed save, the conflict dialog and connection messages, so they were not repeated.
+- Approval: asked on 2026-12-29 whether they approve this plan at commit 07bae13, having been told that no independent review covered the last fixes, the owner answered "I approve it".
 
 ### Result
 

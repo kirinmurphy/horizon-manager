@@ -1,6 +1,6 @@
 ---
 id: 6259697e
-next_action: The finished planner is approved; merge its pull request on GitHub, then run /plan-close.
+next_action:
 blocked_by: []
 depends_on: []
 related: [xk8h19n5, p7r4m2qd]

@@ -464,6 +464,8 @@ None.
 - [x] A chain whose first task is itself waiting is listed flat instead of each task under the one it waits for — fixed (79c11f4)
 - [x] Archiving a topic with "Remove them" also removes tasks added on another device after the question was asked — fixed (ee164d2)
 - [x] A "More time" date is dropped when the task is saved, and is saved over a newer date from another device — fixed (ee164d2)
+- [x] "More time" suggests an earlier day than a wait that still counts would ask on, so accepting it shortens the wait — fixed (75a33ee)
+- [x] A task completed from Now leaves its completed list once the task after it is completed the same day — fixed (75a33ee)
 
 ### Verification
 
@@ -480,3 +482,5 @@ None.
 - GitHub checks passed at 929dd5c.
 - Validation pass 6 at 79c11f4 (fresh-context subagent): no blocking findings, two actionable, above. Its two notes were also fixed in ee164d2: text typed for a topic was hidden when the topic moved to the other list, and the README did not say that topics can be dragged.
 - GitHub checks passed at 79c11f4.
+- Validation pass 7 at ee164d2 (fresh-context subagent): no blocking findings, two actionable, above. Its three notes were also fixed in 75a33ee: keyboard focus lost while editing a yearly date, an odd history line for a task that leaves Now, and no history of a deadline that the conversion made from a card's day. Left as it is: a task completed from Now also leaves that list if the task after it is removed or loses its deadline the same day; its own list still shows it.
+- GitHub checks passed at ee164d2.

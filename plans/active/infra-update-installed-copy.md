@@ -286,7 +286,7 @@ The longest run stays at 8 minutes 15 seconds.
 
 ### Findings
 
-- [ ] README recovery steps dead-end when the interrupted update had upgraded the database
-- [ ] An unfinished `planner.db.returning` copy of the tasks could stay behind, unnamed
-- [ ] A failed `launchctl print` could be taken for an answer while stopping Horizon
-- [ ] No test for Horizon not starting again after a swap that failed before anything was replaced
+- [x] README recovery steps dead-end when the interrupted update had upgraded the database — fixed (d0b6993)
+- [x] An unfinished `planner.db.returning` copy of the tasks could stay behind, unnamed — fixed (d0b6993)
+- [x] A failed `launchctl print` could be taken for an answer while stopping Horizon — fixed (d0b6993)
+- [x] No test for Horizon not starting again after a swap that failed before anything was replaced — fixed (d0b6993)

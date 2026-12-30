@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { card, closeTopic, details, drag, expect, handle, list, menu, openTopic, openWaiting, queue, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, handle, list, menu, openTopic, queue, tab, test } from "./horizon.ts";
 
 test("dragging with a mouse reorders, links and moves", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha", "Bravo", "Charlie");
@@ -247,6 +247,7 @@ test("a waiting task cannot be put in Next, and says why", async ({ horizon, des
   const shelves = await horizon.act({ type: "create", text: "Order shelves", prereqId: measure });
   // Taken out of the topic, it still waits for a task in it.
   await horizon.act({ type: "move", taskId: shelves, rev: await horizon.rev(shelves), home: { kind: "soon" } });
+  await horizon.add({ kind: "soon" }, "Paint the wall");
   const page = await desktop();
   await openTopic(page, "Soon", "Home office");
   await menu(page, "Order a desk");
@@ -255,9 +256,16 @@ test("a waiting task cannot be put in Next, and says why", async ({ horizon, des
   await expect(actions).toContainText("It cannot go in Next yet. Waits for Measure the office");
   await actions.getByRole("button", { name: "Close" }).click();
   await closeTopic(page, "Home office");
-  await openWaiting(page, "Soon");
-  await drag(page, list(page, "Soon", "Waiting"), tab(page, "Next"), 0.5);
-  await expect(page.getByRole("status")).toContainText("Move “Order shelves” to Next");
+  await tab(page, "Soon").click();
+  // It is a row of its own after all that can start, and stays there.
+  const rows = card(page, "Soon").getByRole("listitem");
+  await expect(rows).toHaveText([/Home office/, /Paint the wall/, /Order shelves.*Waits for Measure the office/]);
+  const box = rows.last().getByRole("checkbox", { name: "Complete Order shelves" });
+  await expect(box).toBeDisabled();
+  await expect(rows.last().getByTitle("Blocked by “Measure the office”")).toBeVisible();
+  await drag(page, rows.last(), rows.first(), 0.1);
+  await drag(page, rows.last(), tab(page, "Eventually"), 0.5);
+  await expect(rows).toHaveText([/Home office/, /Paint the wall/, /Order shelves/]);
   expect((await horizon.task(shelves)).task.home).toEqual({ kind: "soon" });
 });
 

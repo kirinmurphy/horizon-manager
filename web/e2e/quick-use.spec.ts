@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openTopic, openWaiting, queue, reminders, tab, test, typeDate } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, queue, reminders, tab, test, typeDate } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -93,7 +93,7 @@ test("a typed date to ask again is saved once, when it is complete", async ({ ho
   const bravo = await horizon.act({ type: "create", text: "Bravo", prereqId: alpha, delay: { kind: "days", n: 5 } });
   await horizon.act({ type: "complete", taskId: alpha, rev: await horizon.rev(alpha) });
   const page = await desktop();
-  await openWaiting(page, "Soon");
+  await tab(page, "Soon").click();
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
   await dialog.getByLabel("Ask again on").focus();
@@ -146,7 +146,8 @@ test("tasks ticked off in quick succession are all completed", async ({ horizon,
   // Completing Alpha changes Charlie too, which is still this page's own doing.
   await queue(page, "Next", "Alpha");
   await menu(page, "Charlie", "Highlight");
-  await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/);
+  // Every save before it is slowed too.
+  await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/, { timeout: 15_000 });
   await expect(list(page, "Next", "Completed")).toHaveCount(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

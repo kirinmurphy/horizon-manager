@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openTopic, openWaiting, queue, tab, test, type Horizon } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, queue, tab, test, type Horizon } from "./horizon.ts";
 
 /** Holds back the next change until the returned function lets it through. */
 async function holdNextChange(page: Page) {
@@ -540,7 +540,7 @@ async function runningWait(horizon: Horizon) {
 test("saving a task keeps a new date for its wait that is not saved yet", async ({ horizon, desktop }) => {
   const bravo = await runningWait(horizon);
   const page = await desktop();
-  await openWaiting(page, "Soon");
+  await tab(page, "Soon").click();
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
   await dialog.getByLabel("Ask again on").fill("2027-04-20");
@@ -556,7 +556,7 @@ test("a new date for a wait is not saved over one from another device", async ({
   const bravo = await runningWait(horizon);
   const linkId = (await horizon.task(bravo)).task.blockers?.[0]?.linkId;
   const page = await desktop();
-  await openWaiting(page, "Soon");
+  await tab(page, "Soon").click();
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
   await dialog.getByLabel("Ask again on").fill("2027-03-20");

@@ -29,7 +29,7 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
   await onDesktop.reload();
   await onDesktop.getByRole("checkbox", { name: "Reopen Measure the office" }).click();
   await expect(await queue(onDesktop, "Next", "Measure the office")).toHaveText([/Order a desk/]);
-  await expect(onDesktop.getByRole("checkbox", { name: "Complete Order a desk" })).toHaveCount(0);
+  await expect(onDesktop.getByRole("checkbox", { name: "Complete Order a desk" }).and(onDesktop.locator(":enabled"))).toHaveCount(0);
 
   const dialog = await details(onDesktop, "Measure the office");
   await expect(dialog.getByText(/^Completed/)).toHaveCount(1);

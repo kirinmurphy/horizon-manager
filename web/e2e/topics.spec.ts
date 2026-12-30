@@ -526,7 +526,7 @@ test("tasks sit under the one they wait for, even if that one waits too", async 
   await horizon.act({ type: "link", taskId: choose, prereqId: calendar, rev: await horizon.rev(choose) });
   const page = await phone();
   await openTopic(page, "Soon", "Trip");
-  await expect(card(page, "Trip")).toContainText("1 waiting");
+  await expect(list(page, "Trip", "Waiting").first()).toContainText("Waits for Ask for the calendar");
   await expect(await queue(page, "Trip", "Choose the dates")).toHaveText([/Book the train/, /Pack the bags/]);
   await expect(card(page, "Trip").getByRole("button", { name: "Actions for Pack the bags" })).toHaveCount(1);
 });

@@ -34,6 +34,8 @@ export function TaskRow({
   const zone = board.settings.timeZone;
   const done = task.status === "done";
   const active = task.status === "open" || task.status === "waiting";
+  // It always comes after the tasks that can start, so there is nowhere to drag it.
+  const waitsAlone = task.status === "waiting" && !behind;
   const due = active ? dueOf(task, now, zone) : null;
   const needed = active ? neededLabel(task, board.planningDate) : null;
   const elsewhere = homeKey(task.home) !== homeKey(list.home);
@@ -68,7 +70,7 @@ export function TaskRow({
     const pressed = event.target as HTMLElement;
     const handle = pressed.closest(".grip") !== null;
     const control = pressed.closest("input, .more, button.queue-count, .note-mark") !== null;
-    if (active && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
+    if (active && !waitsAlone && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
   };
 
   const target = drag?.target;
@@ -90,11 +92,17 @@ export function TaskRow({
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
       >
-        {task.status === "waiting" ? (
+        {task.status === "waiting" && behind && (
           <span className="blocked-mark">
             <Hourglass />
           </span>
-        ) : (
+        )}
+        {waitsAlone && (
+          <label className="check" title={blockedBy(task)}>
+            <input type="checkbox" disabled aria-label={`Complete ${task.text}`} />
+          </label>
+        )}
+        {task.status !== "waiting" && (
           <label className="check">
             <input
               type="checkbox"
@@ -108,17 +116,29 @@ export function TaskRow({
         )}
         <div className="body">
           <div className="main">
-            <div className="name">
-              <button
-                type="button"
-                className="text"
-                aria-keyshortcuts={active ? "Alt+ArrowUp Alt+ArrowDown c m" : undefined}
-                onClick={() => open({ kind: "task", taskId: task.id })}
-              >
-                {task.icon && `${task.icon} `}
-                {task.text}
-                {task.circled && active && <span className="hidden"> (high priority)</span>}
-              </button>
+            <button
+              type="button"
+              className="text"
+              aria-keyshortcuts={active ? "Alt+ArrowUp Alt+ArrowDown c m" : undefined}
+              onClick={() => open({ kind: "task", taskId: task.id })}
+            >
+              {task.icon && `${task.icon} `}
+              {task.text}
+              {task.circled && active && <span className="hidden"> (high priority)</span>}
+            </button>
+            <div className="facts">
+              {active && task.ready && <small className="ready">Ready</small>}
+              {active && task.atRisk && <small className="urgent">At risk</small>}
+              {needed && (
+                <small className={needed.urgent ? "urgent" : undefined} title={inTopic ? undefined : needed.text}>
+                  {inTopic ? needed.text : needed.short}
+                </small>
+              )}
+              {due && (inTopic || !needed) && (
+                <small className={due.urgent ? "urgent" : due.near ? "near" : undefined} title={due.exact}>
+                  {due.text}
+                </small>
+              )}
               {queue.length > 0 &&
                 (inTopic ? (
                   <small className="queue-count">
@@ -137,20 +157,6 @@ export function TaskRow({
                     <QueueCount task={task} />
                   </button>
                 ))}
-            </div>
-            <div className="facts">
-              {active && task.ready && <small className="ready">Ready</small>}
-              {active && task.atRisk && <small className="urgent">At risk</small>}
-              {needed && (
-                <small className={needed.urgent ? "urgent" : undefined} title={inTopic ? undefined : needed.text}>
-                  {inTopic ? needed.text : needed.short}
-                </small>
-              )}
-              {due && (inTopic || !needed) && (
-                <small className={due.urgent ? "urgent" : due.near ? "near" : undefined} title={due.exact}>
-                  {due.text}
-                </small>
-              )}
               {task.group && <small>{task.group}</small>}
               <NoteMarks task={task} />
             </div>
@@ -202,6 +208,11 @@ function QueueCount({ task }: { task: Task }) {
       <span className="hidden"> waiting for {task.text}</span>
     </span>
   );
+}
+
+function blockedBy(task: Task): string {
+  const names = task.blockers?.filter(({ satisfied }) => !satisfied).map(({ text }) => `“${text}”`) ?? [];
+  return `Blocked by ${names.join(" and ")}`;
 }
 
 /** What a task waits for, except what its place in a queue already says. */

@@ -581,23 +581,9 @@ label.task .body {
   max-width: 50%;
 }
 
-.task .name {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: baseline;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
 .task .text {
   flex: 1 1 auto;
-  min-width: 2.75rem;
   min-height: 2.75rem;
-}
-
-/* What it holds up is counted right after its name. */
-.task .name:has(.queue-count) .text {
-  flex-grow: 0;
 }
 
 .task small {
@@ -700,15 +686,14 @@ label.task .body {
   stroke-width: 2.2;
 }
 
-.queue-count .hourglass,
-.waiting > summary .hourglass {
+.queue-count .hourglass {
   translate: 0 0.125cap;
 }
 
 .task .queue-count {
   --hue: var(--faint);
   flex: none;
-  margin-block: 0;
+  margin-block: 0 0.2rem;
   font-weight: 600;
 }
 
@@ -723,6 +708,9 @@ label.task .body {
   --hue: var(--accent);
   min-width: 2.75rem;
   min-height: 2.75rem;
+  /* The extra room is part of the space around it. */
+  margin-block: -0.5rem;
+  margin-inline-end: -0.35rem;
   padding: 0;
   border: 0;
   background: none;
@@ -743,6 +731,22 @@ label.task .body {
 
 .blocked-mark {
   color: var(--faint);
+}
+
+.task:has(> .check input:disabled),
+.check:has(input:disabled) {
+  cursor: default;
+}
+
+/* Its room stays, to keep the menus of all rows in line. */
+.task:has(> .check input:disabled) > .grip {
+  visibility: hidden;
+}
+
+.check input:disabled {
+  appearance: none;
+  border: 1px dashed var(--field);
+  border-radius: 0.2rem;
 }
 
 .check,
@@ -884,7 +888,6 @@ summary {
   cursor: pointer;
 }
 
-.waiting > summary,
 .earlier > summary {
   color: var(--faint);
 }
@@ -1292,7 +1295,7 @@ dt {
       display: contents;
     }
 
-    & .name {
+    & .text {
       flex-basis: 100%;
     }
 

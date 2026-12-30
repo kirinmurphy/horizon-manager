@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Home } from "../src/api.ts";
-import { card, closeTopic, details, drag, expect, list, menu, openReminders, openTopic, openWaiting, queue, reminders, tab, test, type Horizon } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, list, menu, openReminders, openTopic, queue, reminders, tab, test, type Horizon } from "./horizon.ts";
 
 // The fixed clock reads Wednesday 3 March 2027, 15:00 UTC.
 const NOW = { kind: "now" } as const;
@@ -107,7 +107,7 @@ test("a deadline passes back through the tasks that must come first", async ({ h
   await horizon.act({ type: "create", text: "Build the desk", prereqId: order, deadline: "2027-03-12" });
   const page = await desktop();
   // Three days are left between tasks unless the wait itself is longer.
-  await expect(list(page, "Next", "To do")).toHaveText([/Measure the room\s*2 waiting.*Due Saturday/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Measure the room\s*Due Saturday\s*2 waiting/]);
   await expect(list(page, "Next", "To do")).not.toContainText("for Order the desk");
   await expect(await queue(page, "Next", "Measure the room")).toHaveText([
     /Order the desk.*Due Tuesday/,
@@ -229,7 +229,7 @@ test("a finished wait asks before the next task can start", async ({ horizon, ph
   const page = await phone();
   const asks = reminders(page, "Did it come through?");
   await expect(asks).toContainText("Did “Order the desk” come through?");
-  await openWaiting(page, "Soon");
+  await tab(page, "Soon").click();
   await expect(list(page, "Soon", "Waiting")).toHaveText([/Build the desk/]);
 
   await tab(page, "Next").tap();
@@ -400,7 +400,7 @@ test("the keyboard goes on to what else holds a task up", async ({ horizon, desk
 test("the keyboard keeps its place in a task as what it used goes away", async ({ horizon, desktop }) => {
   await finishedWait(horizon);
   const page = await desktop();
-  await openWaiting(page, "Soon");
+  await tab(page, "Soon").click();
   const dialog = await details(page, "Build the desk");
   const wait = dialog.getByRole("button", { name: "Open “Order the desk”" });
   await dialog.getByRole("button", { name: "Change wait" }).press("Enter");
@@ -440,7 +440,7 @@ test("a task that must come first is an ordinary one, with a date of its own", a
   await form.getByLabel("Topic name").fill("New roof");
   await form.getByRole("button", { name: "Add task" }).click();
   // The task that has to wait leaves Next, and the one before it shows there for its date.
-  await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*1 waiting.*Due Friday\s*New roof/]);
+  await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*1 waiting.*New roof/]);
 
   await expect(await queue(page, "Next", "Get the second estimate")).toHaveText([/Compare quotes/]);
   await card(page, "New roof").getByRole("checkbox", { name: "Complete Get the second estimate" }).click();
@@ -521,20 +521,25 @@ test("a yearly date within a week stands out, and none shows a year", async ({ h
   expect(weights).toEqual(["700", "700", "400", "400"]);
 });
 
-test("the count of waiting tasks stands right after the name", async ({ horizon, desktop, phone }) => {
+test("the count of waiting tasks stands between the date and the topic", async ({ horizon, desktop, phone }) => {
   const { tasks } = await horizon.topic("Trip", "soon", "Get photos");
   const [photos = ""] = tasks;
   await horizon.act({ type: "edit", taskId: photos, rev: await horizon.rev(photos), deadline: "2027-03-05" });
   await horizon.act({ type: "create", text: "Get the visa", prereqId: photos });
   for (const page of [await desktop(), await phone()]) {
-    const next = card(page, "Next");
-    const name = await next.getByRole("button", { name: "Get photos", exact: true }).boundingBox();
-    const count = await next.getByRole("button", { name: "1 waiting for Get photos" }).boundingBox();
-    if (!name || !count) throw new Error("not shown");
-    const gap = count.x - (name.x + name.width);
-    expect(gap).toBeGreaterThanOrEqual(0);
-    expect(gap).toBeLessThan(12);
-    expect(Math.abs(count.y - name.y)).toBeLessThan(4);
+    const row = list(page, "Next", "To do");
+    const places = [];
+    for (const part of [row.getByText("Due Friday"), row.getByText("1 waiting"), row.getByText("Trip", { exact: true })]) {
+      const box = await part.boundingBox();
+      if (!box) throw new Error("not shown");
+      places.push({ start: box.x, end: box.x + box.width, middle: box.y + box.height / 2 });
+    }
+    const [due, count, topic] = places;
+    if (!due || !count || !topic) throw new Error("not shown");
+    expect(count.start).toBeGreaterThan(due.end);
+    expect(topic.start).toBeGreaterThan(count.end);
+    expect(Math.abs(count.middle - due.middle)).toBeLessThan(3);
+    expect(Math.abs(topic.middle - count.middle)).toBeLessThan(3);
   }
 });
 
@@ -545,7 +550,7 @@ test("a row outside its topic gives one date, and its count opens the topic in p
   await horizon.act({ type: "create", text: "Apply for the visa", home, prereqId: photos, deadline: "2027-03-08" });
   const page = await desktop();
   const inNow = list(page, "Next", "To do");
-  await expect(inNow).toHaveText([/^\s*Get passport photos\s*1 waiting for Get passport photos\s*Due Friday\s*Trip\s*⋯\s*⠿\s*$/]);
+  await expect(inNow).toHaveText([/^\s*Get passport photos\s*Due Friday\s*1 waiting for Get passport photos\s*Trip\s*⋯\s*⠿\s*$/]);
 
   const count = card(page, "Next").getByRole("button", { name: "1 waiting for Get passport photos" });
   await count.press("Enter");

@@ -1,4 +1,4 @@
-import { card, closeTopic, details, expect, list, menu, openTopic, openWaiting, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, expect, list, menu, openTopic, tab, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
@@ -212,7 +212,7 @@ test("an own change beside an open edit is not reported as someone else's", asyn
   const [estimate = "", id = ""] = await horizon.addNow("Get the estimate", "Alpha");
   await horizon.act({ type: "link", taskId: id, prereqId: estimate, rev: await horizon.rev(id) });
   const page = await desktop();
-  await openWaiting(page, "Soon");
+  await tab(page, "Soon").click();
   const dialog = await details(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
   await text.fill("Alpha, reworded");

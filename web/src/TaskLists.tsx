@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import type { ListView, Task } from "./api.ts";
-import { Hourglass } from "./icons.tsx";
 import { isHighlighted } from "./labels.ts";
 import { inShownOrder, rowsOf, taskRow } from "./order.ts";
 import { TaskRow } from "./TaskRow.tsx";
@@ -24,14 +23,9 @@ export function TaskLists({ list, alsoDone = [] }: { list: ListView; alsoDone?: 
         {work.map(({ id, task, topic }) => (task ? <TaskRow key={id} task={task} list={list} /> : <TopicLine key={id} topic={topic} list={list} />))}
       </ul>
       {waiting.length > 0 && (
-        <details className="waiting" open={list.home.kind === "topic"}>
-          <summary>
-            <Hourglass /> {waiting.length} waiting
-          </summary>
-          <ul className="tasks" aria-label="Waiting">
-            {rows(waiting)}
-          </ul>
-        </details>
+        <ul className="tasks" aria-label="Waiting">
+          {rows(waiting)}
+        </ul>
       )}
       {list.completed.length + alsoDone.length > 0 && (
         <ul className="tasks" aria-label="Completed">

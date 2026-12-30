@@ -230,13 +230,6 @@ export async function queue(page: Page, cardName: string, task: string): Promise
   return shown.getByRole("list", { name: `Waiting for ${task}` }).getByRole("listitem");
 }
 
-/** Opens a list, and in it the tasks that wait for something it does not show. */
-export async function openWaiting(page: Page, cardName: "Soon" | "Eventually") {
-  await tab(page, cardName).click();
-  // Browsers give the line of a details element no role to find it by.
-  await card(page, cardName).locator("summary", { hasText: /\d waiting/ }).click();
-}
-
 /** The handle that a finger drags a task by. Screen readers do not see it. */
 export function handle(row: Locator): Locator {
   return row.getByText("⠿");

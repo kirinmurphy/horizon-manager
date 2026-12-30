@@ -129,9 +129,10 @@ so it goes first. Point at the text, or open the task, for the exact deadline.
 **Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
 such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
 menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
-has none. A task that others wait for shows how many after its name, with an hourglass. Press that to open their topic, or to show
+has none. A task that others wait for shows how many after its date, with an hourglass. Press that to open their topic, or to show
 them below the task when it has none. A waiting task can itself have others waiting for it, to any depth. A waiting task
-whose list does not show what it waits for is in a folded line at the end, such as “1 waiting”.
+whose list does not show what it waits for comes after everything that can start. Its checkbox is off,
+and it cannot be dragged. Its ⋯ menu can still move it.
 
 - **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
   while 24 hours means exactly that. When the time is up, Next asks whether it came through, in one line that opens to

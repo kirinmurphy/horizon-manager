@@ -1,0 +1,248 @@
+---
+id: 7j678juq
+next_action: Wait for the priority lists and topics change (pull request 5) to merge, then run /plan-promote on this plan to prepare it for building.
+blocked_by: []
+depends_on: [t4k9w2zb]
+related: [1y5gy448]
+reviewed_commit: 5eef7e57d34cf90d94da60c6e9b2100d7610cab5
+worktree:
+---
+
+# Show which version of Horizon is running, and when it was merged
+
+## Summary
+
+Merged changes now reach the owner's installed Horizon automatically, but nothing on the page says whether that has happened. The owner has to ask.
+
+This plan gives every change to the program a version number and shows it, with a date, in a quiet footer on the page. The agent making a change chooses the number, so the owner never has to. An automatic check catches a change that forgot to raise it.
+
+## Goals
+
+- The owner can tell which version is running by looking at the page.
+- The number says how large the latest change was: breaking, a feature, or a fix.
+- The owner is never asked for a version number, and can overrule one before merging.
+- A change to the program cannot pass its checks without a new version, and two changes cannot take the same one.
+- A page left open during an update says so and offers to reload.
+
+## Out of scope
+
+- A “What’s new” page, release notes, Git tags and GitHub releases.
+- Versions for the Python planner in `horizon/`.
+- Recording when the installed copy was updated. The date shown is the merge date.
+- Changing how or when the installed copy is updated.
+
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| Installed copy | The Horizon that a login item runs on the owner's Mac, with their real tasks |
+| Update script | `scripts/update-installed.mjs`, which builds and installs merged code when a merged change is closed |
+| Program source | A file that ends up in the program: `cmd/`, `internal/`, `web/`, `go.mod` and `go.sum`, without tests |
+| Build stamp | The commit, commit time and “had uncommitted edits” flag that `go build` writes into a program |
+| Development build | A program built with uncommitted edits or new files, or without a build stamp |
+
+## Current state
+
+| Area | Today | Where |
+| --- | --- | --- |
+| Version | None is shown. `web/package.json` says `1.0.0`, which nothing reads | `web/package.json`, `web/package-lock.json` |
+| Build stamp | The update script requires the commit and an unedited build. The program does not read its own stamp | `build` in `scripts/update-installed.mjs` |
+| When a copy is updated | Only when program source changed. A merge of documents alone leaves the earlier program running | `PROGRAM_SOURCES` in `scripts/update-installed.mjs` |
+| API | `GET /api/health` names the service. The update script reads only that name. No address gives a version | `internal/httpapi/server.go` |
+| Page footer | None. The only `<footer>` elements are in dialogs | `web/src/App.tsx` |
+| Bottom of the screen | On a phone the tabs and the add box are fixed there. On a desktop they are not | `web/src/styles.css` |
+| Refreshing | A visible page reloads its data every 30 seconds but keeps running the code it was opened with | `web/src/usePlanner.ts` |
+| Agent instructions | The repository has no `AGENTS.md` or `CLAUDE.md` | |
+
+The priority lists and topics plan (`t4k9w2zb`, pull request 5) rewrites `App.tsx`, `styles.css`, `usePlanner.ts` and the browser tests. It should land first: this plan adds little code and is easy to fit to the new page, while the reverse would add conflicts to a large change. The page details below describe the page as that pull request leaves it.
+
+## Proposed design
+
+### What the owner sees
+
+```text
+ Version 2.1.0 · December 30                            normal
+ Now running 2.2.0. [Reload]                            left open during an update
+ Development build of 2.1.0                             built with uncommitted edits
+```
+
+The footer is small, faint text at the end of the page, after the list. It uses the existing faint text color and needs no icon or box.
+
+| Screen | Where it goes |
+| --- | --- |
+| Phone | After the last task, reached by scrolling. The space that keeps the list clear of the fixed tabs and add box moves below the footer, so they never cover it |
+| Desktop | Below the list card, in the same column |
+| Dialogs, the topic popup, “Opening Horizon…” and “can’t be reached” | Not shown |
+
+### From a change to the footer
+
+```mermaid
+flowchart LR
+  A[Agent changes the program] -->|adds an entry to| B[CHANGES.md in the pull request]
+  B -->|is checked by| C[Version check in CI]
+  C -->|allows| D[Owner merges]
+  D -->|closes the change, which runs| E[Update script builds the program]
+  E -->|carries the version and stamp to| F[GET /api/health]
+  F -->|is shown by| G[Footer]
+```
+
+### Where the version lives
+
+`internal/version/CHANGES.md` holds one entry per version, newest first, under a line that points to the rules in `AGENTS.md`. The program embeds this file, and its version is the first entry's number.
+
+```markdown
+## 2.1.0
+
+Feature: the page shows which version is running and when it was merged.
+
+## 2.0.0
+
+Breaking: priority lists and topics replace the dated cards.
+
+## 1.0.0
+
+Feature: Horizon v1 on phone and desktop.
+```
+
+The file starts with these entries. `1.0.0` is the first merged version, pull request 5 is breaking by the rules below, and this plan's own change is a feature. The unused `version` field leaves `web/package.json` and its lock file, so there is one version to maintain.
+
+The file is under `internal/`, so it is program source. Raising the version alone would therefore also update the installed copy.
+
+### Who chooses the number, and how
+
+The agent making the change adds the entry in the same pull request, without asking the owner. It judges the level from this table, which goes in a new `AGENTS.md`:
+
+| Level | Number | Use it when |
+| --- | --- | --- |
+| Breaking | First number up, others to 0 | Something the owner relies on is removed or works differently enough that they must relearn it, or a setting, command or address they use must change |
+| Feature | Second number up, third to 0 | The owner can do or see something considerable that they could not before |
+| Fix | Third number up | Anything else that changes the program: fixes, tweaks, small additions, tidying, dependencies |
+
+- When several levels apply, the highest one wins.
+- A database upgrade is not breaking by itself, because Horizon converts the data. What the owner notices decides the level.
+- A change that touches no program source, such as documents or scripts, gets no entry.
+
+The entry's line gives the level and the reason in words the owner would use. The agent repeats that line in the pull request description. The owner can overrule it there before merging, and the agent then changes the entry.
+
+A one-line `CLAUDE.md` imports `AGENTS.md`, because Claude Code reads that name. The rules stay out of `CHANGES.md` because rewording them there would count as a program change and restart the installed copy.
+
+### Catching a forgotten or repeated number
+
+`scripts/check-version.mjs [base]` compares the working tree, including new files that Git does not ignore, with a base: `origin/main` unless one is given. It first checks that every entry in `CHANGES.md` is well formed. It finds changed program source from the point where the branch left the base, and compares versions with the base as it is now.
+
+| Situation | Result |
+| --- | --- |
+| No program source changed | Pass |
+| Only `CHANGES.md` changed, with the same first version | Pass, so wording can be corrected |
+| Program source changed and the first version did not | Fail, and point to `AGENTS.md` |
+| A new first version | Pass only if it is exactly one step above the base's version, at the level its line names, with the base's version next below it |
+| The base has no `CHANGES.md` | Pass once the file is well formed |
+
+CI runs it on pull requests only, as its own step with `HEAD^1` as the base. GitHub checks out a merge of the pull request into `main`, and `HEAD^1` is `main` in that merge. The checkout needs a depth of 2 to contain it.
+
+**Two open pull requests.** Both add an entry at the same place, so once one merges, Git reports a conflict in the other and GitHub will not merge it. The agent resolving it keeps both entries and raises its own by one step from the new version. This was tried with `git merge-file`: two entries with the same number and different lines conflict.
+
+The check proves that the number was raised correctly for the stated level. It cannot prove that the level is right; that is the agent's judgment, shown to the owner in the pull request.
+
+The list of program source moves from `scripts/update-installed.mjs` to `scripts/program-sources.mjs`, which both scripts import. The check and the update then cannot disagree on what counts.
+
+### What the date means
+
+The date is the build stamp's commit time, shown as a day in the owner's planning time zone, with the year when it is not the current one. GitHub creates the commit on `main` when a pull request is merged, so this is the day of the merge. It is not the day this Mac's copy was replaced; the two differ when a change is closed on a later day.
+
+If a documents-only change merges between a program change and its close, the date is that later merge, because the program is built from the newest commit.
+
+The stamp already exists and the build command does not change. The program is not marked as edited.
+
+### How it reaches the page
+
+A new package, `internal/version`, embeds `CHANGES.md` and reads the build stamp with `debug.ReadBuildInfo`. `cmd/horizon` passes the result to `httpapi.Config`, and `GET /api/health` returns it beside the service name:
+
+```json
+{ "service": "horizon", "version": "2.1.0", "commit": "5eef7e5…", "mergedAt": "2026-12-30T06:30:05Z", "development": false }
+```
+
+`commit` and `mergedAt` are left out when there is no stamp. The service name stays, because the update script depends on it.
+
+The page loads this address with `useLoaded`, which asks again whenever the board refreshes. It remembers the first answer. When a later answer has another version or commit, the footer names the version now running and shows **Reload**. The wording also fits an update that was rolled back.
+
+The page never reloads by itself. Reloading discards text typed in the add box but not yet added, as any reload does today, so the moment is the owner's choice. Changes that could not be saved still bring up the browser's existing warning.
+
+### Which build shows what
+
+| Build | Footer |
+| --- | --- |
+| Installed copy, or any build of a commit without edits | Version and date |
+| Built with uncommitted edits or new files | “Development build of” the version, without a date |
+| `go run`, which writes no stamp | The same |
+
+A build of an unmerged commit looks like a release, dated by that commit. The stamp cannot tell them apart, and the update script only installs merged code.
+
+### Decisions
+
+| Decision | Alternative | Reason |
+| --- | --- | --- |
+| User decision: major.minor.patch | The last merged pull request's number, which needs no upkeep | It shows how large a change was |
+| User decision: the agent chooses the number | Ask the owner each time | The owner does not want to decide it |
+| User decision: the date is the merge date | The day the copy was installed | It is already in the program and cannot drift |
+| Worked out while planning: raise it in the pull request | Raise it when the change is closed | The owner sees it before merging, and closing would need another commit on `main` |
+| Worked out while planning: a list of entries | A file holding only the number | Two pull requests with the same number would merge without a conflict |
+
+## Implementation plan
+
+### 1. Version and check
+
+- [ ] Add `internal/version` with `CHANGES.md`, its first entries, and the code that reads the version and build stamp.
+- [ ] Move the program source list to `scripts/program-sources.mjs`, and import it in `scripts/update-installed.mjs`. Make the setup in `scripts/update-installed.test.mjs` copy both files into its test repository; today it copies only the update script.
+- [ ] Add `scripts/check-version.mjs` and `scripts/check-version.test.mjs`. Run the test from `scripts/check.sh`.
+- [ ] Add the pull request step to the `check` job in `.github/workflows/check.yml`, with a checkout depth of 2.
+- [ ] Remove `version` from `web/package.json` and `web/package-lock.json`.
+- [ ] Add `AGENTS.md` with the version rules, and `CLAUDE.md`.
+
+### 2. Page
+
+- [ ] Add the version to `GET /api/health`, and pass the version from `cmd/horizon/main.go`.
+- [ ] Let `web/e2e/clockserver` take a made-up version, commit and date as options, so that tests do not depend on how they were built.
+- [ ] Add the footer to `web/src/App.tsx`, with the reload offer, and its styles for phone and desktop.
+
+### 3. Documentation
+
+- [ ] Update `README.md` as listed under Documentation impact.
+
+## Validation
+
+Tests use disposable directories, made-up tasks and other ports. None contacts port 8790, which serves the owner's real tasks.
+
+| Behavior | Checked in |
+| --- | --- |
+| The version is the number of the first entry in `CHANGES.md` | `internal/version` |
+| A clean stamp gives a commit and date; an edited or missing one gives a development build | `internal/version` |
+| `GET /api/health` returns the configured version and still names the service | `internal/httpapi` |
+| Every row of the check's table, plus a new file not yet added to Git, a malformed entry, a skipped number, a level that does not match, and a missing older entry | `scripts/check-version.test.mjs`, in throwaway repositories |
+| The installed copy still updates, and still ignores changes to tests and documents | `scripts/update-installed.test.mjs` |
+| The footer shows the version and the day in the planning time zone, the year for an earlier year, and a development build | `web/e2e` |
+| After the service restarts with another version, an open page offers Reload, and reloading clears the offer | `web/e2e` |
+| On a phone with a long list, the footer can be scrolled fully clear of the tabs and add box | `web/e2e`, in Chromium and WebKit |
+
+This change touches CI, so `scripts/check.sh` runs once in full before delivery, and `node scripts/check-version.mjs` runs on the branch itself.
+
+## Post-merge checks
+
+- [ ] The installed copy reports the new version. After closing the change, run `curl -s http://localhost:8790/api/health`, which returns no task content. Expected: this change's version, the merged commit and `"development":false`. Needs the merge: the update script installs only merged code.
+- [ ] The footer reads quietly on the owner's phone and desktop. Open Horizon on each and scroll to the end. Expected: version and date, legible but not distracting. Needs the merge: the owner's phone reaches only the installed copy. Needs a person: how it looks is a human judgment.
+
+## Documentation impact
+
+| Document | Update |
+| --- | --- |
+| `README.md`, “Start it at login” | The footer shows which version is running, and what its date means |
+| `README.md`, “Develop v1” | Point to the version rules, add the check's command, say that GitHub also runs it on pull requests beside `scripts/check.sh`, and add `internal/version` to the folder table and what a development build shows |
+| `AGENTS.md`, `CLAUDE.md` | New. `AGENTS.md` holds the version rules, and `CLAUDE.md` imports it |
+
+## Risks
+
+| Risk | Answer |
+| --- | --- |
+| The agent picks the wrong level | The level and reason are in the pull request before the merge. A wrong number affects only the number |
+| Every pair of open program changes conflicts in `CHANGES.md` | Intended: the conflict is what prevents a repeated number. It is one entry to resolve |
+| An update that is rolled back leaves the page showing the earlier version | Correct: that is what is running |

@@ -492,3 +492,7 @@ None.
 - `main` was merged at 3efa513, after it gained the automatic update of the installed copy. That updater's tests now match the new lists and schema. `scripts/check.sh` passed: Python 85, Go, web 50, browser 129, updater 29.
 - An update from `main`'s program to this one, run by the updater on made-up tasks, converted them into the right lists with backups made first. With a program made to fail after the conversion, the updater put the previous program and its data back.
 - Merging and closing this change converts the owner's real tasks without another step, so the trial under Not tested comes before the merge.
+- GitHub's checks failed once at 3efa513, on a test that could find a removed task twice on a slow machine; fixed in d4f55ee, where both checks passed.
+- CodeRabbit reviewed 6970e57 with eight comments. Six were fixed in e8956e5, one of which could stop a valid import from the Python planner. Two were answered and left open: hourly waits count as whole days for At risk, as this plan says, and a completed task can still leave Now's completed list, which would need a new stored field.
+- A slow screen update could give keyboard focus to a list's heading instead of the button just used; fixed in ac2011b. The new test failed 5 of 5 times before the fix and passed 20 of 20 after it.
+- At e8956e5: all Go tests, 52 web unit tests, and 131 browser tests run twice, passed. No further validation pass ran on the changes since pass 8.

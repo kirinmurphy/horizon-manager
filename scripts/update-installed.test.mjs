@@ -264,6 +264,12 @@ class Installed {
   copies = (kind) => readdirSync(this.data).filter((name) => name.startsWith(`${kind}-update-`));
   state = () => (existsSync(`${this.program}.update-state.json`) ? JSON.parse(readFileSync(`${this.program}.update-state.json`, "utf8")) : null);
 
+  editLoginItem(change) {
+    const item = JSON.parse(readFileSync(this.plist, "utf8"));
+    change(item);
+    writeFileSync(this.plist, JSON.stringify(item));
+  }
+
   /** Merges a change: commits it on main, which origin/main then matches. */
   merge(version) {
     for (const change of versions[version]) change(this.clone);
@@ -502,12 +508,44 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     horizon.merge("works");
     const program = readFileSync(horizon.program);
     writeFileSync(`${horizon.program}.wrapper`, "#!/bin/sh\n", { mode: 0o755 });
-    const item = JSON.parse(readFileSync(horizon.plist, "utf8"));
-    item.ProgramArguments[0] = `${horizon.program}.wrapper`;
-    writeFileSync(horizon.plist, JSON.stringify(item));
+    horizon.editLoginItem((item) => (item.ProgramArguments[0] = `${horizon.program}.wrapper`));
     await horizon.fails(/is not a Horizon program/);
     assert.equal(readFileSync(`${horizon.program}.wrapper`, "utf8"), "#!/bin/sh\n");
     assert.deepEqual(readFileSync(horizon.program), program);
+  });
+
+  scenario("refuses a login item it could not safely start Horizon from again", async (horizon) => {
+    horizon.merge("works");
+    const original = readFileSync(horizon.plist);
+    const refusals = [
+      [/full path first in ProgramArguments/, (item) => (item.ProgramArguments[0] = "horizon")],
+      [/names one program in Program and another/, (item) => (item.Program = `${horizon.program}.other`)],
+      [/would not start Horizon again/, (item) => { delete item.RunAtLoad; delete item.KeepAlive; }],
+      // Never leave the port out here: the default one serves the owner's real tasks.
+      [/does not give Horizon a fixed port/, (item) => item.ProgramArguments.push("--port=0")],
+      [/data directory's full path/, (item) => item.ProgramArguments.push("--data-dir=planner data")],
+    ];
+    await untouched(horizon, async () => {
+      for (const [expected, change] of refusals) {
+        horizon.editLoginItem(change);
+        await horizon.fails(expected);
+        writeFileSync(horizon.plist, original);
+      }
+    });
+  });
+
+  scenario("refuses when the running Horizon keeps its data somewhere else", async (horizon) => {
+    horizon.merge("works");
+    const elsewhere = join(horizon.home, "elsewhere");
+    mkdirSync(elsewhere);
+    horizon.editLoginItem((item) => item.ProgramArguments.push(`--data-dir=${elsewhere}`));
+    const facts = () => ({ pid: horizon.pid(), commit: horizon.runningCommit(), state: horizon.state(), copies: horizon.copies("before") });
+    const earlier = facts();
+    const { tail } = await horizon.fails(/The backup is not in .*elsewhere/);
+    assert.match(tail, /Horizon was not restarted/);
+    assert.deepEqual(facts(), earlier);
+    assert.deepEqual(readdirSync(elsewhere), []);
+    assert.deepEqual(await horizon.tasks(), TASKS);
   });
 
   scenario("leaves Horizon running when the build or the backup fails", async (horizon) => {

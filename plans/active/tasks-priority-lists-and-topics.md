@@ -460,6 +460,7 @@ None.
 - [x] Keyboard focus is lost after giving a wait more time — fixed (8f9b5e6)
 - [x] Undo after moving or archiving a topic puts it last in its list — fixed (700e165)
 - [x] Deleting a topic does not say that records kept from an import, and exports, may still hold its name — fixed (700e165)
+- [x] On a slow connection, moving a task twice in an open topic is refused as another device's change — fixed (929dd5c)
 
 ### Verification
 
@@ -470,3 +471,5 @@ None.
 - GitHub checks passed at 6b36ea6.
 - Validation pass 3 at 8f9b5e6 (fresh-context subagent): no blocking findings, two actionable, both above. Its note was also fixed in 700e165: Undo was offered after archiving a topic whose open task came from another device. It compared every table of this plan with the code and found no other difference.
 - GitHub checks passed at 8f9b5e6.
+- Validation pass 4 at 700e165 (fresh-context subagent): no blocking findings, one actionable, above. Its two notes were also fixed in 929dd5c: a task typed for a topic archived elsewhere was only in a short message, and a topic created late opened over what the owner went on to.
+- GitHub checks passed at 700e165.

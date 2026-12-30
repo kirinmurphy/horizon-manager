@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Every check is settled; run /plan-close to move this plan to completed and remove its worktree.
+next_action:
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]

@@ -1,9 +1,9 @@
 ---
 id: 6259697e
-next_action: Run /plan-review to go through the finished planner and its owner-only checks (phone access, a restart, a day of real use), then decide whether to approve the pull request.
+next_action: Run /plan-review to finish the owner's checks on the Mac (installing the desktop app, a restart, a day of real use), then decide whether to approve the pull request.
 blocked_by: []
 depends_on: []
-related: [xk8h19n5]
+related: [xk8h19n5, p7r4m2qd]
 reviewed_commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
 worktree: horizon-v1
 case_study: write
@@ -13,12 +13,12 @@ case_study: write
 
 ## Summary
 
-Horizon replaces a running paper list with private digital notecards. Plan at a desk and check things off on an iPhone. The first release must work end to end without AI. Fixed rules handle dates, priorities, dependencies and reminders. Revisit intelligence only after the owner has used the working planner.
+Horizon replaces a running paper list with private digital notecards on the owner's Mac. The interface also fits a phone, but opening Horizon from a phone or any other device is separate work, in “Use Horizon from your phone over a private connection” (p7r4m2qd). The first release must work end to end without AI. Fixed rules handle dates, priorities, dependencies and reminders. Revisit intelligence only after the owner has used the working planner.
 
 ## Goals
 
 - Organize work by when the owner intends to do it. Capture a task with just its text and the current card.
-- Keep daily use quick with one hand. Support the same actions on desktop.
+- Keep daily use quick. Support the same actions at phone and desktop sizes.
 - Preserve manual priorities, dependencies, deadlines and reminders across devices.
 - Record behavior from the first use, even before any predictive features exist.
 
@@ -35,7 +35,7 @@ Horizon replaces a running paper list with private digital notecards. Plan at a 
 | People | Keep a birthday list with advance reminders and prompts to contact people on the day. Support separate follow-ups. |
 | Privacy | Keep a private history of task decisions from first use. All v1 workflows work without a model, provider account, Telegram or WhatsApp. |
 | Architecture | Rebuild from scratch with a Go backend, a React and TypeScript interface, and private SQLite storage. |
-| Access | Install one progressive web app (PWA) on desktop and iPhone. Host on the Mac over Tailscale with no separate Horizon login. |
+| Access | Install one progressive web app (PWA) on the desktop. It opens only on the Mac, with no separate Horizon login. Reaching it from other devices is a separate plan (p7r4m2qd). |
 | Portability | Use private SQLite storage outside the repository. Preserve the option of a future virtual private server (VPS) deployment and native iPhone client. |
 
 ## Current state
@@ -84,7 +84,7 @@ Keep each task to a flat row with few labels. Short details, such as the deadlin
 
 This Week also lists the tasks of the week's days after today, each with its day. They still live on those days' cards and can be completed, opened or moved from either place. Their order follows their days, below any highlighted tasks.
 
-Use this walkthrough on both devices with fictional records.
+Use this walkthrough with fictional records, in two browser sessions: one at phone size, one at desktop size.
 
 1. On the phone, add “Measure the office” to Today using only the text. Highlight it.
 2. On desktop, refresh and create “Order a desk” on Today as its follow-up.
@@ -200,25 +200,15 @@ Save the change and its history together or neither. Retrying a request must nev
 
 Back up tasks and history together in private storage daily, on demand and before each database migration. Retain managed backups for 30 days. Restore only after confirmation, and refuse while another program has the database open, because leftover log files would damage the restored copy. Disclose backup expiry before permanent erasure. Explain that older backups and separate exports can still contain removed data. Show the backup date and warn before restoring an older copy that could bring erased records back.
 
-### Private access from phone and desktop
+### Private access on the Mac
 
-Start with one copy of the data on the owner's Mac. Open Horizon over [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) without a separate Horizon login. Tailscale authenticates devices and users. Limit service access to the owner's intended devices and verify the effective policy before loading personal data.
+Keep one copy of the data on the owner's Mac. Horizon answers only on the Mac itself.
 
-Serve needs [HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) enabled for the owner's private Tailscale network. Enabling them publishes the Mac's machine name and the network's DNS name in a public certificate ledger. The app and its records stay private. The owner checks that the machine name reveals nothing sensitive, then enables HTTPS and starts Serve. An agent supplies the exact commands but never enables HTTPS, starts Serve or changes the access policy.
+Serve the app and API from one origin. Keep the server bound to loopback. Reject unexpected hosts and cross-origin writes. Extra address names can be allowed with `--hosts`; none is by default. Anyone with access to the service can read and change all records, including local processes that can reach the API. Use a trusted single-user host. Revisit authentication before widening access.
 
-```mermaid
-flowchart LR
-  P[iPhone PWA] -->|Requests private HTTPS| T[Tailscale Serve]
-  D[Desktop PWA] -->|Requests private HTTPS| T
-  T -->|Proxies app and API on localhost| H[Go service on Mac]
-  H -->|Reads and writes| S[Private SQLite database]
-```
+Saving requires a reachable service. Offline capture, completion and automatic replay are a separate follow-up. If the service cannot be reached, show a connection warning on the next failed request. Hold unsaved text in memory while the page stays open. Keep personal API responses out of persistent browser caches. Mark unconfirmed changes as unsaved and offer manual retry.
 
-Serve the app and API from one origin. Keep the server bound to loopback. Reject unexpected hosts and cross-origin writes. Keep public sharing and Tailscale Funnel off. Anyone with access to the service can read and change all records, including local processes that can reach the API. Use a trusted single-user host. Revisit authentication before widening access.
-
-In v1, saving requires Tailscale and a reachable Mac from the phone. Offline capture, completion and automatic replay are a separate follow-up. If the Mac sleeps, show a connection warning on the next failed request. Hold unsaved text in memory while the page stays open. Keep personal API responses out of persistent browser caches. Mark unconfirmed changes as unsaved and offer manual retry.
-
-If the other device has changed a task since it was opened, reject the stale edit and preserve the draft. Show the latest version and let the owner reconcile before reapplying. Never silently overwrite newer work.
+If another window or device has changed a task since it was opened, reject the stale edit and preserve the draft. Show the latest version and let the owner reconcile before reapplying. Never silently overwrite newer work.
 
 ### Saving from two devices
 
@@ -233,7 +223,7 @@ Give each intended action a unique identifier. Keep it through a manual retry. S
 
 Account for changes from automatic moves and dependency releases when checking revisions. Keep retry detection independent of clearable history. Avoid retaining personal payloads in acknowledgements. A stale retry must neither recreate erased data nor reveal its previous contents.
 
-**Related work.** “Add and complete tasks offline on iPhone” is a backlog follow-up that depends on this release. V1 provides safe manual retries while the page is open. Durable phone storage, automatic replay and decisions about offline dates belong to that follow-up.
+**Related work.** “Add and complete tasks offline on iPhone” is a backlog follow-up that depends on this release and on phone access (p7r4m2qd). V1 provides safe manual retries while the page is open. Durable phone storage, automatic replay and decisions about offline dates belong to that follow-up.
 
 ### Architecture and scope
 
@@ -291,7 +281,7 @@ Build and verify v1 with disposable data in its own private directory. The imple
 - [x] Add annual birthdays and separate contact follow-ups. Test the year boundary, leap days and contact confirmation.
 - [x] Complete archive, restoration, permanent erasure, history inspection, clearing and export. Implement backup scheduling, expiry and confirmed restore. Verify privacy and recovery with populated records.
 - [x] Rehearse the migration and rollback above. Compare the source and destination, including failed and repeated runs.
-- [x] Finish the installable client with manifest, icons, standalone launch, draft recovery and connection warnings. Test the built app in two browser sessions, one at iPhone size. Then prepare the owner's device steps listed under Validation.
+- [x] Finish the installable client with manifest, icons, standalone launch, draft recovery and connection warnings. Test the built app in two browser sessions, one at iPhone size. Then prepare the owner's steps listed under Validation.
 - [x] Document setup, daily use, recovery and any remaining consumer checks. Record evidence for the validation scenarios without personal data.
 - [x] Flatten the lists, replace circles and numbers with a highlight, show one card at a time on both devices, list the week's later days on This Week, and move tasks by dragging them to a tab.
 - [x] Test upgrading a filled-in database made before the `contacted_before` column existed.
@@ -318,17 +308,16 @@ Once the Go module exists, run its tests from the module root. Compare clock-dri
 go test ./...
 ```
 
-Add and document repeatable frontend type-check, test, build and browser commands when choosing the tooling. Run them against the built app with two independent sessions and semantic controls. Verify keyboard alternatives, the phone layout and the web app manifest there. Record results from the owner’s devices separately from browser automation.
+Add and document repeatable frontend type-check, test, build and browser commands when choosing the tooling. Run them against the built app with two independent sessions and semantic controls. Verify keyboard alternatives, the phone layout and the web app manifest there. Record the owner's results separately from browser automation.
 
-CI runs the Python, Go, frontend and browser checks through `scripts/check.sh`, and repeats the browser tests in WebKit, the engine Safari uses. WebKit is not iPhone Safari, so the device checks still stand.
+CI runs the Python, Go, frontend and browser checks through `scripts/check.sh`, and repeats the browser tests in WebKit, the engine Safari uses. WebKit is not iPhone Safari; the real iPhone is checked in p7r4m2qd.
 
 An agent can complete everything except these checks, which need the owner. List each one under `## Not tested` with exact steps and the expected result.
 
 | Owner check | Why an agent cannot do it |
 | --- | --- |
-| Review the Mac's machine name, enable Tailscale HTTPS, restrict access to the intended devices and start [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) | Changes the owner's account and publishes a name |
-| Install on desktop and from Safari, reopen from the Home Screen and complete the walkthrough one-handed | Needs the physical iPhone and the running Serve address |
-| Try the app from a denied device and from outside Tailscale | Needs a second device and network |
+| Install the app on the desktop and open it from its icon | Adds an app to the owner's own browser and Mac |
+| Restart the Mac and confirm that Horizon comes back | Closes the owner's work, and only they can log in |
 | Confirm the planner is comfortable for daily use | Needs human judgment |
 
 Port 8790 on the owner's Mac serves their real, private tasks. Every check by an agent uses another port, a new data directory and made-up data.
@@ -349,7 +338,7 @@ Port 8790 on the owner's Mac serves their real, private tasks. Every check by an
 | Press Escape during a drag | Nothing moves and no history event is recorded. |
 | Open This Week with tasks on tomorrow and a later day | Both are listed with their day and counted. Today's tasks are not. Completing one there completes it on its own card. |
 | Step back to past cards and reopen tasks completed on last Tuesday’s, last week’s and last month’s cards | They return to Today, This Week and This Month, each once, with the same ID and a carryover count of zero. |
-| Complete on iPhone and undo on desktop | The struck-through item sits at the bottom of the card. Undo restores it once. |
+| Complete in the phone-size session and undo in the desktop session | The struck-through item sits at the bottom of the card. Undo restores it once. |
 | Choose a future Friday and leave another item on Someday | Friday’s card holds one task. The undated item stays on Someday through month end without prompting. |
 | Cross three weekly and three monthly boundaries with unfinished work | Each card rolls silently twice, then prompts once. Optional reviews remain accessible. |
 | Advance a monthly task through seven days, two days, due date and overdue | It moves to Week, then Today, with reasons. Due and overdue warnings appear without duplication. |
@@ -422,11 +411,9 @@ Port 8790 on the owner's Mac serves their real, private tasks. Every check by an
 | Create on phone, edit on desktop and complete on phone | After refresh, both devices show the edit and one completion. |
 | Use both clients with no AI credentials or model service | Capture, scheduling, waiting, review, reminders and history work without chat or model requests. |
 | Disconnect while saving and retry after reconnecting | The draft survives while the page stays open. No automatic replay occurs. Manual retry yields one saved task. |
-| Install on desktop and launch from the app icon | Horizon opens standalone and shows the same tasks as the iPhone. |
-| Install from Safari and reopen from the Home Screen | Horizon opens standalone over Tailscale without another login. |
-| Try both the app and API from outside Tailscale and from a device denied by policy | Neither device can read or change records. |
+| Install on desktop and launch from the app icon | Horizon opens standalone and shows the same tasks as the browser. |
 | Try an unexpected host and check the Mac’s listening address | The service rejects the host and listens only on loopback. No public sharing is enabled. |
-| Submit a write from an unrelated website on an allowed device | The request fails and the original task remains unchanged. |
+| Submit a write from an unrelated website | The request fails and the original task remains unchanged. |
 | Inspect browser caches after accessing tasks | No personal API response persists. |
 | Start v1 with default settings while the Python API runs and `HORIZON_DATA_DIR` is set | Each uses its own port and data directory. The Python database is unchanged. |
 | Point v1 at a directory holding a Python store | It refuses to start, explains why and changes nothing. |
@@ -436,7 +423,7 @@ Port 8790 on the owner's Mac serves their real, private tasks. Every check by an
 
 | Document | Update |
 | --- | --- |
-| `README.md` setup and recovery | Distinguish the current Python setup from v1. Cover the single writer, status of legacy readers, Go and React builds and checks, reversible SQLite migration, private Mac hosting, the public machine name that Tailscale HTTPS creates, Tailscale policy checks and installation on both devices. |
+| `README.md` setup and recovery | Distinguish the current Python setup from v1. Cover the single writer, status of legacy readers, Go and React builds and checks, reversible SQLite migration, private Mac hosting and desktop installation. Phone access is described there too, but checking those steps belongs to p7r4m2qd. |
 | `README.md` daily use and privacy | Explain card controls, the planning zone, rollover, reminders, dependency delays, external check-ins, connection failures, manual retry, conflicts, history retention, erasure and backup recovery. |
 | `config.example.yaml` | Keep supported settings and fictional examples in sync while YAML remains in use. Identify any settings that apply only to the original Python installation. |
 
@@ -481,6 +468,8 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 | User decision, 2026-12-29: Horizon starts when the owner logs in, on this Mac | Start it by hand | The owner asked for it. The login item runs an installed copy of the program, so a new build has to be installed before it takes effect |
 | User decision, 2026-12-29: the dashboard and the morning and evening briefings are no longer used, and nothing more is expected to be needed from the Python planner | Replace them, or import first | The owner said so |
 | User decision, 2026-12-29: bring this plan up to date first. Larger breaking changes go in a separate plan | Build them into v1 | It keeps a working version to return to. The owner has not yet described those changes |
+| User decision, 2026-12-29: Tailscale and all access from other devices move to a separate plan, “Use Horizon from your phone over a private connection” (p7r4m2qd). Its owner checks (private access, refused devices, the real iPhone) left this plan's Not tested list | Set it up before approving v1 | The owner wants to prioritize it later |
+| The code and README steps for allowing an extra address name stay in v1 | Remove them now and add them back later | They are tested and off by default, and the later plan needs them |
 | No service worker | Cache the app shell | Nothing personal can persist, and offline use is a separate plan |
 | Deadline rules run before rollover at midnight | Rollover first | A task moved by a deadline starts its new card without inheriting a count |
 | Carried work goes above work already planned for the new day | Append it | It keeps the owner's priority order |
@@ -494,9 +483,7 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 
 ## Not tested
 
-- [ ] Private access is set up safely. Follow "Reach it from your phone" in `README.md`, steps 1 to 3: check the Mac's name, enable HTTPS and limit access. For step 4, use the commands for a Horizon that starts at login, because that is how it runs on this Mac. Then run `tailscale serve --bg 8790`. Expected: `tailscale serve status` shows the address going to `http://127.0.0.1:8790`, `tailscale funnel status` never says `Funnel on` (it may repeat the address, marked `tailnet only`), and the address opens Horizon. If Horizon answers "does not answer to this address", the name does not match. Needs a person: it changes the owner's Tailscale account and publishes a machine name, which the owner reserved.
-- [ ] Horizon installs and works one-handed on the real devices. Open the address in Safari, choose Share, then Add to Home Screen, and open it from there; install it from the desktop browser too. On the phone add "Measure the office" to Today and highlight it. On the desktop add the follow-up "Order a desk". On the phone complete the measurement. On the desktop undo it. Then, on the phone, drag "Measure the office" by its handle onto the Week tab and choose Undo. Expected: both open without browser controls or a login; only the measurement counts as work to do until it is completed; the dragged copy follows the finger, the tab lights up, and Undo brings the task back to Today; the history shows one completion and one undo. Remove both tasks afterwards. Needs a person: it needs the physical iPhone.
-- [ ] Other devices are refused. With Serve running, open the address and `/api/health` from a device the policy does not allow, and from the phone with Tailscale off. Expected: neither loads from either device. Needs a person: it needs a second physical device and another network.
+- [ ] Horizon installs on the desktop. Open http://localhost:8790 in Chrome and choose Install in the address bar, or in Safari choose File, then Add to Dock. Open it from its new icon. Expected: it opens in its own window without browser controls or a login, and shows the same tasks as the browser. Needs a person: it adds an app to the owner's own browser and Mac.
 - [ ] Horizon comes back after the Mac restarts. Restart the Mac, log in and open http://localhost:8790. Expected: it opens with the same tasks, without starting anything by hand. Needs a person: restarting the Mac closes the owner's work, and only they can log in.
 - [ ] The planner is comfortable to use through a real day. The owner keeps real tasks in it, so judge from actual use. Expected: adding, checking off, dragging and reordering feel quick, text is easy to read in light and dark, and nothing needed daily is hard to find. Needs a person: it is a human judgment of feel.
 
@@ -586,7 +573,7 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 
 ## Follow-up discussion after using v1
 
-Return here only once the owner can plan on desktop and use the iPhone throughout a real day. Start with friction observed in that workflow. Everything below is undecided. None of it is required for v1 acceptance, architecture or delivery.
+Return here only once the owner has used Horizon through a real day. Start with friction observed in that workflow. Everything below is undecided. None of it is required for v1 acceptance, architecture or delivery.
 
 | Topic | Questions for the later iteration |
 | --- | --- |

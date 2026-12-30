@@ -581,7 +581,6 @@ label.task .body {
   flex: 1;
 }
 
-/* An icon has no baseline to share with the name. */
 .task .facts:empty {
   display: none;
 }
@@ -616,7 +615,8 @@ label.task .body {
   color: inherit;
 }
 
-.task .place {
+.task small.place,
+.press .badge {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -681,26 +681,23 @@ label.task .body {
 }
 
 /* Its drawing fills 0.8 of its box, so beside text the box is lowered to stand on the line. */
-.hourglass {
-  width: 1.25cap;
-  height: 1.25cap;
-  stroke-width: 2.2;
-}
-
-.count .mark {
-  width: 1.25cap;
-  height: 1.25cap;
-  stroke-width: 2.2;
-  translate: 0 0.125cap;
+/* The part to press is larger than the part to see. */
+.task .press {
+  display: flex;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  /* The extra room is part of the space around it. */
+  margin-block: -0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.85rem;
 }
 
 .task .count {
-  --hue: var(--faint);
-  display: inline-flex;
+  --hue: var(--accent);
   flex: none;
-  align-items: baseline;
-  gap: 0.25rem;
-  margin-block: 0 0.2rem;
   font-weight: 600;
 }
 
@@ -1043,12 +1040,16 @@ dialog > header button {
 }
 
 /* Adding to an open topic stays in reach as its tasks scroll. */
-dialog:has(> .capture) {
+dialog:has(> .capture, > .linked) {
   --gutter: 1rem;
   /* The list it covers stays in sight on both sides. */
   width: min(0.9 * 44rem, 90vw);
   padding-bottom: 0;
   scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+.linked {
+  margin-bottom: 1rem;
 }
 
 dialog .capture {
@@ -1276,6 +1277,14 @@ dt {
     /* A long name is cut short, so that it stays on the row of the dates. */
     & .places {
       flex: 1 1 5rem;
+    }
+
+    & .places:not(:has(button)) {
+      flex-basis: auto;
+    }
+
+    & .facts {
+      margin-inline-end: -0.4rem;
     }
   }
 }

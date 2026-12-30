@@ -129,6 +129,7 @@ test("a wait for another task can be found, changed and ended", async ({ horizon
   await picker.getByRole("searchbox").fill("measure");
   await expect(picker.getByRole("listitem")).toHaveText([/Measure the office/]);
   await picker.getByRole("button", { name: /^Measure the office/ }).click();
+  await expect(picker).toContainText("“Order a desk” has to wait, so it moves from Next to Soon.");
   await picker.getByLabel("How long").fill("2");
   await picker.getByRole("button", { name: "Link them" }).click();
   await expect(await waiting(page, "Soon")).toContainText(["Can start 2 days after Measure the office"]);

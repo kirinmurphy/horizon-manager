@@ -179,6 +179,7 @@ func TestInvalidRequests(t *testing.T) {
 		}
 	}
 	c.want(404, c.send("GET", "/api/topics/none", nil, nil))
+	c.want(404, c.send("GET", "/api/tasks/none/linked", nil, nil))
 	c.want(404, c.send("GET", "/api/nothing", nil, nil))
 	if v := c.today(); len(v.Open) != 0 {
 		t.Fatal("a refused request created a task")

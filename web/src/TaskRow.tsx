@@ -1,7 +1,6 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 import type { ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { Hourglass } from "./icons.tsx";
 import { blockerLabel, dueOf, homeKey, homeLabel, isHighlighted, neededLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { NoteMark } from "./NoteLinks.tsx";
@@ -13,7 +12,7 @@ import { useTaskActions } from "./useTaskActions.ts";
 export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const { board, now, busy, busyWith } = usePlanner();
   const saving = busyWith(task.id);
-  const { open, drag, startDrag } = useNavigation();
+  const { open, popTopic, popLinked, drag, startDrag } = useNavigation();
   const actions = useTaskActions();
   const row = useKeptFocus<HTMLLIElement>(task.id);
   // A topic is where the owner follows what comes after what.
@@ -29,8 +28,9 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const namesNeeded = inTopic && (task.needed?.waitDays !== undefined || due !== null);
   const elsewhere = homeKey(task.home) !== homeKey(list.home);
   const shownInNext = active && task.inNow && list.home.kind !== "now";
-  // A topic shows what waits for what. Without one, the tasks that wait can be in another list.
-  const holdsUp = task.home.kind === "topic" ? 0 : (task.queue?.length ?? 0);
+  // An open topic or set of linked tasks shows what waits for what, and so does a topic's badge.
+  const holdsUp = inTopic || task.home.kind === "topic" ? 0 : (task.queue?.length ?? 0);
+  const { topicId } = task.home;
 
   const lit = (other: Task) => isHighlighted(other, now, zone);
   const step = (by: -1 | 1) => {
@@ -55,7 +55,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const onPointerDown = (event: PointerEvent) => {
     const pressed = event.target as HTMLElement;
     const handle = pressed.closest(".grip") !== null;
-    const control = pressed.closest("input, .more") !== null;
+    const control = pressed.closest("input, .more, .press") !== null;
     if (active && !waits && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
   };
 
@@ -122,11 +122,11 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
                 </small>
               )}
               {holdsUp > 0 && (
-                <small className="count badge" title={`${holdsUp} waiting for this`}>
-                  {holdsUp}
-                  <Hourglass />
-                  <span className="hidden"> waiting for {task.text}</span>
-                </small>
+                <button type="button" className="count press" aria-haspopup="dialog" title="Show the linked tasks" onClick={() => popLinked(task.id)}>
+                  <span className="badge">
+                    {holdsUp} waiting<span className="hidden"> for {task.text}</span>
+                  </span>
+                </button>
               )}
               {task.group && <small>{task.group}</small>}
             </div>
@@ -134,8 +134,21 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
           </div>
           {(elsewhere || shownInNext) && (
             <div className="places">
-              {elsewhere && (
-                <small className="place badge" data-kind={task.home.kind} title={homeLabel(task)}>
+              {elsewhere && topicId !== undefined && (
+                <button
+                  type="button"
+                  className="place press"
+                  data-kind="topic"
+                  aria-haspopup="dialog"
+                  aria-label={`Open the topic ${homeLabel(task)}`}
+                  title={`Open the topic ${homeLabel(task)}`}
+                  onClick={() => popTopic(topicId)}
+                >
+                  <span className="badge">{homeLabel(task)}</span>
+                </button>
+              )}
+              {elsewhere && topicId === undefined && (
+                <small className="place badge" data-kind={task.home.kind}>
                   {homeLabel(task)}
                 </small>
               )}

@@ -247,6 +247,7 @@ export function LinkForm({ task, prereq }: { task: Task; prereq: Task }) {
         “{task.text}” waits for “{prereq.text}”
       </p>
       <SharedTopic tasks={[task, prereq]} name={topicName} onName={setTopicName} />
+      {!(prereq.status === "done" && delay.n === 0) && <LeavesNext task={task} prereq={prereq} newTopic={topicName} />}
       <DelayFields value={delay} onChange={setDelay} />
       <footer>
         <button type="submit">Link them</button>
@@ -276,6 +277,18 @@ function SharedTopic({ tasks, name, onName }: { tasks: Task[]; name: string | un
         </label>
       )}
     </div>
+  );
+}
+
+/** Says where a task in Next goes when it has to wait, since Next holds only what can start. */
+function LeavesNext({ task, prereq, newTopic }: { task: Task; prereq?: Task; newTopic: string | undefined }) {
+  if (task.home.kind !== "now" && !task.inNow) return null;
+  const topic = [task, prereq].find((either) => either?.home.kind === "topic");
+  const to = topic ? `the topic “${homeLabel(topic)}”` : newTopic === undefined ? LIST_NAMES.soon : newTopic ? `the topic “${newTopic}”` : "the new topic";
+  return (
+    <p className="muted">
+      “{task.text}” has to wait, so it {task.inNow ? "leaves Next and stays in" : "moves from Next to"} {to}.
+    </p>
   );
 }
 
@@ -343,6 +356,7 @@ function AddBefore({ task }: { task: Task }) {
         “{task.text}” waits for “{text || "the new task"}”
       </p>
       <SharedTopic tasks={[task]} name={topicName} onName={setTopicName} />
+      <LeavesNext task={task} newTopic={topicName} />
       <footer>
         <ActionButton type="submit">Add task</ActionButton>
       </footer>

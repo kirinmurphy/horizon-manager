@@ -176,7 +176,7 @@ export async function details(page: Page, task: string): Promise<Locator> {
   const open = page.getByRole("dialog");
   const top = (await open.count()) > 0 ? open.last() : page;
   await top.getByRole("button", { name: task }).filter({ visible: true }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Task" });
+  const dialog = page.getByRole("dialog", { name: "Task", exact: true });
   await expect(dialog.getByRole("list", { name: "History" })).toBeVisible();
   return dialog;
 }

@@ -17,15 +17,6 @@ export function Icon({ path }: { path: string }) {
   );
 }
 
-/** Marks what waits. It is as tall as a capital letter beside it. */
-export function Hourglass() {
-  return (
-    <svg className="mark hourglass" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M7 3.5h10 M7 20.5h10 M8.5 3.5v3.3c0 2.2 3.5 3.4 3.5 5.2s-3.5 3-3.5 5.2v3.3 M15.5 3.5v3.3c0 2.2-3.5 3.4-3.5 5.2s3.5 3 3.5 5.2v3.3" />
-    </svg>
-  );
-}
-
 /** A sun that stands on the line below the header, its horizon. */
 export function Logo() {
   return (

@@ -23,6 +23,10 @@ export interface Navigation {
   showHome: (home: Home) => void;
   /** Opens a topic over its list. It may be too new for the board at hand. */
   showTopic: (list: TopicList, id: string) => void;
+  /** Opens a topic over whatever list is on screen. */
+  popTopic: (id: string) => void;
+  /** Opens a task with all it is linked to, over whatever list is on screen. */
+  popLinked: (taskId: string) => void;
   /** What is being dragged, by the ID of its task or topic. */
   drag: { id: string; target: DropTarget | null } | null;
   /** Shows messages in a dialog while it is on top: it covers everything else.

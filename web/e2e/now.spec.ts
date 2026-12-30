@@ -581,6 +581,41 @@ test("a row outside its topic gives one date, and leaves the count of waiting ta
   await expect(list(page, "Trip", "Waiting")).toHaveText([/Apply for the visa.*Waits for Get passport photos/]);
 });
 
+test("a count of waiting tasks opens all that are linked, and a topic's badge its topic", async ({ horizon, desktop }) => {
+  const [measure = ""] = await horizon.addNow("Measure the hallway");
+  const shelves = await horizon.act({ type: "create", text: "Order the shelves", home: { kind: "soon" }, prereqId: measure });
+  await horizon.act({ type: "create", text: "Put up the shelves", home: { kind: "eventually" }, prereqId: shelves });
+  const { tasks } = await horizon.topic("Trip", "eventually", "Pack the bags", "Lock the door");
+  const [pack = ""] = tasks;
+  await horizon.act({ type: "move", taskId: pack, rev: await horizon.rev(pack), home: { kind: "now" } });
+  const page = await desktop();
+  const count = card(page, "Next").getByRole("button", { name: "2 waiting for Measure the hallway" });
+  await count.press("Enter");
+  await expect(list(page, "Linked tasks", "To do")).toHaveText([/Measure the hallway\s*Next/]);
+  await expect(list(page, "Linked tasks", "Waiting")).toHaveText([
+    /Order the shelves\s*Waits for Measure the hallway\s*Soon/,
+    /Put up the shelves\s*Waits for Order the shelves\s*Eventually/,
+  ]);
+  // It follows what is done in it, and what is opened from it returns to it.
+  const dialog = await details(page, "Put up the shelves");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await card(page, "Linked tasks").getByRole("checkbox", { name: "Complete Measure the hallway" }).click();
+  await expect(list(page, "Linked tasks", "To do")).toHaveText([/Order the shelves/]);
+  await expect(list(page, "Linked tasks", "Completed")).toHaveText([/Measure the hallway/]);
+  await card(page, "Linked tasks").getByRole("checkbox", { name: "Reopen Measure the hallway" }).click();
+  await expect(list(page, "Linked tasks", "Waiting")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(card(page, "Linked tasks")).toHaveCount(0);
+  await expect(card(page, "Next")).toBeVisible();
+
+  const badge = card(page, "Next").getByRole("button", { name: "Open the topic Trip" });
+  await badge.press("Enter");
+  await expect(list(page, "Trip", "To do")).toHaveText([/Pack the bags/, /Lock the door/]);
+  await closeTopic(page, "Trip");
+  await expect(card(page, "Next")).toBeVisible();
+  await expect(badge).toBeFocused();
+});
+
 test("the tabs are above the list and stay in reach as it scrolls", async ({ horizon, phone, desktop }) => {
   await horizon.addNow(...Array.from({ length: 30 }, (_, i) => `Errand ${i + 1}`));
   for (const page of [await phone(), await desktop()]) {

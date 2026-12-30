@@ -128,8 +128,9 @@ so it goes first. Point at the text, or open the task, for the exact deadline.
 **Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
 such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
 menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
-has none. A task without a topic that others wait for shows how many after its date, with an hourglass. Open it to
-see which. A topic shows its waiting tasks itself.
+has none. A task without a topic that others wait for shows how many after its date, such as “2 waiting”. Press
+that to see all the tasks it is linked to in one popup, from whatever lists they are in. For a task in a topic, press the
+topic's badge.
 
 Waiting tasks are rows like any other, after everything that can start and in the order they can be done. Each says what
 it waits for, such as “Waits for Measure the hallway”. Its checkbox is dashed and off, and it cannot be dragged, but its

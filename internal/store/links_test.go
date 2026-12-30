@@ -57,6 +57,34 @@ func TestATaskListsTheQueueBehindIt(t *testing.T) {
 	equal(t, "behind the desk", ids(r.list(r.task(desk).Home).Open[0].Queue), []string{build, paint})
 }
 
+func TestATaskListsEverythingItIsLinkedTo(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	build := r.add(inSoon, "Build the desk")
+	measure := r.add(inNow, "Measure the office")
+	desk := r.add(inEventually, "Order a desk", after(measure, planner.Delay{}))
+	r.on(build, planner.Command{Type: "link", PrereqID: desk})
+	lamp := r.add(inSoon, "Choose a lamp", after(measure, planner.Delay{}))
+	r.add(inSoon, "Buy stamps")
+	linked := func(id string) []string {
+		t.Helper()
+		tasks, err := r.s.Linked(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ids(tasks)
+	}
+	equal(t, "from the first", linked(measure), []string{measure, desk, lamp, build})
+	equal(t, "from the last", linked(build), []string{measure, desk, lamp, build})
+
+	complete(r, measure)
+	equal(t, "finished ones come last", linked(lamp), []string{desk, lamp, build, measure})
+	r.on(lamp, planner.Command{Type: "remove"})
+	equal(t, "without a removed one", linked(measure), []string{desk, build, measure})
+	if _, err := r.s.Linked(lamp); err == nil {
+		t.Error("a removed task still lists what it was linked to")
+	}
+}
+
 func TestWaitsAskAndNeverEndByThemselves(t *testing.T) {
 	// Clocks go forward at 02:00 on 2027-03-14 in this zone.
 	r := newRig(t, "2027-03-13 18:00")

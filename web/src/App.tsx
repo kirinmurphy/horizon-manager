@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, type Board, type Home, type ListKind } from "./api.ts";
+import { api, type Board, type Home, type ListKind, type ListView } from "./api.ts";
 import { AnnualPanel } from "./AnnualPanel.tsx";
 import { Archive } from "./Archive.tsx";
 import { Attention, remindersDone } from "./Attention.tsx";
@@ -9,6 +9,7 @@ import { Dialog } from "./Dialog.tsx";
 import { useFocusOnShown, useFocusRecovery } from "./focus.ts";
 import { isHighlighted, LIST_NAMES, topicsOf } from "./labels.ts";
 import { Icon, ICONS, Logo } from "./icons.tsx";
+import { LinkedPopup, loadLinked } from "./LinkedPopup.tsx";
 import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { NavigationProvider, type Navigation, type Overlay } from "./navigation.ts";
@@ -60,6 +61,7 @@ function Planner({ board }: { board: Board }) {
   const [topicId, setTopicId] = useState<string | null>(null);
   const topic = topicsOf(board).find(({ id }) => id === topicId) ?? null;
   const shownTopic = useRef<string | null>(null);
+  const [linkedId, setLinkedId] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const showing = useRef<Overlay | null>(null);
   const open = useCallback((next: Overlay | null) => {
@@ -108,14 +110,23 @@ function Planner({ board }: { board: Board }) {
     if (left && !shownId) setTopicId((id) => (id === left ? null : id));
   }, [shownId]);
 
-  const show = (tab: Tab) => {
+  // One of the two is open at a time.
+  const popTopic = (id: string | null) => {
+    setLinkedId(null);
+    setTopicId(id);
+  };
+  const popLinked = (taskId: string) => {
     setTopicId(null);
+    setLinkedId(taskId);
+  };
+  const show = (tab: Tab) => {
+    popTopic(null);
     setActive(tab);
     window.scrollTo({ top: 0 });
   };
   const showTopic = (list: Tab, id: string) => {
     if (list !== active) show(list);
-    setTopicId(id);
+    popTopic(id);
   };
 
   const showHome = (home: Home) => {
@@ -136,6 +147,8 @@ function Planner({ board }: { board: Board }) {
     opener,
     showHome,
     showTopic,
+    popTopic,
+    popLinked,
     drag: dragging && { id: dragging.dragged.row.id, target: dragging.target },
     startDrag: start,
     addLayer,
@@ -201,6 +214,7 @@ function Planner({ board }: { board: Board }) {
       </main>
       {top ? createPortal(carried, top) : carried}
       {topic && <TopicPopup key={topic.id} topic={topic} typed={drafts} onClose={() => setTopicId(null)} />}
+      {linkedId && <LinkedPopup key={linkedId} taskId={linkedId} onClose={() => setLinkedId(null)} />}
       {overlay && <OverlayDialog overlay={overlay} onClose={() => open(null)} />}
       {question && <QuestionDialog question={question} />}
     </NavigationProvider>
@@ -236,8 +250,9 @@ function CurrentTaskMenu({ overlay }: { overlay: Overlay & { kind: "menu" } }) {
   const { board } = usePlanner();
   const { home } = overlay.list ?? {};
   const topicId = home?.topicId;
-  const topic = useLoaded(async () => (topicId ? api.topic(topicId) : null), topicId ?? "", true).value;
-  const list = topic ?? board.lists.find((other) => other.home.kind === home?.kind) ?? overlay.list;
+  const load = async () => (topicId ? api.topic(topicId) : home?.kind === "topic" ? loadLinked(overlay.task.id) : null);
+  const popup = useLoaded<ListView | null>(load, topicId ?? overlay.task.id, true).value;
+  const list = popup ?? board.lists.find((other) => other.home.kind === home?.kind) ?? overlay.list;
   const rows = list ? [...list.dueSoon, ...list.open, ...list.waiting, ...list.completed] : [];
   const task = rows.find((other) => other.id === overlay.task.id);
   return <TaskMenu task={task ?? overlay.task} list={list} start={overlay.start ?? "actions"} />;

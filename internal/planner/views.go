@@ -318,6 +318,41 @@ func (p *Planner) TopicView(id string) (TopicView, error) {
 	return v, nil
 }
 
+// Linked lists a task with every task that a chain of links ties it to, in either
+// direction: open ones in the order they can be done, then finished ones.
+func (p *Planner) Linked(id string) ([]TaskView, error) {
+	if t := p.State.Tasks[id]; t == nil || t.Archived {
+		return nil, refuse(CodeNotFound, "That task no longer exists.")
+	}
+	waits, tied := p.waits(), map[string]bool{}
+	var visit func(string)
+	visit = func(at string) {
+		if tied[at] || p.State.Tasks[at].Archived {
+			return
+		}
+		tied[at] = true
+		for _, l := range waits.from[at] {
+			visit(l.TaskID)
+		}
+		for _, l := range waits.of[at] {
+			visit(l.PrereqID)
+		}
+	}
+	visit(id)
+	var tasks []*Task
+	for _, t := range p.sortedTasks() {
+		if tied[t.ID] && t.Open() {
+			tasks = append(tasks, t)
+		}
+	}
+	p.firstThingsFirst(tasks)
+	out := []TaskView{}
+	for _, t := range append(tasks, p.completed(func(t *Task) bool { return tied[t.ID] })...) {
+		out = append(out, p.View(t))
+	}
+	return out, nil
+}
+
 // ArchivedTopics lists archived topics by name.
 func (p *Planner) ArchivedTopics() []TopicRow {
 	out := []TopicRow{}

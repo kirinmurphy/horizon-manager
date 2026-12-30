@@ -293,6 +293,15 @@ func (s *Store) Topic(id string) (planner.TopicView, error) {
 	return v, err
 }
 
+func (s *Store) Linked(id string) ([]planner.TaskView, error) {
+	var tasks []planner.TaskView
+	err := s.read(func(_ *sql.Tx, p *planner.Planner) (err error) {
+		tasks, err = p.Linked(id)
+		return err
+	})
+	return tasks, err
+}
+
 type TaskDetail struct {
 	Task    planner.TaskView `json:"task"`
 	History []planner.Event  `json:"history"`

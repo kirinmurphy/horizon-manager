@@ -37,6 +37,7 @@ func New(s *store.Store, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/topics/{id}", api.topic)
 	mux.HandleFunc("GET /api/tasks", api.openTasks)
 	mux.HandleFunc("GET /api/tasks/{id}", api.task)
+	mux.HandleFunc("GET /api/tasks/{id}/linked", api.linked)
 	mux.HandleFunc("GET /api/completed", api.completed)
 	mux.HandleFunc("GET /api/archive", api.archive)
 	mux.HandleFunc("GET /api/annual", api.annual)
@@ -157,6 +158,11 @@ func (a *api) board(w http.ResponseWriter, _ *http.Request) {
 func (a *api) topic(w http.ResponseWriter, r *http.Request) {
 	v, err := a.store.Topic(r.PathValue("id"))
 	send(w, v, err)
+}
+
+func (a *api) linked(w http.ResponseWriter, r *http.Request) {
+	tasks, err := a.store.Linked(r.PathValue("id"))
+	send(w, tasks, err)
 }
 
 func (a *api) openTasks(w http.ResponseWriter, _ *http.Request) {

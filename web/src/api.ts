@@ -302,6 +302,8 @@ export const api = {
   board: () => request<Board>("/api/board"),
   topic: (id: string) => request<TopicView>(`/api/topics/${encodeURIComponent(id)}`),
   tasks: () => request<Task[]>("/api/tasks"),
+  /** A task with every task it is tied to by links. */
+  linked: (id: string) => request<Task[]>(`/api/tasks/${encodeURIComponent(id)}/linked`),
   task: (id: string) => request<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}`),
   completed: () => request<Task[]>("/api/completed"),
   archive: () => request<Archive>("/api/archive"),

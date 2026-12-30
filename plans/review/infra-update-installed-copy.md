@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Review the automatic update of the installed Horizon with /plan-review, then merge pull request 4. Merging permits the first update of the real copy, which /plan-close runs.
+next_action: Approved. Merge pull request 4 on GitHub, then run /plan-close, which updates the real installed Horizon for the first time.
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]
@@ -301,6 +301,8 @@ The longest run stays at 8 minutes 15 seconds.
 - On the Mac at db3ab03: 31 of 31 update tests passed, including both real `launchctl` cases
 - Validation: passes 1, 2, 3, 5 and 6 had findings, all fixed. Pass 4 was clean, but the fix for the CI failure came after it. Pass 7 at e8c199b was clean, with one optional note: four refusals (a login item that would not start by itself, names a second program or has no fixed port, and a backup outside its data directory) were read but had no test of their own. The user asked for them: db3ab03 adds two tests, which fail when any one of those refusals is removed. It changes only the test file and came after the last validation pass
 - Agent checks during plan review at db3ab03, 2026-12-30: both GitHub checks passed there; 31 of 31 update tests passed on the Mac, including both real `launchctl` cases; base already up to date. A fresh validation pass over the whole change was clean, with two optional notes left as they are: README recovery step 2 does not say that `horizon.previous` can be from an older update if the run was cut off before that file was replaced; and if the newer database cannot be copied at all while going back, the script stops for repair by hand instead of restoring. Neither loses data
+- CodeRabbit reviewed db3ab03 on 2026-12-30 and left no actionable comments
+- Approval given by the user in the review chat, 2026-12-30: "I approve db3ab03"
 
 ### Result
 

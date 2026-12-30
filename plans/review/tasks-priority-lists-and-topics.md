@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Run /plan-review on this plan to agree the flat list described under Open questions, so that it can change the requirements and send the plan back to be built.
+next_action: Build step 7, Flat lists, then run the Validation Loop over it.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -69,28 +69,30 @@ The service makes every planning decision and the web client shows the result. T
  Now 4        Soon 9        Eventually 12        Annually
 
  Now
-   Did “Submit visa application” come through?     Yes · More time
-   DUE SOON
-     Get passport photos      Needed by Wed for Submit visa application · Brazil
-     Pay water bill           Due Friday · Soon
-   YOUR LIST
-     Find a glasses place     [map icon]
-     Learn 20 phrases         Brazil
+   > Did “Submit visa application” come through?   Wait is over
+   [ ] Return library books     Due today                            highlighted
+   [ ] Find a glasses place     [map icon]
+   [ ] Learn 20 phrases         Brazil
+   [ ] Pay water bill           Due Friday · Soon
+   [ ] Get passport photos      Needed by Wed for Submit visa application · Brazil
+   [x] Book the car service
 
- Soon
-   TOPICS
-     Brazil                   7 to do · 2 can start · next date Wed
-   TASKS
-     Pay water bill           Due Friday
+ Soon                                                  New topic
+   [ ] Pay water bill           Due Friday
+   (o) Brazil                   7 to do · 2 can start · next date Wed
+   [ ] Order running shoes
+   > 1 waiting on something else
 ```
+
+Each list is one flat list without headings. Rows, highlighting and folding keep the rules the dated cards had.
 
 | List | Holds |
 | --- | --- |
 | Now | Tasks the owner put there, plus open tasks from anywhere whose needed-by date is close |
-| Soon, Eventually | Single tasks, and topics as rows above them |
+| Soon, Eventually | Single tasks and topics, in one order |
 | Annually | Yearly dates, next one first |
 
-Now also keeps today's other reminders: check-ins on things outside Horizon, and contacts marked for a follow-up.
+Now also keeps today's other reminders: check-ins on things outside Horizon, and contacts marked for a follow-up. A check-in, a finished wait or a held-up task is one folded line, which opens to show its answers.
 
 Each list and topic ends with the tasks completed there today. A topic also keeps its earlier completed tasks, folded. Settings gains a list of all completed tasks by date, because earlier day cards no longer exist to show them.
 
@@ -110,9 +112,10 @@ Tasks can be dragged to the Now, Soon and Eventually tabs and onto a topic row. 
 ### Topics
 
 - Soon and Eventually each have a **New topic** button, so a topic can start empty. It can be renamed later.
-- A topic is in Soon or Eventually. Moving it takes its tasks along. Topics can be reordered within a list, as tasks can.
+- A topic is in Soon or Eventually. Moving it takes its tasks along. Topics and tasks share one order in a list, and either can be dragged between the others. Highlighted tasks stay first.
 - A topic cannot be put in Now. Only its tasks can.
-- Opening a topic row shows its tasks inside the same tab, with a way back.
+- Where a task has its checkbox, a topic has a ring: black for what is left, green for what is done, and all green once every task is done. In dark mode, the part left uses a gray of the dark theme.
+- Opening a topic row shows its tasks in a popup. Dialogs opened from it return to it. The tabs are behind it, so its tasks move to a list by their menu.
 - Waiting tasks appear under the task they wait for, already unfolded.
 - A task that was waiting and no longer is shows **Ready**. The topic row counts every task that can start, whether or not it ever waited.
 
@@ -129,9 +132,9 @@ Reopening a completed task, or restoring a removed one, whose topic is archived 
 
 ### Close deadlines
 
-An open task that is not waiting appears under **Due soon** in Now from seven days before its needed-by date. The number of days is a setting. The task keeps its home, which the row names. A task already in Now moves up to Due soon and is shown once.
+An open task that is not waiting shows in Now from seven days before its needed-by date. The number of days is a setting. The task keeps its home, which the row names. It comes after Now's own tasks, by date, and has no place of its own to change there. A task already in Now keeps its place and is shown once.
 
-Highlighting stays as it is today: highlighted tasks come first in Your list, Soon, Eventually and topics. Due soon is ordered by date. It is worked out each time and never stored, so it cannot be dismissed: a task leaves it when it is done or its date changes.
+Highlighting stays as it is today: highlighted tasks come first in every list and topic. Those are the ones the owner highlighted, and those overdue, due today, or due at a time within 12 hours. What a close date brings into Now is worked out each time and never stored, so it cannot be dismissed: a task leaves when it is done or its date changes.
 
 ### Tasks that wait
 
@@ -354,6 +357,13 @@ Notes come first because they depend on nothing else. The browser tests for date
 - [x] Update `internal/legacy` and the `--place` option in `cmd/horizon/main.go`.
 - [x] Update `README.md`, and remove code, styles and tests that nothing uses.
 
+### 7. Flat lists
+
+- [ ] Topics and tasks share one stored order in Soon and Eventually, also after conversion and import
+- [ ] A close date adds a task to the end of Now instead of a Due soon list
+- [ ] Lists without headings, folded reminders, topic rings, and topics in a popup
+- [ ] README describes the flat lists
+
 ## Validation
 
 All tests use made-up tasks, disposable directories and a clock they control. None contacts port 8790, which serves the owner's real tasks.
@@ -372,6 +382,9 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 | A waiting task cannot reach Now through a move, a drag, a new task, an undo, a restored task or a reopened prerequisite | `internal/store` |
 | A wait asks when its time is up, after the Mac was off, and never ends by itself, also after a time zone change or an undone removal. A date set by “More time” survives both. Undoing “Yes” and changing an answered wait make the task wait again | `internal/store` |
 | Deleting a topic, and reopening or restoring a task from an archived one | `internal/store` |
+| A topic goes between two tasks and a task between two topics, and a stale order of either is refused | `internal/store` |
+| A task in Now with a close date keeps its place, and one from another list comes after Now's own | `internal/store` |
+| Lists have no headings, a topic's ring shows its share done, and a topic opens in a popup that dialogs return to | `web/e2e` |
 | Archiving a topic with open tasks, both choices, including a task elsewhere that waits for one of them | `internal/store` |
 | Yearly reminders: notice period, checked off and shown as done only that day, undone, missed, across New Year, February 29 | `internal/store` |
 | Each link kind, lookalikes such as `notyoutube.com` and `google.example.com/maps`, `javascript:` text, and punctuation after an address | `web/src/links.test.ts` |
@@ -431,8 +444,8 @@ Made while building. Each could be changed later without converting data again, 
 | Now has one order, shared by its own tasks and those from topics | A separate order for each kind | The owner sees one list and drags within it |
 | Two topics can have the same name | Refuse the second | Nothing depends on the name, and refusing would block a rename |
 | Moving a task can create its topic in the same action | Create the topic first, then move | One Undo, and no empty topic left behind by a lost answer |
-| Tasks under Due soon cannot be reordered | Allow it | Their order is their date |
-| A completed task that Now showed only under Due soon also shows in Now's completed list | Show it in its own list only | It would vanish from the page it was checked off on |
+| A task that only its date brings into Now cannot be reordered there | Allow it | Their order is their date |
+| A completed task that Now showed only for its date also shows in Now's completed list | Show it in its own list only | It would vanish from the page it was checked off on |
 | A finished wait or a check-in that is due has its own line, and is not repeated as held up | Show both | One question for each task |
 | Deleting a topic for good also erases it from history by its ID | Keep the ID | Matches how tasks are deleted |
 | Moving the time zone west does not process a day twice | Go back a day | Nothing dated moves any more, so there is nothing to redo |
@@ -442,31 +455,12 @@ Made while building. Each could be changed later without converting data again, 
 | Undo after archiving a topic shows only when no open tasks left it | Always | Restoring would not bring back tasks that left |
 | All links of a note are listed under its field, in the details | Make them links inside the text | The text stays plain and editable |
 | A row can show both its deadline and a needed-by date | The earlier one only | The owner's own date stays recognizable |
-| Reminders in Now are no longer folded | Fold each to one line | There are fewer of them, and each has one or two answers |
 | A long name or address breaks across lines everywhere | Break it only on task rows | One long name made the whole phone page wider |
+| User decision, 2026-12-30: each list is one flat list, without headings or a Due soon list. Topics and tasks share one order, a topic shows a ring, and it opens in a popup | Dimmed rows for waiting tasks; a restyled list | The screens were too busy. The owner approved mock-ups made from the app's own rows: rows, highlighting and folding keep the rules of the dated cards, and dark mode keeps its theme |
 
 ## Open questions
 
-After trying the new screens, the owner asked for each list to be as close as possible to one flat list, then made clear that only the organization should change: rows, highlighting and folding keep the rules the dated cards had. This changes what the plan requires, so it waits for the owner's agreement in `/plan-review`. It blocks the five open findings under Review.
-
-| Part of this plan | Says now | Requested |
-| --- | --- | --- |
-| Close deadlines | A separate Due soon list, by date | One list. The date shows on the row |
-| What the owner sees | Topics are rows above the tasks, with an order of their own | Topics and tasks share one order. This changes stored positions and the conversion |
-| Topics | A topic opens inside the tab, with a way back | It opens in a popup |
-| What the owner sees | Headings for each part of a list | No headings |
-
-The dated cards already had a rule for the rest, so nothing else is open:
-
-| Question | Rule of the dated cards, kept |
-| --- | --- |
-| What is highlighted and comes first | Tasks the owner highlighted, and those overdue, due today, or due at a time within 12 hours |
-| Where tasks of other lists go in Now | After its own tasks, as a week listed the tasks of its days, unless highlighted |
-| Waiting tasks | One folded line, “N waiting on something else” |
-| Completed tasks | Struck through at the end, without a heading |
-| Check-ins and finished waits | One folded line each, which opens to show the answers |
-
-New with topics: a ring in place of the checkbox, black for what is left and green for what is done.
+None.
 
 ## Review
 

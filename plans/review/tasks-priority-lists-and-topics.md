@@ -71,10 +71,10 @@ The service makes every planning decision and the web client shows the result. T
  Next
    > Did “Submit visa application” come through?   Wait is over
    [ ] Return library books     Due today                            highlighted
-   [ ] Find a glasses place     3 links
+   [ ] Find a glasses place [link icon]
    [ ] Learn 20 phrases         Brazil
    [ ] Pay water bill           Due Friday · Soon
-   [ ] Get passport photos      Due Wed   2 waiting   Brazil
+   [ ] Get passport photos      Due Wed   Brazil
    [x] Book the car service
 
  Soon                                                  New topic
@@ -221,7 +221,7 @@ Entries are not tasks: they cannot be moved, wait for anything or appear in a to
 
 ### Notes and links
 
-A note is plain text of up to 5,000 characters in the task's details. Web addresses in it become links that open in a new tab. The row shows how many links there are, or a note icon when there are none. Either opens the task, which lists the links.
+A note is plain text of up to 5,000 characters in the task's details. Web addresses in it become links that open in a new tab. An icon beside the task's name says that there are links, or a note without any. It is not a button; opening the task lists the links.
 
 | Kind | Recognized by address |
 | --- | --- |
@@ -478,8 +478,9 @@ Made while building. Each could be changed later without converting data again, 
 | User decision, 2026-12-30: linking makes no topic by itself; the owner is asked, and names it. This replaces the automatic topic in the row above | Keep a topic named after the last task | That name made no sense for a task that only happens to come last |
 | User decision, 2026-12-30: the first list is called Next. Its stored name stays `now`, so saved data and the export do not change | Rename the stored name too | Only what the owner reads had to change |
 | User decision, 2026-12-30: completed tasks, removed tasks and archived topics are in their own popup, the Archive, opened from the header. This replaces what the plan says about finding them in Settings | Keep them in Settings | They are the owner's work, not settings |
-| User decision, 2026-12-30: no task is nested under another. Every waiting task is a row at the end of its list or topic, with a dashed checkbox and what it waits for. The count of waiting tasks opens their topic, or the task itself when it has none | Keep nesting inside topics | Two looks for one thing, and deep chains read badly when nested |
-| User decision, 2026-12-30: a row counts the links in its note, and a topic row no longer says how many tasks are ready | An icon for each link; “3 ready” | Both can be seen by opening the row |
+| User decision, 2026-12-30: only a task without a topic shows how many tasks wait for it, and links in a note are a plain icon beside the name. Neither is a button | A count on every task; a badge with the number of links | A topic shows what waits, and a badge that opens the task does what the row does |
+| User decision, 2026-12-30: no task is nested under another. Every waiting task is a row at the end of its list or topic, with a dashed checkbox and what it waits for. | Keep nesting inside topics | Two looks for one thing, and deep chains read badly when nested |
+| User decision, 2026-12-30: a row does not show each link in its note, and a topic row no longer says how many tasks are ready | An icon for each link; “3 ready” | Both can be seen by opening the row |
 | Dates give no year. One that is a year or more away still does | Never give a year | An old completed task or a deadline set a year too late would look like a close date |
 | User decision, 2026-12-30: a waiting task that its list does not show under another is a row of its own after all that can start, with its checkbox off. It cannot be dragged; its menu still moves it. This replaces the folded line of waiting tasks | Keep the folded line | It was one more thing to open |
 | The count of waiting tasks stays, between the date and the topic. The owner was undecided | Drop it, and rely on the date worked out from later tasks | That date exists only when a later task has a deadline, and the count is how the waiting tasks of a task without a topic are opened |
@@ -563,6 +564,8 @@ None.
 - [x] Owner: in the details, the topic and the task it waits for should each be shown once, as links; Move sits beside the topic; the buttons say Change and Unlink — fixed (10c0899)
 - [x] Owner: the wait between two tasks should be said once, on the earlier one, such as “Due Jan 7, 2 weeks before Book flights” — fixed (10c0899)
 - [x] Owner: waiting tasks should look the same everywhere: flat rows with a dashed checkbox, no nesting — fixed (10c0899)
+- [x] Owner: the link badge does what the row does; use a plain link icon beside the name instead — fixed (468e9f0)
+- [x] Owner: tasks in a topic should not show how many tasks wait for them — fixed (468e9f0)
 
 ### Verification
 
@@ -615,3 +618,5 @@ None.
 - Tweaks at 4912bbf: Go, web unit (51) and browser (155, in Chromium) tests passed on the owner's Mac. Next, Soon and a topic were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
 - GitHub checks passed at 4912bbf, including browser tests in WebKit.
 - Tweaks at 10c0899: Go, web unit (51) and browser (156, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and a task's details were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
+- GitHub checks passed at 10c0899, including browser tests in WebKit.
+- Tweaks at 468e9f0: web unit (51) and browser (156, in Chromium) tests passed on the owner's Mac; no Go code changed. Next, Soon, a topic and a task's details were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.

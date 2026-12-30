@@ -213,7 +213,7 @@ function WaitForTask({ task }: { task: Task }) {
   const [prereq, setPrereq] = useState<Task | null>(null);
   if (prereq) return <LinkForm task={task} prereq={prereq} />;
   const linked = task.blockers?.flatMap((blocker) => blocker.prereqId ?? []) ?? [];
-  return <TaskPicker label={`“${task.text}” waits for`} exclude={[task.id, ...linked]} onPick={setPrereq} />;
+  return <TaskPicker label={`“${task.text}” waits for`} offers={(other) => other.id !== task.id && !linked.includes(other.id)} onPick={setPrereq} />;
 }
 
 /** Shows which task waits for which before linking them. */

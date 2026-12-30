@@ -44,6 +44,7 @@ function OpenTasksQuestion({ question }: { question: Question }) {
 
 function DependentsQuestion({ question }: { question: Question }) {
   const affected = question.refusal.details as Affected[];
+  const { topicId } = question.command;
   const [answers, setAnswers] = useState<Record<string, Resolution>>({});
   const [replacing, setReplacing] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -91,7 +92,7 @@ function DependentsQuestion({ question }: { question: Question }) {
           {replacing === linkId && answers[linkId]?.do === "replace" && (
             <TaskPicker
               label="Task to wait for"
-              exclude={[taskId, prereqId]}
+              offers={(task) => task.id !== taskId && task.id !== prereqId && (!topicId || task.home.topicId !== topicId)}
               onPick={(task) => {
                 set(linkId, { do: "replace", replacementId: task.id });
                 setNames((all) => ({ ...all, [linkId]: task.text }));

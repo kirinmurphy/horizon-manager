@@ -44,6 +44,7 @@ ALTER TABLE tasks ADD COLUMN in_now INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE tasks ADD COLUMN now_position INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE links ADD COLUMN ask_on TEXT NOT NULL DEFAULT '';
 ALTER TABLE links RENAME COLUMN release_at TO ends_at;
+UPDATE links SET ends_at = '' WHERE delay_kind = '';
 DROP INDEX events_from;
 ALTER TABLE events RENAME COLUMN from_card TO from_home;
 ALTER TABLE events RENAME COLUMN to_card TO to_home;

@@ -6,18 +6,18 @@ import { useLoaded } from "./usePlanner.ts";
 /** Finds one open task by typing part of its text. */
 export function TaskPicker({
   label,
-  exclude,
+  offers,
   onPick,
 }: {
   label: string;
-  exclude: string[];
+  offers: (task: Task) => boolean;
   onPick: (task: Task) => void;
 }) {
   const [filter, setFilter] = useState("");
   const { value: tasks } = useLoaded(api.tasks, "tasks");
   const wanted = filter.trim().toLowerCase();
   const matches = (tasks ?? []).filter(
-    (task) => !exclude.includes(task.id) && `${task.text} ${homeLabel(task)}`.toLowerCase().includes(wanted),
+    (task) => offers(task) && `${task.text} ${homeLabel(task)}`.toLowerCase().includes(wanted),
   );
   return (
     <div className="picker">

@@ -170,6 +170,21 @@ func TestProjectsBecomeTopics(t *testing.T) {
 	}
 }
 
+// Older versions also wrote when a link with no wait was satisfied.
+func TestALinkWithNoWaitDroppedBeforeConvertingFreesItsTaskWhenPutBack(t *testing.T) {
+	r := oldPlanner(t, datedSchemas, "2027-03-03",
+		cardRow{id: "first", card: "someday", done: true}.insert(),
+		cardRow{id: "next", card: "someday"}.insert(),
+		cardRow{id: "removed", card: "someday", archived: true}.insert(),
+		waitRow("w", "next", "first", 0, "2027-02-20T10:00:00Z"),
+		"UPDATE links SET detached_by = 'old-removal'")
+	r.open()
+	r.do(planner.Command{Type: "undo_remove", UndoActionID: "old-removal"})
+	v := r.list(inEventually)
+	equal(t, "waiting", ids(v.Waiting), []string{})
+	equal(t, "can start", len(v.Open), 2)
+}
+
 func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
 	for version := 1; version <= datedSchemas; version++ {
 		rows := []string{

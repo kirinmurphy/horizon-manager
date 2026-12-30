@@ -41,7 +41,11 @@ test.each([
 
 test("only web addresses become links", () => {
   expect(linksIn("javascript:alert(1) data:text/html,hi file:///etc/hosts ftp://example.com www.example.com https:// mailto:kim@example.com")).toEqual([]);
-  expect(linksIn("javascript:https://example.com javascript://https://example.com")).toEqual([]);
+  expect(linksIn("javascript:https://example.com javascript://https://example.com view-source:https://example.com")).toEqual([]);
+});
+
+test("an address can follow a label or a dash without a space", () => {
+  expect(addresses("Menu:https://example.com/a -https://example.com/b")).toEqual(["https://example.com/a", "https://example.com/b"]);
 });
 
 test("punctuation after an address is not part of it", () => {

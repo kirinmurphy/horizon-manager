@@ -289,7 +289,7 @@ directory. That file contains your tasks, so keep it private.
 
 | In the Python planner | In v1 |
 | --- | --- |
-| `today`, `this-week` | Now, or Soon for a task that waits |
+| `today`, `this-week` | Now |
 | `this-month` | Soon |
 | A project list | A topic, where `--place` puts it |
 | Birthdays | Annually |

@@ -48,7 +48,7 @@ const OTHER: LinkKind = {
   icon: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.2 1.2 M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.2-1.2",
 };
 
-const ADDRESS = /(?<![\p{L}\p{N}:/.-])https?:\/\/[^\s<>"“”«»]+/giu;
+const ADDRESS = /(?<![\p{L}\p{N}/.]|(?:javascript|vbscript|data|blob|file|view-source):)https?:\/\/[^\s<>"“”«»]+/giu;
 
 /** The links in a note, in the order they appear, each address once. */
 export function linksIn(note: string): NoteLink[] {

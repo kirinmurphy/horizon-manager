@@ -13,13 +13,12 @@ func complete(r *rig, id string) { r.t.Helper(); r.on(id, planner.Command{Type: 
 
 func TestFollowUpWaitsForItsPrerequisite(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	today := inSoon
-	measure := r.add(today, "Measure the office")
-	desk := r.add(today, "Order a desk", after(measure, planner.Delay{}))
-	shelves := r.add(today, "Order shelves")
+	measure := r.add(inSoon, "Measure the office")
+	desk := r.add(inSoon, "Order a desk", after(measure, planner.Delay{}))
+	shelves := r.add(inSoon, "Order shelves")
 	r.on(shelves, planner.Command{Type: "link", PrereqID: measure})
 
-	v := r.list(today)
+	v := r.list(inSoon)
 	equal(t, "actionable", ids(v.Open), []string{measure})
 	equal(t, "waiting", ids(v.Waiting), []string{desk, shelves})
 	r.refused(planner.CodeBlocked, planner.Command{Type: "complete", TaskID: desk, Rev: ptr(r.task(desk).Rev)})
@@ -30,12 +29,12 @@ func TestFollowUpWaitsForItsPrerequisite(t *testing.T) {
 	equal(t, "unchanged", r.task(measure).Rev, before)
 
 	complete(r, measure)
-	equal(t, "actionable", ids(r.list(today).Open), []string{desk, shelves})
+	equal(t, "actionable", ids(r.list(inSoon).Open), []string{desk, shelves})
 	equal(t, "unlocks", r.count(desk, "unlocked")+r.count(shelves, "unlocked"), 2)
 
 	complete(r, shelves)
 	r.on(measure, planner.Command{Type: "reopen", Undo: true})
-	v = r.list(today)
+	v = r.list(inSoon)
 	equal(t, "waiting again", ids(v.Waiting), []string{desk})
 	equal(t, "finished stays finished", ids(v.Completed), []string{shelves})
 	equal(t, "history", r.history(measure), []string{"created", "completed", "completion_undone"})
@@ -294,16 +293,15 @@ func TestSeveralRequirements(t *testing.T) {
 
 func TestStoppingOneWaitKeepsTheOthers(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	today := inSoon
-	first := r.add(today, "Measure")
-	id := r.add(today, "Order", after(first, planner.Delay{}))
+	first := r.add(inSoon, "Measure")
+	id := r.add(inSoon, "Order", after(first, planner.Delay{}))
 	r.on(id, planner.Command{Type: "add_condition", Text: ptr("a reply")})
 	link, condition := r.task(id).Blockers[0].LinkID, r.task(id).Blockers[1].ConditionID
 
 	r.on(id, planner.Command{Type: "unlink", LinkID: link})
 	equal(t, "still waiting for the reply", r.task(id).Status, "waiting")
 	r.on(id, planner.Command{Type: "resolve_condition", ConditionID: condition})
-	equal(t, "actionable", ids(r.list(today).Open), []string{first, id})
+	equal(t, "actionable", ids(r.list(inSoon).Open), []string{first, id})
 
 	r.on(id, planner.Command{Type: "reopen_condition", ConditionID: condition})
 	equal(t, "waiting again", r.task(id).Status, "waiting")
@@ -337,18 +335,17 @@ func TestChangingAWaitCountsFromTheCompletion(t *testing.T) {
 
 func TestRemovingAPrerequisiteAsksFirst(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	today := inSoon
-	gone, other := r.add(today, "Old plan"), r.add(today, "New plan")
-	free := r.add(today, "Released", after(gone, planner.Delay{}))
-	drop := r.add(today, "Removed too", after(gone, planner.Delay{}))
-	swap := r.add(today, "Replaced", after(gone, planner.Delay{Kind: planner.DelayDays, N: 1}))
+	gone, other := r.add(inSoon, "Old plan"), r.add(inSoon, "New plan")
+	free := r.add(inSoon, "Released", after(gone, planner.Delay{}))
+	drop := r.add(inSoon, "Removed too", after(gone, planner.Delay{}))
+	swap := r.add(inSoon, "Replaced", after(gone, planner.Delay{Kind: planner.DelayDays, N: 1}))
 	r.on(free, planner.Command{Type: "add_condition", Text: ptr("a reply")})
 
 	remove := planner.Command{Type: "remove", TaskID: gone, Rev: ptr(r.task(gone).Rev)}
 	e := r.refused(planner.CodeNeedsResolution, remove)
 	affected := e.Details.([]planner.Affected)
 	equal(t, "affected", len(affected), 3)
-	equal(t, "nothing changed", ids(r.list(today).Waiting), []string{free, drop, swap})
+	equal(t, "nothing changed", ids(r.list(inSoon).Waiting), []string{free, drop, swap})
 
 	answers := map[string]planner.Resolution{}
 	for _, a := range affected {
@@ -364,7 +361,7 @@ func TestRemovingAPrerequisiteAsksFirst(t *testing.T) {
 	equal(t, "replacement", []any{len(b), b[0].PrereqID, b[0].Delay.N}, []any{1, other, 1})
 
 	r.do(planner.Command{Type: "undo_remove", UndoActionID: ack.ID})
-	v := r.list(today)
+	v := r.list(inSoon)
 	equal(t, "open", ids(v.Open), []string{gone, other})
 	equal(t, "waiting", ids(v.Waiting), []string{free, drop, swap})
 	b = r.task(swap).Blockers
@@ -373,10 +370,9 @@ func TestRemovingAPrerequisiteAsksFirst(t *testing.T) {
 
 func TestReplacementCannotLoop(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	today := inSoon
-	a := r.add(today, "A")
-	b := r.add(today, "B", after(a, planner.Delay{}))
-	c := r.add(today, "C", after(b, planner.Delay{}))
+	a := r.add(inSoon, "A")
+	b := r.add(inSoon, "B", after(a, planner.Delay{}))
+	c := r.add(inSoon, "C", after(b, planner.Delay{}))
 	link := r.task(b).Blockers[0].LinkID
 	r.refused(planner.CodeCycle, planner.Command{Type: "remove", TaskID: a, Rev: ptr(r.task(a).Rev),
 		Resolutions: map[string]planner.Resolution{link: {Do: "replace", ReplacementID: c}}})
@@ -554,10 +550,9 @@ func TestUndoingAContactKeepsNoReminderThatWasNotThere(t *testing.T) {
 
 func TestUndoingARemovalNeverLoops(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	today := inSoon
-	gone, other := r.add(today, "Old plan"), r.add(today, "New plan")
-	drop := r.add(today, "Removed too", after(gone, planner.Delay{}))
-	swap := r.add(today, "Replaced", after(gone, planner.Delay{}))
+	gone, other := r.add(inSoon, "Old plan"), r.add(inSoon, "New plan")
+	drop := r.add(inSoon, "Removed too", after(gone, planner.Delay{}))
+	swap := r.add(inSoon, "Replaced", after(gone, planner.Delay{}))
 	removal := r.nextID()
 	r.on(gone, planner.Command{ID: removal, Type: "remove", Resolutions: map[string]planner.Resolution{
 		r.task(drop).Blockers[0].LinkID: {Do: "remove"},
@@ -573,9 +568,9 @@ func TestUndoingARemovalNeverLoops(t *testing.T) {
 
 func TestUndoingARemovalCountsFromTheLatestCompletion(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	today, wait := inSoon, planner.Delay{Kind: planner.DelayDays, N: 3}
-	first := r.add(today, "Paint")
-	drop, free := r.add(today, "Hang shelves", after(first, wait)), r.add(today, "Move in", after(first, wait))
+	wait := planner.Delay{Kind: planner.DelayDays, N: 3}
+	first := r.add(inSoon, "Paint")
+	drop, free := r.add(inSoon, "Hang shelves", after(first, wait)), r.add(inSoon, "Move in", after(first, wait))
 	complete(r, first)
 	removal := r.nextID()
 	r.on(first, planner.Command{ID: removal, Type: "remove", Resolutions: map[string]planner.Resolution{

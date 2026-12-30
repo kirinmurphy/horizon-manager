@@ -160,6 +160,24 @@ test("archiving a topic with open tasks asks where they go", async ({ horizon, d
   await expect(list(page, "Soon", "To do")).toHaveCount(2);
 });
 
+test("a task waiting for a removed topic's task is offered only tasks that stay", async ({ horizon, desktop }) => {
+  const { tasks } = await horizon.topic("Trip", "soon", "Book the train", "Pack the bags");
+  const [train = ""] = tasks;
+  const [water = ""] = await horizon.add({ kind: "soon" }, "Water the plants", "Call the neighbor");
+  await horizon.act({ type: "link", taskId: water, prereqId: train, rev: await horizon.rev(water) });
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  await menu(page, "Trip", "Archive…");
+  await page.getByRole("button", { name: "Remove them" }).click();
+  const question = page.getByRole("dialog", { name: "Other tasks are waiting for this" });
+  await question.getByLabel("Wait for another task instead").check();
+  await expect(question.getByRole("list").getByRole("button")).toHaveText([/Call the neighbor/]);
+  await question.getByRole("button", { name: /Call the neighbor/ }).click();
+  await question.getByRole("button", { name: "Continue" }).click();
+  await expect(list(page, "Soon", "Topics")).toHaveCount(0);
+  await expect(await queue(page, "Soon", "Call the neighbor")).toHaveText([/Water the plants/]);
+});
+
 test("deleting an archived topic asks first and keeps its completed tasks", async ({ horizon, desktop }) => {
   const { id, tasks } = await horizon.topic("Bicycle", "soon", "Collect it");
   const [collect = ""] = tasks;

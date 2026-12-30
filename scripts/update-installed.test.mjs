@@ -183,7 +183,9 @@ class Installed {
     this.real = real;
     this.home = mkdtempSync(join(base, "home-"));
     this.clone = join(this.home, "checkout");
-    this.data = join(this.home, "planner data");
+    this.data = settings === "defaults"
+      ? join(this.home, process.platform === "darwin" ? "Library/Application Support/Horizon" : ".config/Horizon")
+      : join(this.home, "planner data");
     this.label = `test.horizon-update.${randomUUID()}`;
     assert.notEqual(this.label, "local.horizon");
     this.programs = join(this.home, "programs");
@@ -194,14 +196,19 @@ class Installed {
     cpSync(template, this.clone, { recursive: true });
     // A link, because macOS scans every new copy of a program. The script never writes into the file.
     linkSync(installedProgram, this.program);
-    const args = settings === "options" ? ["serve", "--port", String(port), `--data-dir=${this.data}`] : ["serve"];
-    const env = settings === "options" ? {} : { HORIZON_V1_PORT: String(port), HORIZON_V1_DATA_DIR: this.data };
-    const item = { Label: this.label, ProgramArguments: [this.program, ...args], EnvironmentVariables: env, RunAtLoad: true, KeepAlive: { SuccessfulExit: false } };
+    const { args, env } = {
+      options: { args: ["--port", String(port), `--data-dir=${this.data}`], env: {} },
+      environment: { args: [], env: { HORIZON_V1_PORT: String(port), HORIZON_V1_DATA_DIR: this.data } },
+      // The port is still given: the default one serves the owner's real tasks.
+      defaults: { args: [`-port=${port}`], env: {} },
+    }[settings];
+    const item = { Label: this.label, ProgramArguments: [this.program, "serve", ...args], EnvironmentVariables: env, RunAtLoad: true, KeepAlive: { SuccessfulExit: false } };
     writeFileSync(this.plist, JSON.stringify(item));
     if (real) command(this.home, "plutil", "-convert", "xml1", this.plist);
     this.env = {
       ...process.env, ...goEnv, HOME: this.home, TMPDIR: this.home, npm_config_cache: npmCache,
       HORIZON_UPDATE_LABEL: this.label, STAND_IN: this.standIn,
+      XDG_CONFIG_HOME: join(this.home, ".config"),
       PATH: real ? process.env.PATH : standIns + delimiter + process.env.PATH,
     };
   }
@@ -376,8 +383,8 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     assert.deepEqual(await horizon.tasks(), TASKS);
     await horizon.fails(/failed before/);
   });
-  for (const settings of ["options", "environment"]) {
-    scenario(`updates the copy whose port and data directory are set as ${settings}`, { settings }, async (horizon) => {
+  for (const settings of ["options", "environment", "defaults"]) {
+    scenario(`updates the copy whose port and data directory come from ${settings}`, { settings }, async (horizon) => {
       const commit = horizon.merge("works");
       const { tail } = await horizon.succeeds();
       assert.match(tail, /It has 2 tasks and 2 history entries\./);

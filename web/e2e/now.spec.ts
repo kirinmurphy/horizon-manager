@@ -180,6 +180,26 @@ test("the keyboard keeps its place as a yearly date is edited", async ({ horizon
   await expect(edit).toBeFocused();
 });
 
+test("the keyboard keeps its place when the screen is slow to follow", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "save_annual", name: "Robin Example", kind: "birthday", month: 5, day: 4 });
+  const page = await desktop();
+  // Holds back every frame until the test lets them all through.
+  await page.evaluate(() => {
+    const held: FrameRequestCallback[] = [];
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (run) => held.push(run);
+    window.addEventListener("release", () => frame((at) => held.forEach((run) => run(at))));
+  });
+  await tab(page, "Annually").click();
+  const annual = card(page, "Annually");
+  const edit = annual.getByRole("button", { name: "Edit Robin Example" });
+  await edit.press("Enter");
+  await annual.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(edit).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("release")));
+  await expect(edit).toBeFocused();
+});
+
 test("the keyboard keeps its place when a wait is given more time", async ({ horizon, desktop }) => {
   await finishedWait(horizon);
   const page = await desktop();

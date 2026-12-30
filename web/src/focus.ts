@@ -11,11 +11,22 @@ function isFocusLost(): boolean {
   return !activeElement || activeElement === document.body || !activeElement.checkVisibility();
 }
 
+/** How many keys and pointers have been pressed. */
+let presses = 0;
+/** That count when focus was last to be restored. */
+let restoredAt = 0;
+for (const type of ["keydown", "pointerdown"]) {
+  globalThis.addEventListener?.(type, () => presses++, { capture: true, passive: true });
+}
+
 /** Gives keyboard focus to the first of these that can take it, if the page
  * just lost it. Focus that is somewhere useful stays there. */
 export function restoreFocus(candidates: () => Candidate[]) {
+  const askedAt = (restoredAt = presses);
   // Replacements exist only once the current update is fully in the page.
   requestAnimationFrame(() => {
+    // On a busy computer, what the owner did next can have asked too. Its answer counts.
+    if (askedAt < restoredAt) return;
     for (const next of candidates()) {
       if (!isFocusLost()) return;
       if (next && !next.matches(CONTROL)) next.tabIndex = -1;

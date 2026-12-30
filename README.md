@@ -77,7 +77,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 
 | To | Do this |
 | --- | --- |
-| Use a new build | Choose Back up now in Settings, run the `install` command above, then `launchctl kickstart -k gui/$(id -u)/local.horizon` |
+| Use a new build | Nothing, after a merge: closing a merged change runs `node scripts/update-installed.mjs`, which updates this copy. You can also run it yourself, in this folder on an up-to-date `main`. Add `--check` to see what it would do without changing anything |
 | Stop it, until the next login | `launchctl bootout gui/$(id -u)/local.horizon` |
 | Stop starting it at login | Stop it, then delete `~/Library/LaunchAgents/local.horizon.plist` |
 | See why it did not start | Read `~/Library/Logs/Horizon.log` |
@@ -234,8 +234,9 @@ tailscale serve --https=443 off
 - History records what changed and when, so you can see how often you put something off. It does not copy task
   text. It is kept until you clear it, for one task or for everything; clearing leaves tasks as they are.
 - **Delete permanently**, in a task's details, erases the task and its history. Copies can remain in backups for
-  up to 30 days, in files you exported, and, after an import, in `import-source/`, `import-report.json` and the
-  Python planner. Horizon deletes only the backups for you.
+  up to 30 days, in files you exported, in `before-update-<time>/` and `failed-update-<time>/` after
+  [an update that failed](#after-an-update-that-failed), and, after an import, in `import-source/`,
+  `import-report.json` and the Python planner. Horizon deletes only the backups for you.
 
 ## Back up and recover
 
@@ -255,6 +256,36 @@ If the app will not start, recover a backup into a new directory and check it be
 ```bash
 ./bin/horizon serve --data-dir <new directory> --port 8791
 ```
+
+### After an update that failed
+
+`scripts/update-installed.mjs` makes a backup, then keeps copies while it replaces the program. If the new program
+does not work, it puts the previous one back and says so. Reload any Horizon page that was open. These can remain:
+
+| Left behind | What it is |
+| --- | --- |
+| `failed-update-<time>/` in the data directory | The database as the new program left it, set aside because it was upgraded, damaged or missing records |
+| `before-update-<time>/` in the data directory | The database from just before the update. It stays only if the update was cut off, or could not go back |
+| `horizon.previous` beside the installed program | The program from before the last update |
+
+Both folders hold your tasks. Horizon never removes them: delete them once Horizon looks right.
+
+An update that was cut off, by a power loss for example, blocks later ones until you have looked at it. The script
+then lists the files it kept.
+
+1. If Horizon does not run, start it with the `launchctl bootstrap` command under
+   [Start it at login](#start-it-at-login).
+2. If it still does not run, or tasks are missing, stop it with the `launchctl bootout` command there. Copy
+   `horizon.previous` over the installed program. If the data is wrong too, move `planner.db`, `planner.db-wal` and
+   `planner.db-shm` out of the data directory, copy `planner.db` from `before-update-<time>/` into it, and start
+   Horizon again.
+3. Once Horizon looks right, allow updates again:
+
+   ```bash
+   node scripts/update-installed.mjs --clear-interrupted
+   ```
+
+That deletes nothing. It keeps the earlier program as `horizon.interrupted-<time>`.
 
 ## Move from the Python planner
 
@@ -305,9 +336,11 @@ cd web && npx playwright install chromium
 | Client types | `npm run typecheck` in `web/` |
 | Client labels and deadlines | `npm test` in `web/` |
 | The built app in two browser sessions, one phone-sized | `npm run e2e` in `web/` |
+| Updating an installed copy, with stand-ins for `launchctl` | `node --test scripts/update-installed.test.mjs` |
 
 `scripts/check.sh` also runs the Python tests; set `PYTHON` to an interpreter that has `requirements.txt`.
-Several tests open local ports. All use disposable directories and made-up tasks.
+Several tests open local ports. All use disposable directories and made-up tasks. On a Mac, set
+`HORIZON_TEST_REAL_LAUNCHD=1` to also test updating through the real `launchctl`, with a throwaway login item.
 
 GitHub runs `scripts/check.sh` on every pull request and on `main`. It also runs the browser tests in WebKit, the
 engine Safari is built on. To do that here, run `npx playwright install webkit` once in `web/`, then:

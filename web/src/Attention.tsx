@@ -71,8 +71,9 @@ function HeldItem({ held: { task, blockers } }: { held: Held }) {
   const { board } = usePlanner();
   const date = dateNote(task, board.planningDate);
   return (
-    <Reminder title={task.text} reason={date?.text ?? "Waiting"} urgent={date?.urgent}>
+    <Reminder title={task.text} reason={date?.short ?? "Waiting"} urgent={date?.urgent}>
       <TaskLink task={task} before="Open" />
+      {task.needed && <DateNote task={task} />}
       {blockers.map((blocker) => (
         <div key={blocker.linkId ?? blocker.conditionId}>
           <span className="meta">{blockerLabel(blocker, board.settings.timeZone)}</span>
@@ -213,13 +214,16 @@ function CheckedItem({
   );
 }
 
-/** When a waiting task must be done, if it has a date. */
-function dateNote(task: Task, today: string): { text: string; urgent: boolean } | null {
+/** When a waiting task must be done, if it has a date. The short form leaves out
+ * which task the date comes from. */
+function dateNote(task: Task, today: string): { text: string; short: string; urgent: boolean } | null {
   const date = task.needed?.date ?? task.deadline;
   if (!date) return null;
   // Only a date the owner set is called a deadline.
-  const by = task.needed ? `Needed by ${dayLabel(date, today)} for ${task.needed.forText}` : `Due ${dayLabel(date, today)}`;
-  return { text: task.atRisk ? `${by}, at risk` : by, urgent: date < today || task.atRisk === true };
+  const by = `${task.needed ? "Needed by" : "Due"} ${dayLabel(date, today)}`;
+  const source = task.needed ? ` for ${task.needed.forText}` : "";
+  const risk = task.atRisk ? ", at risk" : "";
+  return { text: by + source + risk, short: by + risk, urgent: date < today || task.atRisk === true };
 }
 
 function DateNote({ task }: { task: Task }) {

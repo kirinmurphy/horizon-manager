@@ -564,13 +564,15 @@ func TestImportLeavesADirectoryInUseAlone(t *testing.T) {
 
 func TestProjectListsBecomeTopics(t *testing.T) {
 	o := newOriginal(t)
-	raw := "lists:\n  - {id: garden, label: Garden}\n  - {id: garden-old, label: GARDEN}\n  - {id: shed, label: Shed}\n"
+	raw := "lists:\n  - {id: garden, label: Garden}\n  - {id: garden-old, label: GARDEN}\n  - {id: shed, label: Shed}\n  - {id: this-month, label: This Month}\n"
 	if err := os.WriteFile(filepath.Join(o.dir, sourceConfig), []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	o.add(item{ID: "a", ListID: "garden", Text: "Dig"})
 	o.add(item{ID: "b", ListID: "garden-old", Text: "Weed"})
 	o.add(item{ID: "c", ListID: "today", Text: "Built", Status: "done", CompletedAt: "2027-02-20", SourceList: "shed"})
+	o.add(item{ID: "d", ListID: "this-month", Text: "Order seeds", SortOrder: 1})
+	o.add(item{ID: "e", ListID: "this-month", Text: "Sharpen the tools", SortOrder: 2})
 	to := filepath.Join(t.TempDir(), "v1")
 	opt := options(o, to)
 	opt.Place = map[string]planner.HomeKind{"garden": planner.Eventually, "garden-old": planner.Soon, "shed": planner.Eventually}
@@ -585,5 +587,9 @@ func TestProjectListsBecomeTopics(t *testing.T) {
 	}
 	if shed.Name != "Shed" || !shed.Archived || shed.List != planner.Eventually {
 		t.Errorf("a topic with only finished work: %+v", shed)
+	}
+	d, last := e.Tasks["d"], e.Tasks["e"]
+	if d.Home.Kind != planner.Soon || garden.Position >= d.Position || d.Position >= last.Position {
+		t.Errorf("topics above tasks, in one order: %d, %d, %d", garden.Position, d.Position, last.Position)
 	}
 }

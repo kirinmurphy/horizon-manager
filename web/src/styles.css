@@ -795,7 +795,7 @@ summary {
 
 .reminder > summary small {
   flex: none;
-  max-width: 50%;
+  white-space: nowrap;
 }
 
 .reminder[open] {
@@ -894,7 +894,7 @@ dialog {
   overflow-y: auto;
   overscroll-behavior: contain;
   /* Keeps what gets keyboard focus out from behind the title. */
-  scroll-padding-top: 4.5rem;
+  scroll-padding-top: 6.5rem;
   border: 0;
   border-top: 4px solid var(--accent);
   border-radius: 0.75rem 0.75rem 0 0;

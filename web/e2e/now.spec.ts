@@ -316,6 +316,23 @@ test("a task that waits with a close date says what holds it up", async ({ horiz
   await expect(list(page, "Now", "To do")).toHaveText([/Compare offers/, /Build the desk/]);
 });
 
+test("a held-up task is one line, which opens to say what its date is for", async ({ horizon, phone, desktop }) => {
+  const desk = await horizon.act({ type: "create", text: "Order the standing desk for the new office", home: SOON });
+  await horizon.act({ type: "add_condition", taskId: desk, rev: await horizon.rev(desk), text: "the estimate" });
+  await horizon.act({ type: "create", text: "Move the computer to the new office", prereqId: desk, deadline: "2027-03-08" });
+  await horizon.addNow("Alpha");
+  for (const page of [await phone(), await desktop()]) {
+    const held = reminders(page, "Held up").getByRole("listitem");
+    await expect(held.getByText("Needed by Friday", { exact: true })).toBeVisible();
+    const line = await held.boundingBox();
+    const task = await row(page, "Alpha").boundingBox();
+    if (!line || !task) throw new Error("not shown");
+    expect(line.height).toBeLessThanOrEqual(task.height);
+    await openReminders(page, "Held up");
+    await expect(held.getByText("Needed by Friday for Move the computer to the new office")).toBeVisible();
+  }
+});
+
 test("a check-in reminds without ending the wait", async ({ horizon, desktop }) => {
   await horizon.addNow("Compare quotes");
   const page = await desktop();

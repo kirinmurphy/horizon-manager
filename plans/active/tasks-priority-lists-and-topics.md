@@ -492,6 +492,7 @@ None.
 - [x] Undo or Dismiss in a dialog over an open topic loses keyboard focus — fixed (fdcf4be)
 - [x] Keyboard focus is lost in a task's details after "It came through" — fixed (fdcf4be)
 - [x] In WebKit, Undo or Dismiss in a dialog moves keyboard focus behind it, and the WebKit check fails — fixed (506177c)
+- [x] A keyboard test presses a button while the change before it is still saving, and fails on GitHub — fixed (12b9b3e)
 
 ### Verification
 
@@ -531,3 +532,5 @@ None.
 - GitHub checks passed at 51cd0f5, including browser tests in WebKit.
 - Flat lists, validation pass 4 at 51cd0f5 (fresh-context subagent): no blocking findings, two actionable, above. Its note, a long README line, was also fixed in fdcf4be. Because lost focus kept turning up one control at a time, fdcf4be catches it for any control that goes away or is disabled. The six new tests failed before the fix. All 148 browser tests passed after it, and the 16 keyboard tests passed 15 times each.
 - Flat lists, validation pass 5 at fdcf4be (fresh-context subagent): one blocking finding, above. GitHub's "Browser tests in WebKit" failed there on two tests; "Everything in scripts/check.sh" passed. The validator reproduced the cause in macOS's own WebKit. Its two notes were also fixed in 506177c: focus lost when one message replaces another, and a box that was left on purpose taking focus back. All 150 browser tests in Chromium and 52 web unit tests passed after the fixes.
+- GitHub at 506177c: "Browser tests in WebKit" passed. "Everything in scripts/check.sh" failed on one browser test, above.
+- Flat lists, validation pass 6 at 506177c (fresh-context subagent): no blocking findings, one actionable, above. In about 4,600 random key presses keyboard focus was never lost. Its two notes were also fixed in 12b9b3e: undoing a topic's move or archiving changed the stored place of highlighted tasks, and some browser tests read a result before it was saved. The new order test failed before the fix. All Go tests passed after it, and all 150 browser tests passed both normally and with every answer from the service delayed by 150 ms.

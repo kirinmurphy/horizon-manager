@@ -300,7 +300,8 @@ test("highlighted tasks go first, whatever highlights them", async ({ horizon, p
       .filter({ hasText: text })
       .locator(".task")
       .evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(await fill("Bravo")).not.toBe(await fill("Alpha"));
+  // The color fades in.
+  await expect.poll(async () => (await fill("Bravo")) !== (await fill("Alpha"))).toBe(true);
   await menu(page, "Bravo", "Remove highlight");
   await expect(page.getByText("(high priority)")).toHaveCount(0);
 });

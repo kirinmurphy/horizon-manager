@@ -247,9 +247,9 @@ tailscale serve --https=443 off
 - History records what changed and when. It does not copy the text of tasks or notes, or the names of topics. It is
   kept until you clear it, for one task or for everything; clearing leaves tasks as they are.
 - **Delete permanently**, in a task's details, erases the task and its history. Deleting an archived topic erases its
-  name and keeps its finished tasks. Copies can remain in backups for
-  up to 30 days, in files you exported, and, after an import, in `import-source/`, `import-report.json` and the
-  Python planner. Horizon deletes only the backups for you.
+  name and keeps its finished tasks. Copies can remain in backups for up to 30 days and in files you exported.
+  After an import, they can also remain in `import-source/`, `import-report.json`, the original records that Horizon
+  keeps and exports, and the Python planner. Horizon deletes only the backups for you.
 
 ## Back up and recover
 

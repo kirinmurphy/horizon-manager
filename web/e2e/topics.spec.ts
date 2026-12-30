@@ -120,6 +120,39 @@ test("a topic's menu renames, moves and orders it", async ({ horizon, phone }) =
   await expect(topics).toHaveCount(2);
 });
 
+test("undoing a topic's move or archiving puts it back in its place", async ({ horizon, desktop }) => {
+  const { tasks } = await horizon.topic("Errands", "soon", "Buy stamps");
+  const [stamps = ""] = tasks;
+  await horizon.act({ type: "complete", taskId: stamps, rev: await horizon.rev(stamps) });
+  await horizon.topic("Garden", "soon");
+  await horizon.topic("Trip", "soon");
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  const topics = list(page, "Soon", "Topics");
+  await menu(page, "Garden", "Move to Eventually");
+  await expect(topics).toHaveText([/Errands/, /Trip/]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(topics).toHaveText([/Errands/, /Garden/, /Trip/]);
+  await page.getByRole("button", { name: "Archive Errands" }).click();
+  await expect(topics).toHaveText([/Garden/, /Trip/]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(topics).toHaveText([/Errands/, /Garden/, /Trip/]);
+});
+
+test("archiving offers no Undo when another device added a task that was kept", async ({ horizon, desktop }) => {
+  const { home, tasks } = await horizon.topic("Errands", "soon", "Buy stamps");
+  const [stamps = ""] = tasks;
+  await horizon.act({ type: "complete", taskId: stamps, rev: await horizon.rev(stamps) });
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  await expect(page.getByRole("button", { name: "Archive Errands" })).toBeVisible();
+  await horizon.add(home, "Return the parcel");
+  await page.getByRole("button", { name: "Archive Errands" }).click();
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByRole("status")).toContainText("Archived “Errands”");
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+});
+
 test("the keyboard keeps its place as topics open and go away", async ({ horizon, desktop }) => {
   const page = await desktop();
   await tab(page, "Soon").click();

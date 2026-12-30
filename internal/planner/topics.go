@@ -98,11 +98,24 @@ func (p *Planner) moveTopic(c Command) (string, error) {
 		return "", refuse(CodeInvalid, "That topic is archived. Restore it first.")
 	}
 	if from := t.List; from != c.List {
-		t.Position = p.endOfTopics(c.List)
-		t.List = c.List
+		p.placeTopic(t, c.List, c.BeforeID)
 		p.recordTopic(t, "topic_moved", Event{From: string(from), To: string(t.List)})
 	}
 	return t.ID, nil
+}
+
+// placeTopic puts a topic before another in a list, or last when that one is no
+// longer there.
+func (p *Planner) placeTopic(t *Topic, list HomeKind, beforeID string) {
+	t.List, t.Position = list, p.endOfTopics(list)
+	topics := p.topicsIn(list)
+	order, err := moveBefore(topics, len(topics)-1, beforeID, func(t *Topic) string { return t.ID })
+	if err != nil {
+		return
+	}
+	for i, o := range order {
+		o.Position = i
+	}
 }
 
 func (p *Planner) reorderTopic(c Command) (string, error) {
@@ -188,8 +201,8 @@ func (p *Planner) restoreTopic(c Command) (string, error) {
 	if !t.Archived {
 		return "", refuse(CodeInvalid, "That topic is not archived.")
 	}
-	t.Position = p.endOfTopics(t.List)
 	t.Archived = false
+	p.placeTopic(t, t.List, c.BeforeID)
 	p.recordTopic(t, "topic_restored", Event{})
 	return t.ID, nil
 }

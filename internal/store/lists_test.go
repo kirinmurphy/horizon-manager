@@ -256,6 +256,15 @@ func TestTopicsMoveAndReorder(t *testing.T) {
 	equal(t, "moved", []any{names(inSoon), names(inEventually)}, []any{[]string{"C", "B"}, []string{"A"}})
 	r.wantHome(task, a)
 	r.refused(planner.CodeInvalid, planner.Command{Type: "move_topic", TopicID: a.TopicID, Rev: ptr(r.topic(a).Topic.Rev), List: planner.Now})
+	r.onTopic(a, planner.Command{Type: "move_topic", List: planner.Soon, BeforeID: b.TopicID})
+	equal(t, "back in its place", names(inSoon), []string{"C", "A", "B"})
+	r.onTopic(c, planner.Command{Type: "archive_topic"})
+	r.onTopic(c, planner.Command{Type: "restore_topic", BeforeID: b.TopicID})
+	equal(t, "restored in its place", names(inSoon), []string{"A", "C", "B"})
+	r.onTopic(c, planner.Command{Type: "archive_topic"})
+	r.onTopic(b, planner.Command{Type: "archive_topic"})
+	r.onTopic(c, planner.Command{Type: "restore_topic", BeforeID: b.TopicID})
+	equal(t, "last when the next one is gone", names(inSoon), []string{"A", "C"})
 
 	seen := r.topic(a).Topic.Rev
 	r.onTopic(a, planner.Command{Type: "save_topic", Name: ptr("Renamed")})

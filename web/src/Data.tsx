@@ -193,7 +193,8 @@ function ArchivedTopic({ topic }: { topic: TopicRow }) {
           }}
         >
           This deletes the topic’s name, and it cannot be undone. Its completed and removed tasks stay, as single tasks in Soon.
-          Backups still contain the name until they expire.
+          Backups still contain the name until they expire. Files you exported, the records kept from an import and the planner you
+          imported from may still contain it.
         </Confirm>
       )}
     </li>

@@ -170,9 +170,11 @@ async function readLoginItem(until) {
   if (!isAbsolute(dataDir)) throw refuse("does not give the data directory's full path");
   return {
     label, plist, program, port, dataDir,
+    log: item.StandardErrorPath,
     domain: `gui/${process.getuid()}`,
     url: `http://localhost:${port}`,
     database: join(dataDir, "planner.db"),
+    returning: join(dataDir, "planner.db.returning"),
     previous: `${program}.previous`,
     staged: `${program}.new`,
     stateFile: `${program}.update-state.json`,
@@ -233,11 +235,19 @@ async function readCounts(horizon, until) {
 
 // ---- Stopping and starting the login item ----
 
+/**
+ * Asks launchd about the login item until it gives a real answer. "Not loaded"
+ * also means its process has ended: launchd lists a stopped item until then.
+ */
 async function loginItemStatus(horizon, until) {
-  const result = await run("launchctl", ["print", `${horizon.domain}/${horizon.label}`], { until });
-  if (result.code === 113 || /could not find service/i.test(result.err + result.out)) return { loaded: false, pid: null, runs: 0 };
-  const number = (name) => Number(new RegExp(`^\\s*${name} = (\\d+)$`, "m").exec(result.out)?.[1] ?? 0);
-  return { loaded: true, pid: number("pid") || null, runs: number("runs") };
+  while (Date.now() < until) {
+    const result = await run("launchctl", ["print", `${horizon.domain}/${horizon.label}`], { until });
+    if (result.code === 113) return { loaded: false, pid: null, runs: 0 };
+    const number = (name) => Number(new RegExp(`^\\s*${name} = (\\d+)$`, "m").exec(result.out)?.[1] ?? 0);
+    if (result.ok) return { loaded: true, pid: number("pid") || null, runs: number("runs") };
+    await sleep(100);
+  }
+  throw new Error("launchctl did not say whether Horizon is running");
 }
 
 function isRunning(pid) {
@@ -439,10 +449,13 @@ async function findUpdate(horizon, { retry, until }) {
       `To try again: ${SELF} --retry`,
     );
   }
-  if (!(await loginItemStatus(horizon, until)).pid || !(await answers(horizon, until))) {
+  const status = await loginItemStatus(horizon, Math.min(until, Date.now() + 5000));
+  if (!status.pid || !(await answers(horizon, until))) {
     throw new Stop(
       `Not updated: Horizon is not running from its login item at ${horizon.url}, so it cannot be backed up.`,
-      `Start it with: launchctl bootstrap ${horizon.domain} ${horizon.plist}`,
+      status.loaded
+        ? `Its login item is loaded, so see why it does not answer in ${horizon.log ?? "its log"}.`
+        : `Start it with: launchctl bootstrap ${horizon.domain} ${horizon.plist}`,
     );
   }
   return { commit, installed: installed.commit };
@@ -488,7 +501,7 @@ async function backUp(horizon, until) {
   return path;
 }
 
-/** Proves the folders the swap writes to are writable, while Horizon still runs. */
+/** Proves that files can be created in a folder, before Horizon is stopped. */
 async function checkWritable(folder) {
   const probe = join(folder, `.horizon-update-${randomUUID()}`);
   try {
@@ -510,7 +523,7 @@ async function update(horizon, { commit, installed }, until) {
       status: "in progress",
       commit,
       goingBack: false,
-      kept: { previousProgram: horizon.previous, backup, before: join(horizon.dataDir, `before-update-${timestamp()}`) },
+      kept: { backup, before: join(horizon.dataDir, `before-update-${timestamp()}`) },
     };
     if (Date.now() >= until) throw new Stop("Preparing the update took too long.");
     // No await between these two lines: a stop request counts fully or not at all.
@@ -540,6 +553,9 @@ async function replaceProgram(horizon, state, earlierState) {
   try {
     await writeState(horizon, state);
     await replaceWithCopy(horizon.program, horizon.previous, 0o755);
+    // Named only now: until this point the file may be from an older update.
+    state.kept.previousProgram = horizon.previous;
+    await writeState(horizon, state);
     say("Stopping Horizon");
     await stopHorizon(horizon);
     const helper = HELPER_SUFFIXES.find((suffix) => existsSync(horizon.database + suffix));
@@ -591,18 +607,19 @@ async function goBack(horizon, { state, before, installed, reason }) {
     const now = await copyDatabase(horizon, kept.failed);
     restored = !now || now.application !== before.application || now.schema !== before.schema || lostRecords(now, before);
     if (restored) {
-      const incoming = `${horizon.database}.returning`;
-      await rm(incoming, { force: true });
-      await copyFile(join(kept.before, "planner.db"), incoming, 0o600);
+      await rm(horizon.returning, { force: true });
+      await copyFile(join(kept.before, "planner.db"), horizon.returning, 0o600);
       for (const suffix of HELPER_SUFFIXES) await rm(horizon.database + suffix, { force: true });
       // Horizon would create an empty database if this file were ever missing.
-      await rename(incoming, horizon.database);
+      await rename(horizon.returning, horizon.database);
     }
     await replaceWithCopy(horizon.previous, horizon.program, 0o755);
     counts = await startHorizon(horizon);
     const expected = restored ? before : now;
     if (lostRecords(counts, expected)) throw new Error(`it shows ${describe(counts)}, not ${describe(expected)}`);
   } catch (error) {
+    // Holds every task, and the copy it was made from is still there.
+    rmSync(horizon.returning, { force: true });
     throw new Stop(
       failure,
       `Going back failed too: ${error.message}. Nothing more was changed. Kept:`,
@@ -624,13 +641,15 @@ async function goBack(horizon, { state, before, installed, reason }) {
   );
 }
 
-/** Allows updates again after one that was cut off, keeping every copy. */
+/** Allows updates again after one that was cut off, keeping every complete copy. */
 async function clearInterrupted(horizon) {
   const state = await readState(horizon);
   if (!state || state.status === "failed") {
     say("No update was cut off, so there is nothing to clear.");
     return;
   }
+  // An unfinished copy of a database that is still in before-update-<time>/.
+  await rm(horizon.returning, { force: true });
   if (existsSync(horizon.previous)) {
     // The next update would replace it under its usual name.
     const aside = join(dirname(horizon.program), `horizon.interrupted-${timestamp()}`);

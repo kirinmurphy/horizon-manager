@@ -69,6 +69,12 @@ fs.appendFileSync(join(home, "calls"), action + "\\n");
 
 async function main() {
   if (action === "print") {
+    // Every other answer, from the first, is an error that says nothing about Horizon.
+    if (flag("flaky-print") !== null) {
+      const odd = flag("flaky-print") !== "odd";
+      fs.writeFileSync(join(home, "flags", "flaky-print"), odd ? "odd" : "even");
+      if (odd) fail(1, "made-up launchctl error");
+    }
     const now = status();
     if (!now) fail(113, 'Bad request.\\nCould not find service "' + target + '" in domain for user gui');
     console.log("\\tstate = running\\n\\truns = " + now.runs + (now.pid ? "\\n\\tpid = " + now.pid : ""));
@@ -360,6 +366,29 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     await horizon.succeeds();
     assert.equal(horizon.runningCommit(), commit);
   });
+  scenario("names every kept file when Horizon will not start again before anything was replaced", async (horizon) => {
+    const commit = horizon.merge("works");
+    horizon.flag("leave-helper", join(horizon.data, "planner.db-wal"));
+    horizon.flag("refuse-bootstrap");
+    const { tail } = await horizon.fails(/before anything was replaced[\s\S]*Horizon is not running/);
+    const { status, kept } = horizon.state();
+    assert.equal(status, "in progress");
+    const files = Object.values(kept).filter(existsSync);
+    assert.equal(files.length, 2);
+    for (const path of files) assert.ok(tail.includes(path), `${path} is not in:\n${tail}`);
+    assert.ok(existsSync(join(horizon.data, "planner.db")));
+    horizon.unflag("leave-helper");
+    horizon.unflag("refuse-bootstrap");
+
+    await horizon.fails(/was cut off/);
+    await horizon.succeeds("--clear-interrupted");
+    assert.equal(horizon.launchctl("bootstrap").status, 0);
+    await horizon.healthy();
+    await horizon.succeeds();
+    assert.equal(horizon.runningCommit(), commit);
+    assert.deepEqual(await horizon.tasks(), TASKS);
+  });
+
   scenario("names every kept file when going back fails", async (horizon) => {
     horizon.merge("upgradesThenFails");
     const { ended } = horizon.spawnUpdate();
@@ -376,7 +405,11 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
 
     const refusal = await horizon.fails(/cut off while going back/);
     for (const path of kept) assert.ok(refusal.tail.includes(path));
+    // As a forced stop while the database was being put back would leave.
+    writeFileSync(join(horizon.data, "planner.db.returning"), "unfinished");
     await horizon.succeeds("--clear-interrupted");
+    assert.ok(!existsSync(join(horizon.data, "planner.db.returning")));
+    for (const path of kept.filter((path) => path.startsWith(horizon.data))) assert.ok(existsSync(path));
     assert.ok(readdirSync(horizon.programs).some((name) => name.startsWith("horizon.interrupted-")));
     assert.equal(horizon.launchctl("bootstrap").status, 0);
     await horizon.healthy();
@@ -437,6 +470,15 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
       await horizon.fails(/this is a worktree/);
       horizon.clone = primary;
     });
+  });
+
+  scenario("does not take a failed launchctl call for an answer", async (horizon) => {
+    const commit = horizon.merge("works");
+    horizon.flag("flaky-print");
+    await horizon.succeeds();
+    horizon.unflag("flaky-print");
+    assert.equal(horizon.runningCommit(), commit);
+    assert.deepEqual(await horizon.tasks(), TASKS);
   });
 
   scenario("refuses while Horizon does not answer", async (horizon) => {

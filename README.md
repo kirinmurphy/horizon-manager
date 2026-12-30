@@ -275,17 +275,19 @@ then lists the files it kept.
 
 1. If Horizon does not run, start it with the `launchctl bootstrap` command under
    [Start it at login](#start-it-at-login).
-2. If it still does not run, or tasks are missing, stop it with the `launchctl bootout` command there. Copy
-   `horizon.previous` over the installed program. If the data is wrong too, move `planner.db`, `planner.db-wal` and
+2. If it still does not run, stop it with the `launchctl bootout` command there, copy `horizon.previous` over the
+   installed program, and start it again.
+3. If tasks are missing, or it still does not run, put the data back too. The new program may have upgraded the
+   database, and the previous one refuses an upgraded one. Stop Horizon, move `planner.db`, `planner.db-wal` and
    `planner.db-shm` out of the data directory, copy `planner.db` from `before-update-<time>/` into it, and start
-   Horizon again.
-3. Once Horizon looks right, allow updates again:
+   Horizon again. If that folder is not there, nothing had been replaced yet.
+4. Once Horizon looks right, allow updates again:
 
    ```bash
    node scripts/update-installed.mjs --clear-interrupted
    ```
 
-That deletes nothing. It keeps the earlier program as `horizon.interrupted-<time>`.
+That deletes none of the copies above. It keeps the earlier program as `horizon.interrupted-<time>`.
 
 ## Move from the Python planner
 

@@ -290,3 +290,4 @@ The longest run stays at 8 minutes 15 seconds.
 - [x] An unfinished `planner.db.returning` copy of the tasks could stay behind, unnamed — fixed (d0b6993)
 - [x] A failed `launchctl print` could be taken for an answer while stopping Horizon — fixed (d0b6993)
 - [x] No test for Horizon not starting again after a swap that failed before anything was replaced — fixed (d0b6993)
+- [x] README recovery steps could put the data back while leaving the faulty new program in place — fixed (4703c72)

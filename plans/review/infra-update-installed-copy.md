@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Merged, and the real Horizon is updated. The owner opens http://localhost:8790 and says whether their tasks look the same as before; then /plan-close finishes.
+next_action: Every check is settled; run /plan-close to move this plan to completed and remove its worktree.
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]
@@ -227,7 +227,7 @@ CI runs on Linux, so tests put small stand-ins for `launchctl`, `plutil` and `np
 ## Post-merge checks
 
 - [x] The first real update works. Run `roborepo delivery update-main`, then `node scripts/update-installed.mjs --check` in the primary checkout, and note the counts it reports. Then run `/plan-close`, which runs the script. Expected: the post-merge step succeeds, `go version -m ~/.local/bin/horizon` shows the current `main` commit or one with no program changes since, and task and history counts are not lower. Needs the merge: the closing command reads its list from `origin/main`. — Verified by agent 2026-12-30 at 5eef7e57d34cf90d94da60c6e9b2100d7610cab5: `roborepo delivery post-merge --plan 1y5gy448`, with `--check` and `go version -m` before and after → updated from 0929396 to 5eef7e5, built without uncommitted edits; 18 tasks and 38 history entries both before and after; Horizon answers its health check and no database copy was left behind
-- [ ] Horizon looks right to the owner after that update. Open `http://localhost:8790`. Expected: the same tasks as before. Needs the merge: the installed copy is updated only after landing. Needs a person: only the owner can recognize their real tasks.
+- [x] Horizon looks right to the owner after that update. Open `http://localhost:8790`. Expected: the same tasks as before. Needs the merge: the installed copy is updated only after landing. Needs a person: only the owner can recognize their real tasks. — Confirmed by the user 2026-12-30: "They look the same"
 
 ## Documentation impact
 
@@ -282,9 +282,19 @@ The longest run stays at 8 minutes 15 seconds.
 | Put the data back when the schema version or the table structure differs at all, not only when the version is newer | Only when newer; or start the previous program and try the earlier data if it fails | The previous program expects exactly the schema it left. A second try would take the longest run past 9 minutes |
 | Build with `-trimpath` | A plain build | The temporary folder's name stays out of the program, and builds reuse the cache |
 
+## Completion summary
+
+Closing a merged Horizon change now also updates the copy the owner uses every day. `scripts/update-installed.mjs` backs up, swaps the program, checks the result, and goes back with the earlier data if the new program does not work. `.roborepo/post-merge.json` makes both closing commands run it. The first real update ran on 2026-12-30 and kept every task and history entry.
+
 ## Verification
 
 - Absorbing commit: 5eef7e57d34cf90d94da60c6e9b2100d7610cab5
+- Approved commit: db3ab035b8a68836b109ee6e661bc5bcdddacee8. The merged files are identical to it
+- Tests: both GitHub checks, "Everything in scripts/check.sh" and "Browser tests in WebKit", passed on the absorbing commit. The two real `launchctl` cases run only on a Mac; they last passed at the approved commit
+- First real update: went from 0929396 to 5eef7e5, with 18 tasks and 38 history entries before and after. This was also the first run of the real web build inside the updater
+- Docs: the four `README.md` sections under Documentation impact were read against the landed script, with no drift found
+- Closing review: the landed script was read against this plan, with no new findings
+- Not exercised on the real copy: going back after a failed update. Only the tests cover it
 
 ## Review
 

@@ -309,6 +309,7 @@ test("saving a task keeps a check-in date that is not saved yet", async ({ horiz
 /** Makes the next change fail at once. */
 const breakNextChange = (page: Page) => page.route("**/api/actions", (route) => route.abort(), { times: 1 });
 
+/** It empties before a change that answered a question is saved. */
 const unsavedList = (page: Page) => page.getByRole("list", { name: "Unsaved changes" });
 
 const retry = (page: Page) => unsavedList(page).getByRole("button", { name: "Retry" }).click();
@@ -343,7 +344,7 @@ test("retrying an edit does not bring back wording that was replaced since", asy
   await expect(outdated(page)).not.toContainText("old wording");
   await outdated(page).getByRole("button", { name: "Apply my change" }).click();
   await expect(unsavedList(page)).toHaveCount(0);
-  expect((await horizon.task(id)).task).toMatchObject({ text: "Alpha, new wording", note: "Office" });
+  await expect.poll(async () => (await horizon.task(id)).task).toMatchObject({ text: "Alpha, new wording", note: "Office" });
 });
 
 test("retrying the older of two unsaved edits keeps the newer one", async ({ horizon, desktop }) => {
@@ -355,7 +356,7 @@ test("retrying the older of two unsaved edits keeps the newer one", async ({ hor
   await expect(unsavedList(page).getByRole("listitem")).toHaveCount(1);
   await unsavedList(page).getByRole("button", { name: "Retry" }).click();
   await expect(unsavedList(page)).toHaveCount(0);
-  expect((await horizon.task(id)).task).toMatchObject({ text: "Alpha, new wording", note: "Office" });
+  await expect.poll(async () => (await horizon.task(id)).task).toMatchObject({ text: "Alpha, new wording", note: "Office" });
 });
 
 test("retrying a contact's reminder keeps a newer name", async ({ horizon, desktop }) => {
@@ -373,8 +374,8 @@ test("retrying a contact's reminder keeps a newer name", async ({ horizon, deskt
   await retry(page);
   await outdated(page).getByRole("button", { name: "Apply my change" }).click();
   await expect(unsavedList(page)).toHaveCount(0);
-  const { contacts: saved } = await horizon.get<{ contacts: Contact[] }>("/api/people");
-  expect(saved).toMatchObject([{ name: "Kim B. Example", flagged: true }]);
+  const saved = async () => (await horizon.get<{ contacts: Contact[] }>("/api/people")).contacts;
+  await expect.poll(saved).toMatchObject([{ name: "Kim B. Example", flagged: true }]);
 });
 
 test("a newer check-in date replaces one that was not saved", async ({ horizon, desktop }) => {
@@ -390,7 +391,7 @@ test("a newer check-in date replaces one that was not saved", async ({ horizon, 
   await dialog.getByLabel("Check in on").fill("2027-03-20");
   await dialog.getByRole("button", { name: "Save date" }).click();
   await expect(unsavedList(page)).toHaveCount(0);
-  expect((await horizon.task(id)).task.blockers?.[0]?.checkin).toBe("2027-03-20");
+  await expect.poll(async () => (await horizon.task(id)).task.blockers?.[0]?.checkin).toBe("2027-03-20");
 });
 
 test("a wait or date that was not changed does not keep the task open", async ({ horizon, desktop }) => {
@@ -475,7 +476,7 @@ test("an unsaved deadline is dropped once a newer one is saved", async ({ horizo
   await setDeadline("2027-03-25");
   // A retry could only put the old date back.
   await expect(unsavedList(page)).toHaveCount(0);
-  expect((await horizon.task(id)).task.deadline).toBe("2027-03-25");
+  await expect.poll(async () => (await horizon.task(id)).task.deadline).toBe("2027-03-25");
 });
 
 test("an unsaved yearly date stays listed after another change to it", async ({ horizon, desktop }) => {

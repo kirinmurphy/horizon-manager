@@ -363,10 +363,15 @@ test("the keyboard keeps its place in a task as what it used goes away", async (
   await dialog.getByRole("button", { name: "Change wait" }).press("Enter");
   await dialog.getByRole("button", { name: "Save wait" }).press("Enter");
   await expect(wait).toBeFocused();
-  await dialog.getByRole("button", { name: "It came through" }).press("Enter");
-  await expect(dialog.getByRole("button", { name: "It came through" })).toHaveCount(0);
+  const came = dialog.getByRole("button", { name: "It came through" });
+  // A button does nothing while the change before it is being saved.
+  await expect(came).toBeEnabled();
+  await came.press("Enter");
+  await expect(came).toHaveCount(0);
   await expect(wait).toBeFocused();
-  await dialog.getByRole("button", { name: "Stop waiting" }).press("Enter");
+  const stop = dialog.getByRole("button", { name: "Stop waiting" });
+  await expect(stop).toBeEnabled();
+  await stop.press("Enter");
   await expect(wait).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "Task", exact: true })).toBeFocused();
 });

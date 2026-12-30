@@ -71,10 +71,10 @@ func (p *Planner) endOf(h Home) int {
 	return end
 }
 
-// makeRoom moves the rows from a position onwards one place down.
-func (p *Planner) makeRoom(except *Task, h Home, position int) {
+// makeRoom moves the rows from a position onwards one place down, except one.
+func (p *Planner) makeRoom(except string, h Home, position int) {
 	for _, r := range p.rows(h) {
-		if at := r.positionIn(h); r.task != except && *at >= position {
+		if at := r.positionIn(h); r.id() != except && *at >= position {
 			*at++
 		}
 	}

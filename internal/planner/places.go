@@ -183,9 +183,9 @@ func (p *Planner) undoMove(c Command) (string, error) {
 		return "", refuse(CodeNotFound, "There is nothing left to undo.")
 	}
 	from := t.Home
-	p.makeRoom(t, b.Home, b.Position)
+	p.makeRoom(t.ID, b.Home, b.Position)
 	if b.InNow {
-		p.makeRoom(t, Home{Kind: Now}, b.NowPosition)
+		p.makeRoom(t.ID, Home{Kind: Now}, b.NowPosition)
 	}
 	t.Home, t.Position, t.InNow, t.NowPosition, t.BeforeMove = b.Home, b.Position, b.InNow, b.NowPosition, nil
 	p.outOfArchive(t)

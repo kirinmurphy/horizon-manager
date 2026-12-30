@@ -180,6 +180,7 @@ test("a long topic scrolls while the box that adds to it stays in reach", async 
     await openTopic(page, "Soon", "Trip");
     const last = list(page, "Trip", "To do").last();
     await expect(page.getByLabel("Add a task to Trip")).toBeInViewport({ ratio: 1 });
+    await expect(list(page, "Trip", "To do")).toHaveCount(names.length);
     await expect(last).not.toBeInViewport();
     await card(page, "Trip").evaluate((popup) => popup.scrollTo(0, popup.scrollHeight));
     const row = await last.boundingBox();

@@ -81,11 +81,13 @@ func (p *Planner) moveTopic(c Command) (string, error) {
 // that one is no longer there.
 func (p *Planner) placeTopic(t *Topic, list HomeKind, beforeID string) {
 	h := Home{Kind: list}
-	t.List, t.Position = list, p.endOf(h)
-	if beforeID != "" {
-		// A refusal leaves it at the end.
-		_ = p.putBefore(h, t.ID, beforeID)
+	position := p.endOf(h)
+	rows := p.rows(h)
+	if i := indexOf(rows, beforeID); i >= 0 {
+		position = *rows[i].positionIn(h)
+		p.makeRoom(t.ID, h, position)
 	}
+	t.List, t.Position = list, position
 }
 
 func (p *Planner) reorderTopic(c Command) (string, error) {

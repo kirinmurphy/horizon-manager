@@ -310,6 +310,16 @@ func TestTopicsAndTasksShareOneOrder(t *testing.T) {
 	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Eventually})
 	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Soon, BeforeID: second})
 	equal(t, "a topic back before a task", order(), []string{first, trip.TopicID, second, shed.TopicID})
+
+	// A topic that comes back leaves the place of a highlighted task alone.
+	r.on(second, planner.Command{Type: "mark", Circled: ptr(true)})
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Eventually})
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Soon, BeforeID: shed.TopicID})
+	r.onTopic(trip, planner.Command{Type: "archive_topic"})
+	r.onTopic(trip, planner.Command{Type: "restore_topic", BeforeID: shed.TopicID})
+	equal(t, "back below the highlighted", order(), []string{second, first, trip.TopicID, shed.TopicID})
+	r.on(second, planner.Command{Type: "mark", Circled: ptr(false)})
+	equal(t, "no longer highlighted", order(), []string{first, second, trip.TopicID, shed.TopicID})
 }
 
 func TestArchivingATopicAsksAboutOpenTasks(t *testing.T) {

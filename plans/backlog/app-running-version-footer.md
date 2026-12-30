@@ -3,9 +3,10 @@ id: 7j678juq
 next_action: Wait for the priority lists and topics change (pull request 5) to merge, then run /plan-promote on this plan to prepare it for building.
 blocked_by: []
 depends_on: [t4k9w2zb]
-related: [1y5gy448]
+related: [1y5gy448, xk8h19n5]
 reviewed_commit: 5eef7e57d34cf90d94da60c6e9b2100d7610cab5
 worktree:
+case_study: skip
 ---
 
 # Show which version of Horizon is running, and when it was merged
@@ -54,7 +55,7 @@ This plan gives every change to the program a version number and shows it, with 
 | Refreshing | A visible page reloads its data every 30 seconds but keeps running the code it was opened with | `web/src/usePlanner.ts` |
 | Agent instructions | The repository has no `AGENTS.md` or `CLAUDE.md` | |
 
-The priority lists and topics plan (`t4k9w2zb`, pull request 5) rewrites `App.tsx`, `styles.css`, `usePlanner.ts` and the browser tests. It should land first: this plan adds little code and is easy to fit to the new page, while the reverse would add conflicts to a large change. The page details below describe the page as that pull request leaves it.
+The priority lists and topics plan (`t4k9w2zb`, pull request 5) rewrites `App.tsx`, `styles.css`, `usePlanner.ts` and the browser tests. It should land first: this plan adds little code and is easy to fit to the new page, while the reverse would add conflicts to a large change. The page details below describe the page as that pull request leaves it. They were last checked on 2026-12-30 at commit `51cd0f5` of its branch, `claude/priority-lists-and-topics`, while it was still an open draft. Check them again once it merges.
 
 ## Proposed design
 
@@ -66,11 +67,13 @@ The priority lists and topics plan (`t4k9w2zb`, pull request 5) rewrites `App.ts
  Development build of 2.1.0                             built with uncommitted edits
 ```
 
+The date is written out, such as “December 30”, and never as “today” or a weekday. `web/src/labels.ts` already finds the day of an instant in a time zone (`dateIn`); the footer's wording joins it there.
+
 The footer is small, faint text at the end of the page, after the list. It uses the existing faint text color and needs no icon or box.
 
 | Screen | Where it goes |
 | --- | --- |
-| Phone | After the last task, reached by scrolling. The space that keeps the list clear of the fixed tabs and add box moves below the footer, so they never cover it |
+| Phone | After the last task, reached by scrolling. The space that keeps the list clear of the fixed tabs and add box, now the bottom padding of `.board`, moves below the footer, so they never cover it |
 | Desktop | Below the list card, in the same column |
 | Dialogs, the topic popup, “Opening Horizon…” and “can’t be reached” | Not shown |
 
@@ -136,9 +139,12 @@ A one-line `CLAUDE.md` imports `AGENTS.md`, because Claude Code reads that name.
 | Only `CHANGES.md` changed, with the same first version | Pass, so wording can be corrected |
 | Program source changed and the first version did not | Fail, and point to `AGENTS.md` |
 | A new first version | Pass only if it is exactly one step above the base's version, at the level its line names, with the base's version next below it |
+| A merged change is taken back, which would also remove its entry | Fail until the removed entry is restored and a new one is added above it. Numbers never go down or get used again |
 | The base has no `CHANGES.md` | Pass once the file is well formed |
 
-CI runs it on pull requests only, as its own step with `HEAD^1` as the base. GitHub checks out a merge of the pull request into `main`, and `HEAD^1` is `main` in that merge. The checkout needs a depth of 2 to contain it.
+CI runs it on pull requests only, as its own step with `HEAD^1` as the base. GitHub checks out a merge of the pull request into `main`, and `HEAD^1` is `main` in that merge. The checkout needs a depth of 2 to contain it. This was tried on the merge GitHub made for pull request 5: fetched at depth 2, its first parent was `main`, and comparing the two listed the changed program source. The step itself has not run on GitHub.
+
+A forgotten version must not hide the other results, so the step does not stop `scripts/check.sh` from running.
 
 **Two open pull requests.** Both add an entry at the same place, so once one merges, Git reports a conflict in the other and GitHub will not merge it. The agent resolving it keeps both entries and raises its own by one step from the new version. This was tried with `git merge-file`: two entries with the same number and different lines conflict.
 
@@ -152,7 +158,7 @@ The date is the build stamp's commit time, shown as a day in the owner's plannin
 
 If a documents-only change merges between a program change and its close, the date is that later merge, because the program is built from the newest commit.
 
-The stamp already exists and the build command does not change. The program is not marked as edited.
+The stamp already exists and the build command does not change. Tried with Go 1.27: a clean build, also from a linked worktree, carries the commit and its commit time in UTC and is not marked as edited. A new file that Git does not ignore marks it as edited, and `go run` writes no stamp.
 
 ### How it reaches the page
 
@@ -164,7 +170,7 @@ A new package, `internal/version`, embeds `CHANGES.md` and reads the build stamp
 
 `commit` and `mergedAt` are left out when there is no stamp. The service name stays, because the update script depends on it.
 
-The page loads this address with `useLoaded`, which asks again whenever the board refreshes. It remembers the first answer. When a later answer has another version or commit, the footer names the version now running and shows **Reload**. The wording also fits an update that was rolled back.
+The page loads this address with `useLoaded`, which asks again whenever the board refreshes. It leaves out that function's `holds` option, so saving a task never waits for the version. It remembers the first answer. When a later answer has another version or commit, the footer names the version now running and shows **Reload**. The wording also fits an update that was rolled back.
 
 The page never reloads by itself. Reloading discards text typed in the add box but not yet added, as any reload does today, so the moment is the owner's choice. Changes that could not be saved still bring up the browser's existing warning.
 
@@ -195,14 +201,15 @@ A build of an unmerged commit looks like a release, dated by that commit. The st
 - [ ] Add `internal/version` with `CHANGES.md`, its first entries, and the code that reads the version and build stamp.
 - [ ] Move the program source list to `scripts/program-sources.mjs`, and import it in `scripts/update-installed.mjs`. Make the setup in `scripts/update-installed.test.mjs` copy both files into its test repository; today it copies only the update script.
 - [ ] Add `scripts/check-version.mjs` and `scripts/check-version.test.mjs`. Run the test from `scripts/check.sh`.
-- [ ] Add the pull request step to the `check` job in `.github/workflows/check.yml`, with a checkout depth of 2.
+- [ ] Add the pull request step to the `check` job in `.github/workflows/check.yml`, with a checkout depth of 2. The WebKit job does not need it.
 - [ ] Remove `version` from `web/package.json` and `web/package-lock.json`.
 - [ ] Add `AGENTS.md` with the version rules, and `CLAUDE.md`.
 
 ### 2. Page
 
-- [ ] Add the version to `GET /api/health`, and pass the version from `cmd/horizon/main.go`.
-- [ ] Let `web/e2e/clockserver` take a made-up version, commit and date as options, so that tests do not depend on how they were built.
+- [ ] Add the version to `GET /api/health` in `internal/httpapi/server.go`, and pass it from `cmd/horizon/main.go`. No test covers this address yet, so add one.
+- [ ] Add the answer's type and a call for it to `web/src/api.ts`, and the footer's date wording to `web/src/labels.ts`.
+- [ ] Let `web/e2e/clockserver` take a made-up version, commit and date as options, with fixed values when none are given, so that tests do not depend on how they were built. Let the `Horizon` helper in `web/e2e/horizon.ts` choose them, also for a restart on the same port.
 - [ ] Add the footer to `web/src/App.tsx`, with the reload offer, and its styles for phone and desktop.
 
 ### 3. Documentation
@@ -220,6 +227,8 @@ Tests use disposable directories, made-up tasks and other ports. None contacts p
 | `GET /api/health` returns the configured version and still names the service | `internal/httpapi` |
 | Every row of the check's table, plus a new file not yet added to Git, a malformed entry, a skipped number, a level that does not match, and a missing older entry | `scripts/check-version.test.mjs`, in throwaway repositories |
 | The installed copy still updates, and still ignores changes to tests and documents | `scripts/update-installed.test.mjs` |
+| The date's wording: the planning time zone near midnight, and the year only for an earlier year | `web/src/labels.test.ts` |
+| Every entry in the real `CHANGES.md` can be read | `internal/version` |
 | The footer shows the version and the day in the planning time zone, the year for an earlier year, and a development build | `web/e2e` |
 | After the service restarts with another version, an open page offers Reload, and reloading clears the offer | `web/e2e` |
 | On a phone with a long list, the footer can be scrolled fully clear of the tabs and add box | `web/e2e`, in Chromium and WebKit |
@@ -246,3 +255,4 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 | The agent picks the wrong level | The level and reason are in the pull request before the merge. A wrong number affects only the number |
 | Every pair of open program changes conflicts in `CHANGES.md` | Intended: the conflict is what prevents a repeated number. It is one entry to resolve |
 | An update that is rolled back leaves the page showing the earlier version | Correct: that is what is running |
+| The page takes the first answer as its own version. A page kept on the phone for offline use, which “Add and complete tasks offline on iPhone” (xk8h19n5) plans, could be older than that answer | Not possible today, because the page is fetched again each time it opens. If that plan adds offline opening, the page will need to carry its own version |

@@ -488,6 +488,7 @@ None.
 - [x] In a long topic, the Tab key puts keyboard focus on tasks hidden behind the popup's title or its add box — fixed (31b5470)
 - [x] The folded line of a held-up task takes up to three lines and cuts off the task's name — fixed (cce8af5)
 - [x] No test covers that imported topics and tasks share one order — fixed (cce8af5)
+- [x] Keyboard focus is lost after answering one of several things that hold a task up — fixed (51cd0f5)
 
 ### Verification
 
@@ -522,3 +523,5 @@ None.
 - Flat lists, validation pass 1 at f129825 (fresh-context subagent): no blocking findings, one actionable, above. In 40 random runs with 949 reorders, 717 undone moves and 147 archived and restored topics, every order matched one worked out separately. The new test for the finding failed before the fix; all 140 browser tests passed after it.
 - GitHub checks passed at 31b5470, including browser tests in WebKit.
 - Flat lists, validation pass 2 at 31b5470 (fresh-context subagent): no blocking findings, two actionable, above. Its note was also fixed in cce8af5: a title of three lines still covered a little of what had keyboard focus. The new import test fails when the ordering code is switched off. All 141 browser tests passed after the fixes.
+- GitHub checks passed at cce8af5, including browser tests in WebKit.
+- Flat lists, validation pass 3 at cce8af5 (fresh-context subagent): no blocking findings, one actionable, above. Its note was also fixed in 51cd0f5: the README did not describe the line that Now shows for a held-up task. The new test failed before the fix; all 142 browser tests passed after it.

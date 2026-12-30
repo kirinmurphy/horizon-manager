@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Try the conversion on a copy of your real tasks by the steps under Not tested, then run /plan-review on this plan to approve pull request 5.
+next_action: Answer the questions under Open questions about making each list one flat list, then run /plan-review on this plan so that it can change the requirements and send the plan back to be built.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -447,7 +447,20 @@ Made while building. Each could be changed later without converting data again, 
 
 ## Open questions
 
-None.
+After trying the new screens, the owner asked for each list to be as close as possible to one flat list. This changes what the plan requires, not only how it looks, so it waits for the owner's agreement in `/plan-review`. It blocks the five open findings under Review.
+
+| Part of this plan | Says now | Requested |
+| --- | --- | --- |
+| Close deadlines | A separate Due soon list, by date, which cannot be reordered | One list. Tasks only show their date, and urgent ones are highlighted and come first |
+| What the owner sees | Topics are rows above the tasks, with an order of their own | Topics and tasks share one order. This changes stored positions and the conversion |
+| Topics | A topic opens inside the tab, with a way back | It opens in a popup |
+| What the owner sees | Headings for each part of a list | No “Your list” or “Completed today” headings |
+
+Still to decide:
+
+1. **What is urgent.** Options: only overdue, due today, or highlighted by the owner, as highlighting works today; or everything inside the seven-day window. Recommended: the first, because a week of highlighted tasks makes the list busy again. Tasks from other lists that are due within the window would still join Now, unhighlighted.
+2. **Check-ins and finished waits.** Options: one plain row each, with the answers shown when it is opened; or remove check-ins. Recommended: one plain row.
+3. **Waiting tasks.** Options: dimmed rows at the end of the same list, or the folded line there is now. Recommended: dimmed rows.
 
 ## Review
 
@@ -467,6 +480,11 @@ None.
 - [x] "More time" suggests an earlier day than a wait that still counts would ask on, so accepting it shortens the wait — fixed (75a33ee)
 - [x] A task completed from Now leaves its completed list once the task after it is completed the same day — fixed (75a33ee)
 - [x] On a phone, a long task or topic name squeezes the Close button of its menu until the word breaks — fixed (6970e57)
+- [ ] Owner: the “Your list” and “Completed today” headings make a list busy; remove them
+- [ ] Owner: tasks with a close date should not be a separate list; show the date on the row, and highlight and put first what is urgent
+- [ ] Owner: it is not clear what “Any news on …?” is for, and it takes more room than a task
+- [ ] Owner: topics and tasks should share one order in Soon and Eventually; a topic shows a ring, black for what is left and green for what is done, closed when all its tasks are done
+- [ ] Owner: a topic should open in a popup instead of inside the tab
 
 ### Verification
 

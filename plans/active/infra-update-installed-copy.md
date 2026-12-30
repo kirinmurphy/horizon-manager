@@ -269,6 +269,7 @@ Measured on the Mac on 2026-12-29 with a throwaway login item:
 | How long before `launchd` force-stops a program that ignores a stop request? | 5.0 seconds by default. A login item with `ExitTimeOut` of 30 waited 30.0 | The 45-second limit stays |
 | Can `bootstrap` fail right after `bootout`? | Yes, with error 5, in all 13 tries made before the old process had ended, clearing within 150 ms. Never in 12 tries made after it had ended | The script waits for the process, and also tries again within the start limit |
 | Is a start delayed after several crashes? | `launchd` leaves 10 seconds between restarts. Unloading and loading again clears that: the next start took 46 ms | The 45-second limit stays |
+| Does `launchctl print` stop listing an item before its process has ended? | No, in 3 of 3 stops of a program that took 5 seconds to end | "Not found" proves that Horizon has stopped. Any other failed answer is asked again |
 
 The longest run stays at 8 minutes 15 seconds.
 
@@ -280,3 +281,12 @@ The longest run stays at 8 minutes 15 seconds.
 | Require the new backup to be in the login item's data directory before stopping Horizon | Trust the login item | It proves that the database about to be copied is the one in use |
 | Put the data back when the schema differs at all, not only when it is newer | Only when newer | The previous program expects exactly the schema it left |
 | Build with `-trimpath` | A plain build | The temporary folder's name stays out of the program, and builds reuse the cache |
+
+## Review
+
+### Findings
+
+- [ ] README recovery steps dead-end when the interrupted update had upgraded the database
+- [ ] An unfinished `planner.db.returning` copy of the tasks could stay behind, unnamed
+- [ ] A failed `launchctl print` could be taken for an answer while stopping Horizon
+- [ ] No test for Horizon not starting again after a swap that failed before anything was replaced

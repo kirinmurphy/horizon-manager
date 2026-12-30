@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Run /plan-execute to finish the fourth validation pass, then handle reviewer comments on pull request 4, mark it ready and submit the plan for review.
+next_action: Run /plan-execute to finish the sixth validation pass, then handle reviewer comments on pull request 4, mark it ready and submit the plan for review.
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]
@@ -276,7 +276,7 @@ The longest run stays at 8 minutes 15 seconds.
 | Decision | Alternatives | Why |
 | --- | --- | --- |
 | Hold the lock as an open SQLite transaction on a file beside the program | A file holding a process number; a lock folder | Node has no file lock of its own. The system drops this one however the process ends, so it never sticks |
-| Give up on a new program once it has stopped by itself twice | Always wait the full 45 seconds | It cuts the outage from 45 seconds to about 10, and a third try gives the same result |
+| Give up on a new program once it has stopped by itself twice | Always wait the full 45 seconds | It cuts the outage from 45 seconds to about 20, and a third try gives the same result |
 | Refuse when the login item's program is not a Horizon build, names a second program, has no fixed port, or would not start by itself | Follow the login item as written | Otherwise the script could overwrite a wrapper script, or stop Horizon and be unable to start it |
 | Require the new backup to be in the login item's data directory before stopping Horizon | Trust the login item | It proves that the database about to be copied is the one in use |
 | Put the data back when the schema differs at all, not only when it is newer | Only when newer | The previous program expects exactly the schema it left |
@@ -292,9 +292,10 @@ The longest run stays at 8 minutes 15 seconds.
 - [x] No test for Horizon not starting again after a swap that failed before anything was replaced — fixed (d0b6993)
 - [x] README recovery steps could put the data back while leaving the faulty new program in place — fixed (4703c72)
 - [x] A sandbox refusal at the lock file was reported as "unable to open database file", which the closing commands would not rerun — fixed (e963722)
+- [x] An unfinished copy of the database could be offered for recovery when Horizon also would not start again — fixed (f28070d)
 
 ### Verification
 
-- CI: both GitHub checks passed at 4703c72
-- On the Mac at e963722: 27 of 27 update tests passed, including both real `launchctl` cases
-- Validation: passes 1, 2 and 3 had findings, all fixed
+- CI: both GitHub checks passed at 40f67d4. At e963722 one update test failed: the time limit could end during a `launchctl` call, which was then reported instead. Fixed in 40f67d4
+- On the Mac at f28070d: 27 of 27 update tests passed, including both real `launchctl` cases
+- Validation: passes 1, 2, 3 and 5 had findings, all fixed. Pass 4 was clean, but the fix for the CI failure came after it

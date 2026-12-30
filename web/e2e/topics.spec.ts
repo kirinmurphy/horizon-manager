@@ -191,6 +191,35 @@ test("a long topic scrolls while the box that adds to it stays in reach", async 
   }
 });
 
+test("the keyboard never lands behind the title or the add box of a long topic", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "soon", ...Array.from({ length: 30 }, (_, i) => `Errand ${i + 1}`));
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  await expect(list(page, "Trip", "To do")).toHaveCount(30);
+  /** Whether what has focus is in one of the rows, and can be seen there. */
+  const focused = () =>
+    page.evaluate(() => {
+      const control = document.activeElement;
+      if (!control?.closest("[data-row]")) return null;
+      const box = control.getBoundingClientRect();
+      const seen = [box.top + 2, box.bottom - 2].every((y) => control.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+      return { name: control.ariaLabel ?? control.textContent, seen };
+    });
+  const start = { Tab: "Complete Errand 1", "Shift+Tab": "Actions for Errand 30" };
+  for (const key of ["Tab", "Shift+Tab"] as const) {
+    await page.getByRole(key === "Tab" ? "checkbox" : "button", { name: start[key], exact: true }).focus();
+    const hidden: string[] = [];
+    let rows = 0;
+    for (let at = await focused(); at; at = await focused()) {
+      rows++;
+      if (!at.seen) hidden.push(at.name ?? "");
+      await page.keyboard.press(key);
+    }
+    expect(rows, key).toBe(90);
+    expect(hidden, key).toEqual([]);
+  }
+});
+
 test("Escape ends a drag in a topic, and leaves the topic open", async ({ horizon, desktop }) => {
   await horizon.topic("Trip", "soon", "Alpha", "Bravo");
   const page = await desktop();

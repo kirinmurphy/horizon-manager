@@ -893,6 +893,8 @@ dialog {
   padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Keeps what gets keyboard focus out from behind the title. */
+  scroll-padding-top: 4.5rem;
   border: 0;
   border-top: 4px solid var(--accent);
   border-radius: 0.75rem 0.75rem 0 0;
@@ -924,6 +926,7 @@ dialog > header button {
 /* Adding to an open topic stays in reach as its tasks scroll. */
 dialog:has(> .capture) {
   padding-bottom: 0;
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
 
 dialog .capture {

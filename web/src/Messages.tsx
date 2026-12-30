@@ -25,7 +25,7 @@ function Connection() {
     <aside className="connection" role="alert">
       {offline && (
         <p>
-          Horizon can’t be reached, so this may be out of date. Check that the Mac is awake and that Tailscale is connected.{" "}
+          Horizon can’t be reached, so this may be out of date. Check that it is running on the Mac. On another device, check that the Mac is awake and that Tailscale is connected.{" "}
           <button type="button" onClick={() => void refresh()}>
             Reconnect
           </button>

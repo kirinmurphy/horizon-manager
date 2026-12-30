@@ -148,17 +148,21 @@ func (p *Planner) contactAt(c Command) (*Contact, error) {
 }
 
 func (p *Planner) saveContact(c Command) (string, error) {
-	name, err := cleanText(c.Name, "A name")
-	if err != nil {
-		return "", err
-	}
 	x := &Contact{ID: p.newID()}
 	if c.PersonID != "" {
+		var err error
 		if x, err = p.contactAt(c); err != nil {
 			return "", err
 		}
 	}
-	x.Name = name
+	// The reminder switch of a saved contact leaves the name out.
+	if c.PersonID == "" || c.Name != nil {
+		name, err := cleanText(c.Name, "A name")
+		if err != nil {
+			return "", err
+		}
+		x.Name = name
+	}
 	if c.Flagged != nil && *c.Flagged != x.Flagged {
 		x.Flagged = *c.Flagged
 		p.record(x.ID, "flagged", Owner, Event{SubjectType: "contact", Data: map[string]any{"flagged": x.Flagged}})

@@ -344,6 +344,22 @@ func TestFlaggedContactAppearsOnce(t *testing.T) {
 	equal(t, "follow-ups", len(r.board().Attention.FollowUps), 0)
 }
 
+func TestContactReminderLeavesTheNameAlone(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	r.do(planner.Command{Type: "save_contact", Name: ptr("Kim Example")})
+	person, err := r.s.People()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kim := person.Contacts[0]
+	r.do(planner.Command{Type: "save_contact", PersonID: kim.ID, Rev: &kim.Rev, Flagged: ptr(true)})
+	f := r.board().Attention.FollowUps
+	equal(t, "follow-ups", []any{len(f), f[0].Name}, []any{1, "Kim Example"})
+	if _, err := r.s.Do(planner.Command{ID: "nameless-contact", Type: "save_contact", Flagged: ptr(true)}); err == nil {
+		t.Fatal("a new contact was saved without a name")
+	}
+}
+
 func TestContactingSomeoneCanBeUndone(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	r.do(planner.Command{Type: "save_contact", Name: ptr("Alex Example"), Flagged: ptr(true)})

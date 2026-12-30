@@ -116,8 +116,11 @@ function EditForm({ task, gone, openDrafts }: { task: Task; gone: boolean; openD
   // so that a newer one is never overwritten unseen. What was sent without being
   // saved is sent again, even if it was changed back since.
   const [edit, setEdit] = useState<{ base: Task; draft: Draft; resend: string[] } | null>(null);
-  const base = edit?.base ?? task;
-  const draft = edit?.draft ?? draftOf(task);
+  // What was just saved stands in for the task until that version is loaded.
+  const [saved, setSaved] = useState<Task | null>(null);
+  const latest = saved && saved.rev > task.rev ? saved : task;
+  const base = edit?.base ?? latest;
+  const draft = edit?.draft ?? draftOf(latest);
   const removed = gone || task.status === "archived";
   const resend = edit?.resend ?? [];
   const change = (part: Partial<Draft>) => setEdit({ base, draft: { ...draft, ...part }, resend });
@@ -135,8 +138,9 @@ function EditForm({ task, gone, openDrafts }: { task: Task; gone: boolean; openD
       setEdit((now) => now && { ...now, resend: changed.map(([name]) => name) });
     } else if (outcome.state === "saved") {
       // Anything typed since is a change to what was just saved.
-      const saved = { ...base, ...next, rev: outcome.rev ?? base.rev };
-      setEdit((now) => (now && now.draft !== draft ? { base: saved, draft: now.draft, resend: [] } : null));
+      const stored = { ...base, ...next, rev: outcome.rev ?? base.rev };
+      setSaved(stored);
+      setEdit((now) => (now && now.draft !== draft ? { base: stored, draft: now.draft, resend: [] } : null));
     }
   };
 
@@ -155,7 +159,7 @@ function EditForm({ task, gone, openDrafts }: { task: Task; gone: boolean; openD
           {gone ? "This task was deleted, so your edit can’t be saved." : "This task was removed. Restore it to save your edit."}
         </p>
       )}
-      {!removed && !onlyOwnChanges(task.id, base.rev, task.rev) && (
+      {!removed && !onlyOwnChanges(task.id, base.rev, latest.rev) && (
         <p role="status">
           This task changed since you started editing.{" "}
           <button type="button" onClick={() => setEdit(null)}>
@@ -207,6 +211,8 @@ function Waiting({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
   );
 }
 
+const NO_DELAY: Delay = { kind: "days", n: 0 };
+
 function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Blocker; openDrafts: OpenDrafts }) {
   const { board } = usePlanner();
   const { open } = useNavigation();
@@ -215,7 +221,11 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
   // is never overwritten unseen.
   const [delay, setDelay] = useState<{ base: Task; value: Delay } | null>(null);
   const [checkin, setCheckin] = useState<{ base: Task; value: string } | null>(null);
-  const drafting = delay !== null || checkin !== null;
+  const savedDelay = blocker.delay ?? NO_DELAY;
+  const savedCheckin = blocker.checkin ?? "";
+  const drafting =
+    (delay !== null && (delay.value.kind !== savedDelay.kind || delay.value.n !== savedDelay.n)) ||
+    (checkin !== null && checkin.value !== savedCheckin);
   useEffect(() => {
     if (!drafting) return;
     openDrafts.current++;
@@ -237,7 +247,7 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
             <button type="button" onClick={() => blocker.prereqId && open({ kind: "task", taskId: blocker.prereqId })}>
               Open “{text}”
             </button>
-            <button type="button" onClick={() => setDelay(delay ? null : { base: task, value: blocker.delay ?? { kind: "days", n: 0 } })}>
+            <button type="button" onClick={() => setDelay(delay ? null : { base: task, value: savedDelay })}>
               Change wait
             </button>
             <ActionButton
@@ -289,11 +299,11 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
                 Check in on
                 <input
                   type="date"
-                  value={checkin?.value ?? blocker.checkin ?? ""}
+                  value={checkin?.value ?? savedCheckin}
                   onChange={(event) => setCheckin({ base: checkin?.base ?? task, value: event.target.value })}
                 />
               </label>
-              <ActionButton type="submit" disabled={checkin === null || checkin.value === (blocker.checkin ?? "")}>
+              <ActionButton type="submit" disabled={checkin === null || checkin.value === savedCheckin}>
                 Save date
               </ActionButton>
             </form>

@@ -1,21 +1,32 @@
 import type { Command } from "./api.ts";
 
-const EDITS = ["edit", "save_birthday", "save_contact", "settings"];
+/** Commands that set values, so that a later one makes an earlier one outdated.
+ * Moves and other steps are not among them: their label says what a retry does. */
+const EDITS = ["edit", "save_birthday", "save_contact", "settings", "set_checkin", "set_delay"];
 
-/** The values an edit sets, without what only identifies or confirms it. */
-function valuesOf({ type: _, taskId, personId, rev, confirm, resolutions, settings, ...values }: Command): string[] {
-  return Object.entries({ ...values, ...settings }).flatMap(([name, value]) => (value === undefined ? [] : name));
+/** What an edit is about, or how it is confirmed, rather than a value it sets. */
+const NOT_VALUES = ["type", "taskId", "personId", "linkId", "conditionId", "rev", "confirm", "resolutions"];
+
+const SUBJECT = ["taskId", "personId", "linkId", "conditionId"] as const;
+
+/** What is left to save of an older edit once a newer one is saved, or null for
+ * nothing. Saving the rest later cannot put an old value back over a newer one. */
+export function leftToSave(older: Command, newer: Command): Command | null {
+  if (!EDITS.includes(newer.type) || newer.type !== older.type) return older;
+  if (SUBJECT.some((id) => newer[id] !== older[id])) return older;
+  // New people have no ID yet, so two of them are not the same one.
+  if (newer.type.startsWith("save_") && !newer.personId) return older;
+  if (older.settings) {
+    const settings = without(older.settings, Object.keys(newer.settings ?? {}));
+    return Object.keys(settings).length > 0 ? { ...older, settings } : null;
+  }
+  const set = Object.keys(newer).filter((name) => newer[name as keyof Command] !== undefined && !NOT_VALUES.includes(name));
+  // A time belongs to its day, so a newer change of either is about both.
+  if (set.includes("deadline") || set.includes("deadlineTime")) set.push("deadline", "deadlineTime");
+  const rest = without(older, set);
+  return Object.keys(rest).every((name) => NOT_VALUES.includes(name)) ? null : (rest as Command);
 }
 
-/** Tells whether a newer edit leaves nothing of an older one to save, so that
- * saving the older one afterwards would only put old values back. */
-export function replaces(newer: Command, older: Command): boolean {
-  if (!EDITS.includes(newer.type) || newer.type !== older.type) return false;
-  if (newer.taskId !== older.taskId || newer.personId !== older.personId) return false;
-  // New people have no ID yet, so two of them are not the same one.
-  if (newer.type.startsWith("save_") && !newer.personId) return false;
-  // A contact's reminder switch sends the saved name along, which is no rename.
-  if ((newer.flagged === undefined) !== (older.flagged === undefined)) return false;
-  const values = valuesOf(newer);
-  return valuesOf(older).every((name) => values.includes(name));
+function without<T extends object>(values: T, names: string[]): Partial<T> {
+  return Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== undefined && !names.includes(name))) as Partial<T>;
 }

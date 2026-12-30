@@ -332,3 +332,115 @@ test("saving a task keeps a check-in date that is not saved yet", async ({ horiz
   await expect.poll(async () => (await horizon.task(id)).task.blockers?.[0]?.checkin).toBe("2027-03-12");
   expect((await horizon.task(id)).task.text).toBe("Alpha, reworded");
 });
+
+/** Makes the next change fail at once. */
+const breakNextChange = (page: Page) => page.route("**/api/actions", (route) => route.abort(), { times: 1 });
+
+const unsavedList = (page: Page) => page.getByRole("list", { name: "Unsaved changes" });
+
+/** Leaves two unsaved edits of Alpha behind: its text and project, then its text alone. */
+async function editTwice(page: Page, secondFails: boolean) {
+  const first = await details(page, "Alpha");
+  await first.getByRole("textbox", { name: "Task" }).fill("Alpha, old wording");
+  await first.getByLabel("Project").fill("Office");
+  await breakNextChange(page);
+  await first.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(unsavedList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(first).toHaveCount(0);
+  const second = await details(page, "Alpha");
+  await second.getByRole("textbox", { name: "Task" }).fill("Alpha, new wording");
+  if (secondFails) await breakNextChange(page);
+  await second.getByRole("button", { name: "Save", exact: true }).click();
+}
+
+test("retrying an edit does not bring back wording that was replaced since", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  const page = await desktop();
+  await editTwice(page, false);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await unsavedList(page).getByRole("button", { name: "Retry" }).click();
+  await expect(unsavedList(page)).toHaveCount(0);
+  expect((await horizon.task(id)).task).toMatchObject({ text: "Alpha, new wording", project: "Office" });
+});
+
+test("retrying the older of two unsaved edits keeps the newer one", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  const page = await desktop();
+  await editTwice(page, true);
+  await expect(unsavedList(page).getByRole("listitem")).toHaveCount(2);
+  await unsavedList(page).getByRole("button", { name: "Retry" }).first().click();
+  await expect(unsavedList(page).getByRole("listitem")).toHaveCount(1);
+  await unsavedList(page).getByRole("button", { name: "Retry" }).click();
+  await expect(unsavedList(page)).toHaveCount(0);
+  expect((await horizon.task(id)).task).toMatchObject({ text: "Alpha, new wording", project: "Office" });
+});
+
+test("retrying a contact's reminder keeps a newer name", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "save_contact", name: "Kim Example" });
+  const page = await desktop();
+  await page.getByRole("button", { name: "People" }).click();
+  const contacts = page.getByRole("region", { name: "Contacts" });
+  await breakNextChange(page);
+  await contacts.getByRole("checkbox", { name: "Remind me" }).click();
+  await expect(unsavedList(page)).toBeVisible();
+  await contacts.getByRole("button", { name: "Edit Kim Example", exact: true }).click();
+  await contacts.getByRole("listitem").getByLabel("Name").fill("Kim B. Example");
+  await contacts.getByRole("listitem").getByRole("button", { name: "Save" }).click();
+  await expect(contacts.getByRole("button", { name: "Edit Kim B. Example" })).toBeVisible();
+  await unsavedList(page).getByRole("button", { name: "Retry" }).click();
+  await expect(unsavedList(page)).toHaveCount(0);
+  const { contacts: saved } = await horizon.get<People>("/api/people");
+  expect(saved).toMatchObject([{ name: "Kim B. Example", flagged: true }]);
+});
+
+test("a newer check-in date replaces one that was not saved", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  await horizon.act({ type: "add_condition", taskId: id, rev: (await horizon.task(id)).task.rev, text: "the estimate" });
+  const page = await desktop();
+  await openWaiting(page, "Today");
+  const dialog = await details(page, "Alpha");
+  await breakNextChange(page);
+  await dialog.getByLabel("Check in on").fill("2027-03-12");
+  await dialog.getByRole("button", { name: "Save date" }).click();
+  await expect(unsavedList(page)).toBeVisible();
+  await dialog.getByLabel("Check in on").fill("2027-03-20");
+  await dialog.getByRole("button", { name: "Save date" }).click();
+  await expect(unsavedList(page)).toHaveCount(0);
+  expect((await horizon.task(id)).task.blockers?.[0]?.checkin).toBe("2027-03-20");
+});
+
+test("a wait or date that was not changed does not keep the task open", async ({ horizon, desktop }) => {
+  const [first = "", second = ""] = await horizon.addToday("Alpha", "Bravo");
+  await horizon.act({ type: "link", taskId: second, rev: (await horizon.task(second)).task.rev, prereqId: first });
+  await horizon.act({ type: "add_condition", taskId: second, rev: (await horizon.task(second)).task.rev, text: "the estimate" });
+  const page = await desktop();
+  await page.getByRole("button", { name: "waiting for Alpha" }).click();
+  const dialog = await details(page, "Bravo");
+  await dialog.getByRole("button", { name: "Change wait" }).click();
+  await dialog.getByLabel("Check in on").fill("2027-03-12");
+  await dialog.getByLabel("Check in on").fill("");
+  await dialog.getByRole("textbox", { name: "Task" }).fill("Bravo, reworded");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a saved task shows its new text while it loads again", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  await horizon.act({ type: "add_condition", taskId: id, rev: (await horizon.task(id)).task.rev, text: "the estimate" });
+  const page = await desktop();
+  await openWaiting(page, "Today");
+  const dialog = await details(page, "Alpha");
+  const text = dialog.getByRole("textbox", { name: "Task" });
+  await text.fill("Alpha, reworded");
+  await dialog.getByLabel("Check in on").fill("2027-03-12");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/tasks/${id}`, async (route) => (await held, route.continue()));
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "is not saved yet" })).toBeVisible();
+  await expect(text).toHaveValue("Alpha, reworded");
+  await expect(dialog.getByText("This task changed since")).toHaveCount(0);
+  release();
+  await expect(dialog.getByLabel("Check in on")).toHaveValue("2027-03-12");
+  await expect(text).toHaveValue("Alpha, reworded");
+});

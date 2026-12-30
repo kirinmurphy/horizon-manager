@@ -168,7 +168,7 @@ function ContactRow({ contact }: { contact: Contact }) {
             disabled={busy}
             onChange={() =>
               void act(
-                { type: "save_contact", personId: id, rev, name, flagged: !flagged },
+                { type: "save_contact", personId: id, rev, flagged: !flagged },
                 `${flagged ? "Stop reminding" : "Remind"} me about ${name}`,
               )
             }

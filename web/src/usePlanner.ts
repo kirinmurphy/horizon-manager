@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, Refusal, Unreachable, type Board, type Command } from "./api.ts";
-import { replaces } from "./replaces.ts";
+import { leftToSave } from "./replaces.ts";
 
 const REFRESH_MS = 30_000;
 
@@ -172,7 +172,13 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
           }
           forget(id);
           const saved = command;
-          setUnsaved((items) => items.filter((other) => other.made > made || !replaces(saved, other.command)));
+          setUnsaved((items) =>
+            items.flatMap((other) => {
+              if (other.made > made) return [other];
+              const rest = leftToSave(other.command, saved);
+              return rest ? [{ ...other, command: rest }] : [];
+            }),
+          );
           onSaved?.();
           await refresh();
           return { state: "saved", actionId: id, subjectId: ack.subjectId, rev: ack.changed?.[ack.subjectId ?? ""]?.to };

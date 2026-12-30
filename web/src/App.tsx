@@ -29,7 +29,7 @@ export function App() {
         {state.offline ? (
           <>
             <h1>Horizon can’t be reached</h1>
-            <p>Check that the Mac is awake and that Tailscale is connected on this device.</p>
+            <p>Check that it is running on the Mac. On another device, check that the Mac is awake and that Tailscale is connected.</p>
             <button type="button" onClick={() => void state.refresh()}>
               Try again
             </button>

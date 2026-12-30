@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: The owner answers the open question about tasks that depend on each other, then run /plan-execute to build it. After that, run /plan-review. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
+next_action: Run /plan-review. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -42,7 +42,7 @@ This plan replaces the dated cards with three lists named for priority: **Now**,
 | List | Now, Soon or Eventually |
 | Topic | A named group of tasks, shown as one row in Soon or Eventually |
 | Home | The one place a task lives: a list or a topic |
-| Waiting task | A task that cannot start because of another task or something outside Horizon |
+| Waiting task | A task that cannot start because of another task |
 | Wait | Time that must pass after a task is done before the next can start, such as two weeks for a visa |
 | Needed-by date | The latest day to finish a task: its own deadline or one worked out from the tasks that wait for it |
 
@@ -81,7 +81,6 @@ The service makes every planning decision and the web client shows the result. T
    [ ] Pay water bill           Due Friday
    (o) Brazil 2 ready
    [ ] Order running shoes
-   > 1 waiting on something else
 ```
 
 Each list is one flat list without headings. Rows, highlighting and folding keep the rules the dated cards had.
@@ -92,7 +91,7 @@ Each list is one flat list without headings. Rows, highlighting and folding keep
 | Soon, Eventually | Single tasks and topics, in one order |
 | Annually | Yearly dates, next one first |
 
-Now also keeps today's other reminders: check-ins on things outside Horizon, and yearly dates that are close. A check-in, a finished wait or a held-up task is one folded line, which opens to show its answers.
+Now also reminds of yearly dates that are close. A finished wait or a held-up task is one folded line, which opens to show its answers.
 
 Each list and topic ends with the tasks completed there today. A topic also keeps its earlier completed tasks, folded. Settings gains a list of all completed tasks by date, because earlier day cards no longer exist to show them.
 
@@ -138,9 +137,19 @@ Highlighting stays as it is today: highlighted tasks come first in every list an
 
 ### Tasks that wait
 
-A waiting task cannot be in Now. The menu says which task or wait is in the way, and the service refuses the move. If a task in Now starts waiting, it leaves Now: a topic task returns to its topic, and a single task goes to Soon. It does not return by itself when the wait ends.
+A waiting task cannot be in Now. The menu says which task or wait is in the way, and the service refuses the move. If a task in Now starts waiting, it leaves Now and shows only in its topic. It does not return by itself when the wait ends.
 
-A follow-up task starts in the same home as the task it follows, or in Soon when that home is Now.
+**Tasks that wait for each other share a topic.** Linking puts them in one:
+
+| The two tasks | Result |
+| --- | --- |
+| Both in topics | They stay where they are |
+| One in a topic | The other joins it, with every single task linked around it |
+| Neither in a topic | A new topic named after the last task, in the place of the first. It is in Eventually only when all of them were, otherwise in Soon |
+
+A task in Now that can start stays there too. Stopping a wait leaves the topic as it is. A task taken out of its topic that still waits shows in a folded line, such as “1 waiting”.
+
+**Something needed from outside Horizon is an ordinary task**, such as “Get the estimate”. The menu's **Add a task to do first…** creates one, with an optional deadline, that the chosen task waits for.
 
 **A wait ends only when the owner says so.** Completing “Submit visa application” starts its two-week wait. When the time is up, Now asks whether it came through. **Yes** frees the next task. **More time** sets a new date. The owner can also say yes early from the task that waits. A link with no wait frees the next task at once.
 
@@ -193,7 +202,7 @@ A waiting task is marked **At risk** when its date can no longer be met. This us
 | Several tasks must finish first | Each one that can start gets its own needed-by date |
 | One task holds up several others | The earliest date wins |
 | A task has an earlier deadline of its own | Its own deadline wins |
-| The date is close, and a counting wait or something outside Horizon is in the way | Now shows one line naming the waiting task, what it waits for and its date, with a button to say it arrived. It shows even while other tasks are also in the way |
+| The date is close, and a counting wait is in the way | Now shows one line naming the waiting task, what it waits for and its date, with a button to say it arrived. It shows even while other tasks are also in the way |
 | A needed-by date has passed but the waits still fit | The task shows as late, and the task after it is not at risk |
 | The task that waits is done or removed, or loses its deadline | The date it passed back disappears |
 | Two tasks would wait for each other | Refused, as today |
@@ -230,7 +239,6 @@ In these patterns `*` stands only for a country ending such as `com` or `co.uk`,
 erDiagram
   TOPIC ||--o{ TASK : "is home to"
   TASK ||--o{ LINK : "waits through"
-  TASK ||--o{ CONDITION : "waits for outside"
   TOPIC {
     text name
     text list "soon or eventually"
@@ -297,6 +305,8 @@ Today each step is SQL text. The conversion needs the current time for history e
 | Completed or removed task | The home its card would give it, with its dates unchanged |
 | Wait still counting | Unchanged, but it now asks instead of ending by itself |
 | Birthday | A yearly date whose name ends in “Birthday” |
+| Something outside Horizon that an open task still waits for | An ordinary task before it, “Get” and the text, due on the check-in day. On a completed or removed task it becomes a line in the note. One that had arrived is dropped; the backup made before the upgrade has it |
+| Single tasks that wait for each other | They share a topic, by the rule for new links |
 | Settings | The This Week number becomes the Due soon number, and the Today number is dropped. The birthday number becomes the yearly default. The allowance between dependent tasks is written as 3 |
 | Saved undo of a task's last move | Cleared, because the old card no longer exists |
 
@@ -363,6 +373,7 @@ Notes come first because they depend on nothing else. The browser tests for date
 - [x] A close date adds a task to the end of Now instead of a Due soon list
 - [x] Lists without headings, folded reminders, topic rings, and topics in a popup
 - [x] README describes the flat lists
+- [x] Linked tasks share a topic, and outside waits are ordinary tasks, also after an upgrade
 
 ## Validation
 
@@ -371,9 +382,11 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 | Behavior | Checked in |
 | --- | --- |
 | Every row of the conversion table, including on a Sunday, and with a project spelled two ways | `internal/store` |
-| Converting keeps the number of tasks, links, conditions, birthdays, contacts and earlier history entries | `internal/store` |
+| Converting keeps the tasks, links, birthdays, contacts and earlier history entries | `internal/store` |
 | A new planner, an imported one, and a first start that stopped before settings were written all open | `internal/store`, `internal/legacy` |
 | History and the converted entries hold no topic name | `internal/store` |
+| Linking puts tasks in one topic by each row of its table, and what must be done first comes first | `internal/store`, `web/e2e` |
+| Outside waits become tasks or notes, and saved linked tasks share a topic | `internal/store` |
 | A failed conversion leaves the old database usable, and restoring an older backup converts it | `internal/store` |
 | Nothing changes home when days, weeks and months pass | `internal/store` |
 | The March example gives the dates in its table and is at risk from March 7, not March 6 | `internal/planner` |
@@ -398,7 +411,7 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 
 ## Not tested
 
-- [ ] The conversion of the owner's real tasks looks right before merging. The owner runs these with the program built from the branch, on a copy, while the installed Horizon keeps running: `./bin/horizon restore --backup <newest file in the data directory's backups folder> --to <new folder outside this repository>`, then `./bin/horizon serve --data-dir <that folder> --port 8791`, and opens `http://localhost:8791`. Expected: tasks from today and this week are in Now, project names are topics, and birthdays are in Annually. Delete that folder afterwards, because it holds real tasks. Needs a person: agents must not read the owner's real tasks, and only the owner can recognize them.
+- [ ] The conversion of the owner's real tasks looks right before merging. The owner runs these with the program built from the branch, on a copy, while the installed Horizon keeps running: `./bin/horizon restore --backup <newest file in the data directory's backups folder> --to <new folder outside this repository>`, then `./bin/horizon serve --data-dir <that folder> --port 8791`, and opens `http://localhost:8791`. Expected: tasks from today and this week are in Now, project names are topics, tasks that wait for each other share a topic, anything you waited for outside Horizon is a task starting with “Get”, and birthdays are in Annually. Delete that folder afterwards, because it holds real tasks. Needs a person: agents must not read the owner's real tasks, and only the owner can recognize them.
 
 ## Post-merge checks
 
@@ -446,7 +459,7 @@ Made while building. Each could be changed later without converting data again, 
 | Moving a task can create its topic in the same action | Create the topic first, then move | One Undo, and no empty topic left behind by a lost answer |
 | A task that only its date brings into Now cannot be reordered there | Allow it | Their order is their date |
 | A completed task that Now showed only for its date also shows in Now's completed list | Show it in its own list only | It would vanish from the page it was checked off on |
-| A finished wait or a check-in that is due has its own line, and is not repeated as held up | Show both | One question for each task |
+| A finished wait has its own line, and is not repeated as held up | Show both | One question for each task |
 | Deleting a topic for good also erases it from history by its ID | Keep the ID | Matches how tasks are deleted |
 | Moving the time zone west does not process a day twice | Go back a day | Nothing dated moves any more, so there is nothing to redo |
 | The importer keeps the longer of 7 days and the old deadline window | Always 7 | The owner may have chosen a longer one |
@@ -459,19 +472,13 @@ Made while building. Each could be changed later without converting data again, 
 | User decision, 2026-12-30: no list titles, tabs at the top everywhere, and People removed for now. Contacts stay stored | Delete the contacts | The owner may want them back. This replaces what Proposed design says about People |
 | User decision, 2026-12-30: a yearly date has one event name and no type | Keep both | This replaces the `kind` field. A new schema step adds the type to each saved name |
 | User decision, 2026-12-30: a worked-out date also says “Due”; its topic says for which task | “Needed by” everywhere | Rows were too long. Outside its topic, a row shows only the earliest of its dates |
+| User decision, 2026-12-30: tasks that wait for each other share a topic, made automatically and named after the last task | Ask for a name each time; leave them as single tasks | Nothing to type, it can be renamed, and no list needs a line of waiting tasks |
+| User decision, 2026-12-30: something outside Horizon is an ordinary task, not its own kind of item | Keep check-in reminders | A checkbox and a deadline already do the same |
 | User decision, 2026-12-30: each list is one flat list, without headings or a Due soon list. Topics and tasks share one order, a topic shows a ring, and it opens in a popup | Dimmed rows for waiting tasks; a restyled list | The screens were too busy. The owner approved mock-ups made from the app's own rows: rows, highlighting and folding keep the rules of the dated cards, and dark mode keeps its theme |
 
 ## Open questions
 
-**When tasks depend on each other, which topic do they go in?** The owner wants outside waits, such as “the second estimate”, to be ordinary tasks, and tasks that depend on each other to be shown as a topic. That changes this plan's requirements and how waits on something outside Horizon are converted.
-
-| Option | For | Against |
-| --- | --- | --- |
-| Make a topic named after the last task, such as “Choose a roofer” (recommended) | Nothing to type, and it can be renamed | A topic and a task share a name |
-| Ask for a topic name each time | Every name is chosen | One more step for each link |
-| Leave them as single tasks | No new topics | Keeps a list of waiting tasks outside topics |
-
-Blocks the two open findings.
+None.
 
 ## Review
 
@@ -515,8 +522,9 @@ Blocks the two open findings.
 - [x] Owner: Settings should be a gear — fixed (cbff786)
 - [x] Owner: Annually: remove its subtitle, use small edit and bin icons, make dates within a week stand out, leave out the year and the notice, and set the form apart — fixed (cbff786)
 - [x] Owner: Annually: one event name, such as “Sam Birthday”, instead of a name and a type. Saved entries get their type added to their name — fixed (cbff786)
-- [ ] Owner: “Any news on …?” should not be its own kind of item; something outside Horizon should be an ordinary task. See Open questions
-- [ ] Owner: “1 waiting on something else” is confusing; tasks that depend on each other should be a topic. See Open questions
+- [x] Owner: “Any news on …?” should not be its own kind of item; something outside Horizon should be an ordinary task — fixed (7d9e966)
+- [x] Owner: “1 waiting on something else” is confusing; tasks that depend on each other should be a topic — fixed (7d9e966)
+- [x] Changing a link that had no wait to a number of days saved no wait — fixed (7d9e966)
 
 ### Verification
 
@@ -561,3 +569,4 @@ Blocks the two open findings.
 - Validation of the flat lists: clean on pass 7 at 12b9b3e (fresh-context subagent). Both GitHub checks passed there. `main` had nothing new to merge.
 - Known limit, left as it is: undoing a topic's move or archiving puts it before the next row shown. A highlighted, waiting or finished task that came right after the topic can then stay above it, seen once that task loses its highlight, stops waiting or is reopened. Fixing it needs a new stored field.
 - CodeRabbit reviewed 12b9b3e with four minor comments, all fixed in 51f8b0d: the list of an imported topic with only finished work, reordering that changed the stored place of highlighted tasks, a link question that opened after its topic was closed, and slow reading of notes full of underscores. Each new test failed before its fix. Reordering now moves only the chosen row; 13,749 random moves landed where asked and changed no other row's order. No validation pass ran on 51f8b0d. All Go tests, 53 web unit tests and 151 browser tests passed there.
+- Linked topics at 7d9e966: Go, web unit (51) and browser (150, in Chromium) tests passed on the owner's Mac. No validation pass has run on the owner's tweaks yet.

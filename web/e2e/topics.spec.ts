@@ -14,18 +14,17 @@ test("a topic is made on the phone, filled, and shown in its list", async ({ pho
   }
   await expect(list(page, "Home office", "To do")).toHaveText([/Measure the room/, /Choose a lamp/]);
   await closeTopic(page, "Home office");
-  await expect(list(page, "Soon", "To do")).toHaveText([/Home office\s*2 to do · 2 can start/]);
+  await expect(list(page, "Soon", "To do")).toHaveText([/Home office\s*2 ready/]);
   await expect(tab(page, "Soon 2 to do")).toBeVisible();
 });
 
-test("a topic's row says how much can start, and its next date", async ({ horizon, desktop }) => {
+test("a topic's row says how many tasks are ready", async ({ horizon, desktop }) => {
   const { home, tasks } = await horizon.topic("Trip", "eventually", "Book the train", "Pack the bags");
   const [book = ""] = tasks;
   await horizon.act({ type: "create", text: "Print the tickets", home, prereqId: book, deadline: "2027-03-20" });
   const page = await desktop();
   await tab(page, "Eventually").click();
-  // The date passes back to what has to come first.
-  await expect(list(page, "Eventually", "To do")).toHaveText([/3 to do · 2 can start · next date Mar 17/]);
+  await expect(list(page, "Eventually", "To do")).toHaveText([/^\s*Trip\s*2 ready\s*⋯\s*⠿\s*$/]);
   await openTopic(page, "Eventually", "Trip");
   // The tasks behind another are shown without asking.
   await expect(card(page, "Trip").getByRole("list", { name: "Waiting for Book the train" }).getByRole("listitem")).toHaveText([/Print the tickets/]);
@@ -92,7 +91,7 @@ test("tasks are dragged into a topic, and a topic to the other list", async ({ h
   const rows = list(page, "Soon", "To do");
   const row = (text: string) => rows.filter({ hasText: text });
   await drag(page, row("Alpha"), row("Garden"), 0.5);
-  await expect(rows).toHaveText([/Errands/, /Garden\s*1 to do/]);
+  await expect(rows).toHaveText([/Errands/, /Garden\s*1 ready/]);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(rows).toHaveText([/Errands/, /Garden/, /Alpha/]);
 
@@ -331,7 +330,7 @@ test("the keyboard keeps its place as topics open and go away", async ({ horizon
 
   await soon.getByRole("button", { name: "Actions for Trip" }).press("Enter");
   await page.getByRole("button", { name: "Move to Eventually" }).press("Enter");
-  await expect(soon.getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
+  await expect(tab(page, "Soon")).toBeFocused();
 
   const { tasks } = await horizon.topic("Bicycle", "soon", "Collect it");
   const [collect = ""] = tasks;
@@ -345,7 +344,7 @@ test("the keyboard keeps its place as topics open and go away", async ({ horizon
   await expect(bicycle).toBeFocused();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Archive topic" }).press("Enter");
-  await expect(soon.getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
+  await expect(tab(page, "Soon")).toBeFocused();
 });
 
 test("the keyboard follows a task to its list", async ({ horizon, desktop }) => {
@@ -353,7 +352,7 @@ test("the keyboard follows a task to its list", async ({ horizon, desktop }) => 
   const page = await desktop();
   const dialog = await details(page, "Pay the bill");
   await dialog.getByRole("button", { name: "Show in Soon" }).press("Enter");
-  await expect(card(page, "Soon").getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
+  await expect(tab(page, "Soon")).toBeFocused();
 });
 
 test("a finished topic is archived with one press, and restored from Settings", async ({ horizon, desktop }) => {

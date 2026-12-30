@@ -81,12 +81,12 @@ test("a passed deadline is overdue, by the planning time zone", () => {
   expect(due(today, undefined, Date.parse("2027-03-04T02:00:00Z"))?.text).toBe("Due today");
 });
 
-test("a worked-out date is never called a deadline", () => {
+test("a worked-out date names the task it comes from, with a short form that does not", () => {
   const needed = (date: string) => neededLabel({ ...task, needed: { date, forId: "2", forText: "Book flights" } }, today);
   expect(neededLabel({ ...task, deadline: today }, today)).toBeNull();
-  expect(needed("2027-03-05")).toEqual({ text: "Needed by Friday for Book flights", urgent: false });
-  expect(needed(today)).toEqual({ text: "Needed by today for Book flights", urgent: false });
-  expect(needed("2027-03-02")).toEqual({ text: "Late, needed by yesterday for Book flights", urgent: true });
+  expect(needed("2027-03-05")).toEqual({ text: "Due Friday for Book flights", short: "Due Friday", urgent: false });
+  expect(needed(today)).toEqual({ text: "Due today for Book flights", short: "Due today", urgent: false });
+  expect(needed("2027-03-02")).toEqual({ text: "Overdue since yesterday for Book flights", short: "Overdue since yesterday", urgent: true });
 });
 
 const entry = { seq: 1, at: "2027-03-03T17:00:00Z", planningDate: today, source: "owner" } as const;

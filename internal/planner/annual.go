@@ -25,23 +25,21 @@ func (a *Annual) Next(today Date) Date {
 }
 
 type AnnualView struct {
-	ID     string     `json:"id"`
-	Rev    int64      `json:"rev"`
-	Name   string     `json:"name"`
-	Kind   AnnualKind `json:"kind"`
-	Month  int        `json:"month"`
-	Day    int        `json:"day"`
-	Notice *int       `json:"notice,omitempty"`
-	Next   Date       `json:"next"`
+	ID     string `json:"id"`
+	Rev    int64  `json:"rev"`
+	Name   string `json:"name"`
+	Month  int    `json:"month"`
+	Day    int    `json:"day"`
+	Notice *int   `json:"notice,omitempty"`
+	Next   Date   `json:"next"`
 }
 
 // AnnualReminder is a yearly date that Now shows, or one checked off today.
 type AnnualReminder struct {
-	ID   string     `json:"id"`
-	Rev  int64      `json:"rev"`
-	Name string     `json:"name"`
-	Kind AnnualKind `json:"kind"`
-	On   Date       `json:"on"`
+	ID   string `json:"id"`
+	Rev  int64  `json:"rev"`
+	Name string `json:"name"`
+	On   Date   `json:"on"`
 }
 
 // Annual lists the yearly dates, next one first.
@@ -50,7 +48,7 @@ func (p *Planner) Annual() []AnnualView {
 	for _, a := range sortedValues(p.State.Annual, func(a *Annual) string {
 		return string(a.Next(p.today)) + a.Name + a.ID
 	}) {
-		out = append(out, AnnualView{a.ID, a.Rev, a.Name, a.Kind, a.Month, a.Day, a.Notice, a.Next(p.today)})
+		out = append(out, AnnualView{a.ID, a.Rev, a.Name, a.Month, a.Day, a.Notice, a.Next(p.today)})
 	}
 	return out
 }
@@ -60,7 +58,7 @@ func (p *Planner) Annual() []AnnualView {
 func (p *Planner) annualReminders() (due, done []AnnualReminder) {
 	due, done = []AnnualReminder{}, []AnnualReminder{}
 	for _, a := range p.State.Annual {
-		r := AnnualReminder{a.ID, a.Rev, a.Name, a.Kind, a.Next(p.today)}
+		r := AnnualReminder{a.ID, a.Rev, a.Name, a.Next(p.today)}
 		notice := p.State.Settings.AnnualNotice
 		if a.Notice != nil {
 			notice = *a.Notice
@@ -109,11 +107,6 @@ func (p *Planner) saveAnnual(c Command) (string, error) {
 	if !ValidMonthDay(c.Month, c.Day) {
 		return "", refuse(CodeInvalid, "Enter a real month and day.")
 	}
-	switch c.Kind {
-	case Birthday, Anniversary, OtherAnnual:
-	default:
-		return "", refuse(CodeInvalid, "Choose birthday, anniversary or other.")
-	}
 	if c.Notice != nil && (*c.Notice < 0 || *c.Notice > maxNotice) {
 		return "", refuse(CodeInvalid, "Use a notice of 0 to 365 days.")
 	}
@@ -126,7 +119,7 @@ func (p *Planner) saveAnnual(c Command) (string, error) {
 	if a.Month != c.Month || a.Day != c.Day {
 		a.SettledFor, a.SettledOn = "", ""
 	}
-	a.Name, a.Kind, a.Month, a.Day, a.Notice = name, c.Kind, c.Month, c.Day, c.Notice
+	a.Name, a.Month, a.Day, a.Notice = name, c.Month, c.Day, c.Notice
 	p.State.Annual[a.ID] = a
 	return a.ID, nil
 }

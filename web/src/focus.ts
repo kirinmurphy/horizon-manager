@@ -16,9 +16,14 @@ function topDialog(): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>("dialog")].at(-1);
 }
 
-/** The heading of what is in front: that dialog, else the list. */
-export function topHeading(): Candidate {
-  return (topDialog() ?? document).querySelector<HTMLElement>("dialog h2, .card.active h2");
+/** The tab of the list on screen, which names it. */
+export function openTab(): Candidate {
+  return document.querySelector<HTMLElement>(".tabs [aria-current]");
+}
+
+/** The name of what is in front: the heading of that dialog, else the open tab. */
+export function topName(): Candidate {
+  return topDialog()?.querySelector<HTMLElement>("h2") ?? openTab();
 }
 
 /** How many keys and pointers have been pressed. */
@@ -55,20 +60,24 @@ export function rowControls(taskId: string, within: ParentNode = document): Cand
   return [...within.querySelectorAll(`[data-row="${CSS.escape(taskId)}"]`)].map((row) => row.querySelector<HTMLElement>("input, button"));
 }
 
-/** When a list takes another's place on screen, focus that was lost moves to the
- * new heading. */
+/** When a list takes another's place on screen, focus that was lost moves to its tab. */
 export function useFocusOnShown(tab: string) {
   const before = useRef(tab);
   useEffect(() => {
     if (before.current === tab) return;
     before.current = tab;
-    restoreFocus(() => [document.querySelector<HTMLElement>(".card.active h2")]);
+    restoreFocus(() => [openTab()]);
   }, [tab]);
+}
+
+/** What names a list or dialog, or nothing for a part of one. */
+function nameOf(place: HTMLElement): Candidate {
+  return place.matches(".card") ? openTab() : place.querySelector<HTMLElement>("h2");
 }
 
 /** Catches keyboard focus that a control takes with it as it goes away or is
  * disabled, wherever nothing closer says where it goes. It moves to what the
- * control was in: the first control left there, or the heading of its list or dialog. */
+ * control was in: the first control left there, or the name of its list or dialog. */
 export function useFocusRecovery() {
   useEffect(() => {
     /** What had focus at the last key, and all it was in, from the inside out. */
@@ -98,8 +107,9 @@ export function useFocusRecovery() {
       if (!used || !isFocusLost() || around.some((near) => near.matches("[data-answering]"))) return;
       restoreFocus(() => [
         used,
-        ...around.filter((near) => near.isConnected).map((near) => near.querySelector<HTMLElement>("h2") ?? near.querySelector<HTMLElement>(CONTROL)),
-        topHeading(),
+        // The first control of the whole page is nowhere near.
+        ...around.filter((near) => near.isConnected && near.id !== "root").map((near) => nameOf(near) ?? near.querySelector<HTMLElement>(CONTROL)),
+        topName(),
       ]);
     };
     const changes = new MutationObserver(recover);
@@ -119,7 +129,7 @@ export function useFocusRecovery() {
 }
 
 /** When this element goes away with focus inside, focus moves to `taskId`'s row,
- * in the same list if it is there, else to a neighbor in the same list, else to the heading above. */
+ * in the same list if it is there, else to a neighbor in the same list, else to what names that list or dialog. */
 export function useKeptFocus<T extends HTMLElement>(taskId?: string) {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
@@ -127,11 +137,10 @@ export function useKeptFocus<T extends HTMLElement>(taskId?: string) {
     return () => {
       if (!element?.contains(document.activeElement)) return;
       const neighbors = [element.nextElementSibling, element.previousElementSibling];
-      const around = element.closest(".card, dialog");
-      const heading = around?.querySelector<HTMLElement>("h2");
+      const around = element.closest<HTMLElement>(".card, dialog");
       restoreFocus(() => [
         ...(taskId ? [...rowControls(taskId, around ?? document), ...rowControls(taskId)] : neighbors.map((near) => near?.querySelector<HTMLElement>(CONTROL))),
-        heading,
+        around && nameOf(around),
       ]);
     };
   }, [taskId]);

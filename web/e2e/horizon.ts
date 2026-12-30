@@ -189,7 +189,7 @@ export async function typeDate(page: Page, month: string, day: string, year: str
 }
 
 /** One group of the reminders that Now starts with. */
-export function reminders(page: Page, group: "Did it come through?" | "Check in" | "Held up" | "Yearly dates" | "Get in touch"): Locator {
+export function reminders(page: Page, group: "Did it come through?" | "Check in" | "Held up" | "Yearly dates"): Locator {
   return card(page, "Now").getByRole("region", { name: group });
 }
 
@@ -214,7 +214,7 @@ export async function closeTopic(page: Page, topic: string) {
   await expect(card(page, topic)).toHaveCount(0);
 }
 
-/** Opens the queue of tasks behind one, and returns its rows. */
+/** Opens the queue of tasks behind one that is in no topic, or finds it in an open topic, and returns its rows. */
 export async function queue(page: Page, cardName: string, task: string): Promise<Locator> {
   const toggle = card(page, cardName).getByRole("button", { name: `waiting for ${task}` });
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();

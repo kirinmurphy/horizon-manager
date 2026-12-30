@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Icon, ICONS } from "./icons.tsx";
 import { useNavigation } from "./navigation.ts";
 
 /** A modal dialog. The browser supplies the focus trap, Escape and return of focus. */
@@ -31,8 +32,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     >
       <header>
         <h2 id={titleId}>{title}</h2>
-        <button type="button" onClick={onClose}>
-          Close
+        <button type="button" className="icon quiet" aria-label="Close" title="Close" onClick={onClose}>
+          <Icon path={ICONS.close} />
         </button>
       </header>
       <div ref={messages} />

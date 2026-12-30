@@ -53,14 +53,13 @@ type Command struct {
 	Resolutions  map[string]Resolution `json:"resolutions,omitempty"`
 	UndoActionID string                `json:"undoActionId,omitempty"`
 
-	PersonID string     `json:"personId,omitempty"`
-	AnnualID string     `json:"annualId,omitempty"`
-	Name     *string    `json:"name,omitempty"`
-	Kind     AnnualKind `json:"kind,omitempty"`
-	Month    int        `json:"month,omitempty"`
-	Day      int        `json:"day,omitempty"`
-	Notice   *int       `json:"notice,omitempty"`
-	Flagged  *bool      `json:"flagged,omitempty"`
+	PersonID string  `json:"personId,omitempty"`
+	AnnualID string  `json:"annualId,omitempty"`
+	Name     *string `json:"name,omitempty"`
+	Month    int     `json:"month,omitempty"`
+	Day      int     `json:"day,omitempty"`
+	Notice   *int    `json:"notice,omitempty"`
+	Flagged  *bool   `json:"flagged,omitempty"`
 	// On is the occurrence a yearly reminder was about.
 	On       Date            `json:"on,omitempty"`
 	Settings *SettingsChange `json:"settings,omitempty"`

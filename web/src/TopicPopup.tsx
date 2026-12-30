@@ -3,7 +3,7 @@ import { api, type TopicRow } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Capture, type Typed } from "./Capture.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { restoreFocus, rowControls } from "./focus.ts";
+import { openTab, restoreFocus, rowControls } from "./focus.ts";
 import { TaskLists } from "./TaskLists.tsx";
 import { TaskRow } from "./TaskRow.tsx";
 import { isFinished } from "./Topics.tsx";
@@ -16,7 +16,7 @@ export function TopicPopup({ topic, typed, onClose }: { topic: TopicRow; typed: 
   const { archive } = useTopicActions();
   const { value: view } = useLoaded(() => api.topic(id), id, true);
   // The browser returns focus to what opened it, unless that has gone.
-  useLayoutEffect(() => () => restoreFocus(() => [...rowControls(id), document.querySelector<HTMLElement>(".card.active h2")]), [id]);
+  useLayoutEffect(() => () => restoreFocus(() => [...rowControls(id), openTab()]), [id]);
   return (
     <Dialog title={topic.name} onClose={onClose}>
       {isFinished(topic) && (

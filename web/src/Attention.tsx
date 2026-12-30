@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import type { AnnualReminder, Ask, Attention as AttentionData, Blocker, Checkin, Command, Contact, Held, Task } from "./api.ts";
+import type { AnnualReminder, Ask, Attention as AttentionData, Blocker, Checkin, Command, Held, Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { annualLabel, blockerLabel, dateLabel, dayLabel, nextFriday } from "./labels.ts";
+import { blockerLabel, dateLabel, dayLabel, nextFriday } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
@@ -10,7 +10,7 @@ import { WaitAnswer } from "./WaitAnswer.tsx";
 
 /** What Now points out besides the tasks that can be started. */
 export function Attention({ attention }: { attention: AttentionData }) {
-  const { asks, held, checkins, annual, followUps } = attention;
+  const { asks, held, checkins, annual } = attention;
   return (
     <div className="attention">
       <Group title="Did it come through?" items={asks}>
@@ -24,9 +24,6 @@ export function Attention({ attention }: { attention: AttentionData }) {
       </Group>
       <Group title="Yearly dates" items={annual}>
         {(reminder) => <AnnualItem key={reminder.id} reminder={reminder} />}
-      </Group>
-      <Group title="Get in touch" items={followUps}>
-        {(contact) => <ContactItem key={contact.id} contact={contact} />}
       </Group>
     </div>
   );
@@ -137,37 +134,20 @@ function Got({ task, conditionId, text }: { task: Task; conditionId?: string; te
 }
 
 /** The rows of what was checked off today, as completed. */
-export function remindersDone({ annualDone, followUpsDone }: AttentionData): ReactNode[] {
-  return [
-    ...annualDone.map((reminder) => <AnnualItem key={reminder.id} reminder={reminder} done />),
-    ...followUpsDone.map((contact) => <ContactItem key={contact.id} contact={contact} done />),
-  ];
+export function remindersDone({ annualDone }: AttentionData): ReactNode[] {
+  return annualDone.map((reminder) => <AnnualItem key={reminder.id} reminder={reminder} done />);
 }
 
 function AnnualItem({ reminder, done }: { reminder: AnnualReminder; done?: boolean }) {
   const { board } = usePlanner();
-  const { id, name, kind, on, rev } = reminder;
-  const label = annualLabel(kind, name);
+  const { id, name, on, rev } = reminder;
   return (
     <CheckedItem
       id={id}
       rev={rev}
-      text={`${label} is ${dayLabel(on, board.planningDate)}`}
+      text={`${name} is ${dayLabel(on, board.planningDate)}`}
       command={{ type: "settle_annual", annualId: id, on }}
-      saved={`Checked off ${label}`}
-      done={done}
-    />
-  );
-}
-
-function ContactItem({ contact: { id, name, rev }, done }: { contact: Contact; done?: boolean }) {
-  return (
-    <CheckedItem
-      id={id}
-      rev={rev}
-      text={`Get in touch with ${name}`}
-      command={{ type: "contact_contacted", personId: id }}
-      saved={`Contacted ${name}`}
+      saved={`Checked off ${name}`}
       done={done}
     />
   );
@@ -228,8 +208,7 @@ function CheckedItem({
 function dateNote(task: Task, today: string): { text: string; short: string; urgent: boolean } | null {
   const date = task.needed?.date ?? task.deadline;
   if (!date) return null;
-  // Only a date the owner set is called a deadline.
-  const by = `${task.needed ? "Needed by" : "Due"} ${dayLabel(date, today)}`;
+  const by = `Due ${dayLabel(date, today)}`;
   const source = task.needed ? ` for ${task.needed.forText}` : "";
   const risk = task.atRisk ? ", at risk" : "";
   return { text: by + source + risk, short: by + risk, urgent: date < today || task.atRisk === true };

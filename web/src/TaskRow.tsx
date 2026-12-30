@@ -23,11 +23,12 @@ export function TaskRow({
 }) {
   const { board, now, busy, busyWith } = usePlanner();
   const saving = busyWith(task.id);
-  const { open, drag, startDrag } = useNavigation();
+  const { open, popTopic, drag, startDrag } = useNavigation();
   const actions = useTaskActions();
   const row = useKeptFocus<HTMLLIElement>(task.id);
   // A topic is where the owner follows what comes after what.
-  const [expanded, setExpanded] = useState(list.home.kind === "topic");
+  const inTopic = list.home.kind === "topic";
+  const [expanded, setExpanded] = useState(inTopic);
   const queueId = useId();
   const zone = board.settings.timeZone;
   const done = task.status === "done";
@@ -36,6 +37,9 @@ export function TaskRow({
   const needed = active ? neededLabel(task, board.planningDate) : null;
   const elsewhere = homeKey(task.home) !== homeKey(list.home);
   const queue = task.queue ?? [];
+  // Outside its topic, a row gives only its earliest date, and the topic shows the rest.
+  const { topicId } = task.home;
+  const toTopic = !inTopic && topicId !== undefined;
 
   const lit = (other: Task) => isHighlighted(other, now, zone);
   const step = (by: -1 | 1) => {
@@ -112,11 +116,28 @@ export function TaskRow({
           </button>
           {active && task.ready && <small className="ready">Ready</small>}
           {active && task.atRisk && <small className="urgent">At risk</small>}
-          {needed && <small className={needed.urgent ? "urgent" : undefined}>{needed.text}</small>}
-          {due && (
+          {needed && (
+            <small className={needed.urgent ? "urgent" : undefined} title={inTopic ? undefined : needed.text}>
+              {inTopic ? needed.text : needed.short}
+            </small>
+          )}
+          {due && (inTopic || !needed) && (
             <small className={due.urgent ? "urgent" : due.near ? "near" : undefined} title={due.exact}>
               {due.text}
             </small>
+          )}
+          {queue.length > 0 && (
+            <button
+              type="button"
+              className="queue-toggle"
+              aria-haspopup={toTopic ? "dialog" : undefined}
+              aria-expanded={toTopic ? undefined : expanded}
+              aria-controls={!toTopic && expanded ? queueId : undefined}
+              onClick={() => (toTopic ? popTopic(topicId) : setExpanded(!expanded))}
+            >
+              {queue.length} waiting
+              <span className="hidden"> for {task.text}</span>
+            </button>
           )}
           {elsewhere && (
             <small className="place" data-kind={task.home.kind}>
@@ -129,18 +150,6 @@ export function TaskRow({
             </small>
           )}
           {task.group && <small>{task.group}</small>}
-          {queue.length > 0 && (
-            <button
-              type="button"
-              className="queue-toggle"
-              aria-expanded={expanded}
-              aria-controls={expanded ? queueId : undefined}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {queue.length} waiting
-              <span className="hidden"> for {task.text}</span>
-            </button>
-          )}
           <NoteMarks task={task} />
           {task.status === "waiting" && <Waits task={task} behind={behind} zone={zone} />}
         </div>
@@ -155,7 +164,7 @@ export function TaskRow({
           </>
         )}
       </div>
-      {expanded && queue.length > 0 && (
+      {expanded && !toTopic && queue.length > 0 && (
         <ul id={queueId} className="queue" aria-label={`Waiting for ${task.text}`}>
           {queue.map((next) => (
             <TaskRow key={next.id} task={next} list={list} behind={task} />

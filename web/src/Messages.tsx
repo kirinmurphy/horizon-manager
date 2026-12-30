@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { ActionButton } from "./ActionButton.tsx";
-import { restoreFocus, rowControls, topHeading } from "./focus.ts";
+import { restoreFocus, rowControls, topName } from "./focus.ts";
 import { usePlanner } from "./usePlanner.ts";
 
 const NOTICE_MS = 10_000;
@@ -103,7 +103,7 @@ function Toast() {
   // A layout effect asks before the general recovery of focus does.
   useLayoutEffect(() => {
     if (!closed) return;
-    restoreFocus(() => [...(closed.taskId ? rowControls(closed.taskId) : []), topHeading()]);
+    restoreFocus(() => [...(closed.taskId ? rowControls(closed.taskId) : []), topName()]);
   }, [closed]);
 
   return (

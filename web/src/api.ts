@@ -119,14 +119,11 @@ export interface Checkin {
   due: string;
 }
 
-export type AnnualKind = "birthday" | "anniversary" | "other";
-
 /** A yearly date that Now shows. */
 export interface AnnualReminder {
   id: string;
   rev: number;
   name: string;
-  kind: AnnualKind;
   on: string;
 }
 
@@ -134,7 +131,6 @@ export interface Annual {
   id: string;
   rev: number;
   name: string;
-  kind: AnnualKind;
   month: number;
   day: number;
   /** Days ahead to remind; the setting applies when it is missing. */
@@ -142,23 +138,13 @@ export interface Annual {
   next: string;
 }
 
-export interface Contact {
-  id: string;
-  name: string;
-  flagged: boolean;
-  lastContacted?: string;
-  rev: number;
-}
-
 export interface Attention {
   asks: Ask[];
   held: Held[];
   checkins: Checkin[];
   annual: AnnualReminder[];
-  followUps: Contact[];
   /** What was checked off today. */
   annualDone: AnnualReminder[];
-  followUpsDone: Contact[];
 }
 
 export interface Settings {
@@ -252,21 +238,18 @@ export interface Command {
   checkin?: string;
   resolutions?: Record<string, Resolution>;
   undoActionId?: string;
-  personId?: string;
   annualId?: string;
   name?: string;
-  kind?: AnnualKind;
   month?: number;
   day?: number;
   notice?: number;
-  flagged?: boolean;
   on?: string;
   settings?: Partial<Settings>;
 }
 
-/** The task, topic, yearly date or person that a command changes. */
+/** The task, topic or yearly date that a command changes. */
 export function subjectOf(command: Command): string | undefined {
-  return command.taskId ?? command.topicId ?? command.annualId ?? command.personId;
+  return command.taskId ?? command.topicId ?? command.annualId;
 }
 
 export interface Ack {
@@ -331,7 +314,6 @@ export const api = {
   completed: () => request<Task[]>("/api/completed"),
   archive: () => request<Archive>("/api/archive"),
   annual: () => request<Annual[]>("/api/annual"),
-  people: () => request<{ contacts: Contact[] }>("/api/people"),
   data: () => request<DataInfo>("/api/data"),
   act: (id: string, command: Command) => request<Ack>("/api/actions", { ...command, id }),
   backUp: () => request<Backup>("/api/backups", {}, BACKUP_LIMIT_MS),

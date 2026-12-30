@@ -26,19 +26,18 @@ test("typed text stays with its list while another is open", async ({ horizon, d
 });
 
 test("an unsaved change can be retried from inside a dialog", async ({ horizon, phone }) => {
+  const [id = ""] = await horizon.addNow("Alpha");
   const page = await phone();
-  await page.getByRole("button", { name: "People" }).tap();
-  const contacts = page.getByRole("region", { name: "Contacts" });
-  await expect(contacts).toBeVisible();
+  const dialog = await details(page, "Alpha");
   await horizon.stop();
-  await contacts.getByLabel("Name").fill("Kim Example");
-  await contacts.getByRole("button", { name: "Add contact" }).tap();
+  await dialog.getByLabel("Note").fill("By the door");
+  await dialog.getByRole("button", { name: "Save", exact: true }).tap();
   const unsaved = page.getByRole("list", { name: "Unsaved changes" });
-  await expect(unsaved).toContainText("Save the contact Kim Example");
+  await expect(unsaved).toContainText("Edit “Alpha”");
   await horizon.start();
   await unsaved.getByRole("button", { name: "Retry" }).tap();
-  await expect(contacts.getByRole("listitem")).toContainText("Kim Example");
   await expect(unsaved).toHaveCount(0);
+  expect((await horizon.task(id)).task.note).toBe("By the door");
 });
 
 test("a save without an answer is shown, then listed as not saved", async ({ phone }) => {
@@ -71,17 +70,17 @@ test("an edit outlives a removal or deletion on another device", async ({ horizo
   await expect(text).toHaveValue("Alpha, with many more words");
 });
 
-test("deleting a person asks first", async ({ horizon, desktop }) => {
-  await horizon.act({ type: "save_contact", name: "Kim Example" });
+test("deleting a yearly date asks first", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "save_annual", name: "Kim Birthday", month: 5, day: 4 });
   const page = await desktop();
-  await page.getByRole("button", { name: "People" }).click();
-  const contacts = page.getByRole("region", { name: "Contacts" });
-  await contacts.getByRole("button", { name: "Delete Kim Example" }).click();
-  await contacts.getByRole("button", { name: "Cancel" }).click();
-  await expect(contacts).toContainText("Kim Example");
-  await contacts.getByRole("button", { name: "Delete Kim Example" }).click();
-  await contacts.getByRole("button", { name: "Delete contact" }).click();
-  await expect(contacts.getByRole("listitem")).toHaveCount(0);
+  await tab(page, "Annually").click();
+  const annual = card(page, "Annually");
+  await annual.getByRole("button", { name: "Delete Kim Birthday" }).click();
+  await annual.getByRole("button", { name: "Cancel" }).click();
+  await expect(annual).toContainText("Kim Birthday");
+  await annual.getByRole("button", { name: "Delete Kim Birthday" }).click();
+  await annual.getByRole("button", { name: "Delete yearly date" }).click();
+  await expect(annual.getByRole("listitem")).toHaveCount(0);
 });
 
 test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) => {
@@ -89,7 +88,7 @@ test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) 
   const page = await desktop();
   await menu(page, "Alpha", "Remove");
   // The removal moves focus first. No person reaches Undo before it has.
-  await expect(card(page, "Now").getByRole("heading", { name: "Now" })).toBeFocused();
+  await expect(tab(page, "Now")).toBeFocused();
   await page.getByRole("button", { name: "Undo" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeFocused();
@@ -118,7 +117,7 @@ test("a message that times out does not take the keyboard's place with it", asyn
   await undo.press("Shift");
   await page.clock.fastForward("00:30");
   await expect(undo).toHaveCount(0);
-  await expect(card(page, "Now").getByRole("heading", { name: "Now" })).toBeFocused();
+  await expect(tab(page, "Now")).toBeFocused();
 });
 
 test("a message that replaces another keeps the keyboard's place", async ({ horizon, desktop }) => {
@@ -192,14 +191,14 @@ test("leaving with an unsaved change asks first, until it is discarded", async (
 });
 
 test("a yearly date changed on another device is shown before saving over it", async ({ horizon, desktop }) => {
-  const id = await horizon.act({ type: "save_annual", name: "Robin Example", kind: "birthday", month: 5, day: 4 });
+  const id = await horizon.act({ type: "save_annual", name: "Robin Example", month: 5, day: 4 });
   const page = await desktop();
   await tab(page, "Annually").click();
   const annual = card(page, "Annually");
   await annual.getByRole("button", { name: "Edit Robin Example" }).click();
   const form = annual.getByRole("form", { name: "Edit Robin Example" });
-  await form.getByLabel("Name").fill("Robin A. Example");
-  await horizon.act({ type: "save_annual", annualId: id, rev: 1, name: "Robin Example", kind: "birthday", month: 5, day: 6 });
+  await form.getByLabel("Event name").fill("Robin A. Example");
+  await horizon.act({ type: "save_annual", annualId: id, rev: 1, name: "Robin Example", month: 5, day: 6 });
   await form.getByRole("button", { name: "Save" }).click();
 
   const conflict = page.getByRole("dialog", { name: "Changed on another device" });

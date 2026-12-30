@@ -1,9 +1,9 @@
 import type { Task } from "./api.ts";
+import { Icon, ICONS } from "./icons.tsx";
 import { linksIn } from "./links.ts";
 import { useNavigation } from "./navigation.ts";
 
 const SHOWN_ON_ROW = 3;
-const NOTE_ICON = "M6 3.5h12v17H6v-17Z M9 8.5h6 M9 12h6 M9 15.5h3.5";
 
 /** On a row: the first links of the note, or a sign that there is a note. */
 export function NoteMarks({ task }: { task: Task }) {
@@ -13,7 +13,7 @@ export function NoteMarks({ task }: { task: Task }) {
   if (links.length === 0) {
     return (
       <button type="button" className="note-mark" aria-label={`Note on ${task.text}`} title="Note" onClick={() => open({ kind: "task", taskId: task.id })}>
-        <Icon path={NOTE_ICON} />
+        <Icon path={ICONS.note} />
       </button>
     );
   }
@@ -52,13 +52,5 @@ export function NoteLinks({ note }: { note: string }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function Icon({ path }: { path: string }) {
-  return (
-    <svg className="mark" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={path} />
-    </svg>
   );
 }

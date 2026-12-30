@@ -40,15 +40,6 @@ test("settings are replaced one by one", () => {
   expect(leftToSave(older, { type: "settings", settings: { dueSoonDays: 3, gapDays: 8 } })).toBeNull();
 });
 
-test("a contact's reminder switch and name are separate, and so are two new people", () => {
-  const contact = { type: "save_contact", personId: "k", rev: 1 };
-  const flag = { ...contact, flagged: true };
-  expect(leftToSave(flag, { ...contact, name: "Kim B." })).toEqual(flag);
-  expect(leftToSave(flag, { ...contact, flagged: false })).toBeNull();
-  const lee = { type: "save_contact", name: "Lee" };
-  expect(leftToSave(lee, { type: "save_contact", name: "Kim" })).toBe(lee);
-});
-
 test("a newer name of a topic replaces an older one, but not another topic's", () => {
   const topic = { type: "save_topic", topicId: "t", rev: 1, name: "Brazil" };
   expect(leftToSave(topic, { ...topic, rev: 2, name: "Trip to Brazil" })).toBeNull();

@@ -1,4 +1,4 @@
-import type { AnnualKind, Blocker, Board, Delay, Home, HistoryEvent, ListKind, Task, TopicRow } from "./api.ts";
+import type { Blocker, Board, Delay, Home, HistoryEvent, ListKind, Task, TopicRow } from "./api.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -104,12 +104,13 @@ export function dueOf(task: Task, now: number, zone: string): Due | null {
   return { text: `Due ${when}`, exact, near: soon || days === 0, urgent: false };
 }
 
-/** A date worked out from a task that waits, never called a deadline. */
-export function neededLabel(task: Task, today: string): { text: string; urgent: boolean } | null {
+/** A date worked out from a task that waits. The short form leaves out which one. */
+export function neededLabel(task: Task, today: string): { text: string; short: string; urgent: boolean } | null {
   if (!task.needed) return null;
   const { date, forText } = task.needed;
-  const late = date < today;
-  return { text: `${late ? "Late, needed" : "Needed"} by ${dayLabel(date, today)} for ${forText}`, urgent: late };
+  const urgent = date < today;
+  const short = `${urgent ? "Overdue since" : "Due"} ${dayLabel(date, today)}`;
+  return { text: `${short} for ${forText}`, short, urgent };
 }
 
 /** Whether a task stands out: the owner highlighted it, or its deadline is close
@@ -166,16 +167,6 @@ export function blockerLabel(blocker: Blocker, zone: string): string {
   if (blocker.asksAt) return `Waits after ${blocker.text}. Horizon asks ${instantLabel(blocker.asksAt, zone)}`;
   const delay = delayLabel(blocker.delay);
   return `Waits for ${blocker.text}${delay && `, then ${delay}`}`;
-}
-
-const ANNUAL: Record<AnnualKind, (name: string) => string> = {
-  birthday: (name) => `${name}’s birthday`,
-  anniversary: (name) => `${name}’s anniversary`,
-  other: (name) => name,
-};
-
-export function annualLabel(kind: AnnualKind, name: string): string {
-  return ANNUAL[kind](name);
 }
 
 /** Every action that history can hold, with those of earlier versions. */

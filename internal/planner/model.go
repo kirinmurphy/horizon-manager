@@ -137,19 +137,10 @@ type Condition struct {
 	CheckinOn  Date
 }
 
-type AnnualKind string
-
-const (
-	Birthday    AnnualKind = "birthday"
-	Anniversary AnnualKind = "anniversary"
-	OtherAnnual AnnualKind = "other"
-)
-
 // Annual is a date that returns every year.
 type Annual struct {
 	ID    string
 	Name  string
-	Kind  AnnualKind
 	Month int
 	Day   int
 	// Notice is how many days ahead to remind; nil uses the setting.

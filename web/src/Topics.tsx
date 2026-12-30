@@ -1,9 +1,9 @@
-import { useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import type { ListView, Task, TopicList, TopicRow } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { dayLabel, homeKey, isHighlighted, LIST_NAMES } from "./labels.ts";
+import { homeKey, isHighlighted, LIST_NAMES } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { stepTarget } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
@@ -12,10 +12,11 @@ import { useTopicActions } from "./useTopicActions.ts";
 
 /** A topic among the tasks of its list. */
 export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) {
-  const { board, busy } = usePlanner();
+  const { busy } = usePlanner();
   const { open, drag, startDrag, showTopic } = useNavigation();
   const { archive } = useTopicActions();
   const row = useKeptFocus<HTMLLIElement>(topic.id);
+  const stateId = useId();
   const key = homeKey({ kind: "topic", topicId: topic.id });
   const target = drag?.target;
   const classes = [
@@ -35,10 +36,12 @@ export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) 
       <div className={classes.filter(Boolean).join(" ")} data-topic-id={topic.id} data-ordered="" data-drop-key={key} onPointerDown={onPointerDown}>
         <Ring done={topic.done} all={topic.done + topic.toDo} />
         <div className="body">
-          <button type="button" className="text" onClick={() => showTopic(topic.list, topic.id)}>
-            {topic.name}
+          <button type="button" className="text" aria-label={topic.name} aria-describedby={stateId} onClick={() => showTopic(topic.list, topic.id)}>
+            {topic.name}{" "}
+            <span id={stateId} className="state">
+              {stateOf(topic)}
+            </span>
           </button>
-          <small>{summaryOf(topic, board.planningDate)}</small>
           {isFinished(topic) && (
             <ActionButton type="button" className="archive quiet" aria-label={`Archive ${topic.name}`} onClick={() => void archive(topic)}>
               Archive
@@ -73,12 +76,9 @@ export function isFinished(topic: TopicRow): boolean {
   return topic.toDo === 0 && topic.done > 0;
 }
 
-function summaryOf(topic: TopicRow, today: string): string {
+function stateOf(topic: TopicRow): string {
   if (isFinished(topic)) return "All done";
-  if (topic.toDo === 0) return "No tasks yet";
-  return [`${topic.toDo} to do`, `${topic.canStart} can start`, topic.nextDate && `next date ${dayLabel(topic.nextDate, today)}`]
-    .filter(Boolean)
-    .join(" · ");
+  return topic.toDo === 0 ? "No tasks yet" : `${topic.canStart} ready`;
 }
 
 /** Everything a topic can do without precise gestures. */

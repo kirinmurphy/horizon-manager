@@ -66,8 +66,7 @@ async function fill(horizon: Horizon) {
   await horizon.addNow("Alpha");
   const waits = await horizon.act({ type: "create", text: "Compare offers", home: { kind: "soon" }, deadline: "2027-03-05" });
   await horizon.act({ type: "add_condition", taskId: waits, rev: await horizon.rev(waits), text: long, checkin: "2027-03-03" });
-  await horizon.act({ type: "save_annual", name: long, kind: "birthday", month: 3, day: 4 });
-  await horizon.act({ type: "save_contact", name: "Kim Example", flagged: true });
+  await horizon.act({ type: "save_annual", name: long, month: 3, day: 4 });
   const finished = await horizon.topic("Bicycle", "soon", "Collect it");
   const [collect = ""] = finished.tasks;
   await horizon.act({ type: "complete", taskId: collect, rev: await horizon.rev(collect) });
@@ -120,18 +119,20 @@ test("a long name leaves a menu's Close button whole", async ({ horizon, phone }
   await horizon.topic(name, "soon");
   const page = await phone();
   const close = page.getByRole("button", { name: "Close" });
+  const title = page.getByRole("dialog").getByRole("heading").first();
   for (const list of ["Now", "Soon"] as const) {
     await tab(page, list).tap();
     await menu(page, name);
-    // One line of text fits in the smallest height a finger needs.
-    expect((await close.boundingBox())?.height, list).toBeLessThan(48);
+    const [button, text] = [await close.boundingBox(), await title.boundingBox()];
+    expect(button?.width, list).toBeGreaterThanOrEqual(43.9);
+    expect((text?.x ?? 0) + (text?.width ?? 0), list).toBeLessThanOrEqual(button?.x ?? 0);
     await close.tap();
   }
 });
 
 test("an export holds everything", async ({ horizon, desktop }) => {
   await horizon.addNow("Water the plants");
-  await horizon.act({ type: "save_contact", name: "Kim Example" });
+  await horizon.act({ type: "save_annual", name: "Kim Birthday", month: 5, day: 4 });
   const page = await desktop();
   await page.getByRole("button", { name: "Settings" }).click();
   const downloading = page.waitForEvent("download");
@@ -139,7 +140,7 @@ test("an export holds everything", async ({ horizon, desktop }) => {
   const download = await downloading;
   expect(download.suggestedFilename()).toMatch(/^horizon-export.*\.json$/);
   const saved = readFileSync(await download.path(), "utf8");
-  for (const text of ["Water the plants", "Kim Example", "created"]) expect(saved).toContain(text);
+  for (const text of ["Water the plants", "Kim Birthday", "created"]) expect(saved).toContain(text);
 });
 
 test("clearing all history leaves the tasks alone", async ({ horizon, desktop }) => {

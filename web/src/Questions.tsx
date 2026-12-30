@@ -14,7 +14,6 @@ export function QuestionDialog({ question }: { question: Question }) {
   if (command.type === "reorder") return <OrderConflict question={question} />;
   if (command.topicId) return <TopicConflict question={question} />;
   if (command.annualId) return <AnnualConflict question={question} />;
-  if (command.personId) return <PersonConflict question={question} />;
   return <TaskConflict question={question} />;
 }
 
@@ -243,31 +242,12 @@ function AnnualConflict({ question }: { question: Question }) {
   );
 }
 
-function annualFields({ name, kind, month, day, notice }: Pick<Command, "name" | "kind" | "month" | "day" | "notice">): Field[] {
+function annualFields({ name, month, day, notice }: Pick<Command, "name" | "month" | "day" | "notice">): Field[] {
   return [
     ["Name", name],
-    ["Type", kind],
     ["Day", month && day ? monthDay(month, day) : undefined],
-    ["Days of notice", kind && (notice?.toString() ?? "As in Settings")],
+    ["Days of notice", month === undefined ? undefined : (notice?.toString() ?? "As in Settings")],
   ];
-}
-
-function PersonConflict({ question }: { question: Question }) {
-  const { value } = useLoaded(api.people, "people");
-  const latest = value?.contacts.find((person) => person.id === question.command.personId);
-  return (
-    <Conflict
-      question={question}
-      ready={Boolean(latest)}
-      missing={value && !latest ? "No longer on the list" : null}
-      onApply={() => latest && question.answer({ ...question.command, rev: latest.rev })}
-    >
-      <p>
-        {latest?.name}
-        {latest?.flagged && ", marked for a follow-up"}
-      </p>
-    </Conflict>
-  );
 }
 
 function LatestTask({ task }: { task: Task }) {

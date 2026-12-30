@@ -20,7 +20,6 @@
   --annually: light-dark(#0d7480, #67c6d1);
   --topic: light-dark(#5a6878, #a3b1c0);
   --tap: 2.75rem;
-  --tabs: calc(3.4rem + env(safe-area-inset-bottom));
   font: 1rem/1.4 system-ui, sans-serif;
   color: var(--ink);
   background: var(--desk);
@@ -327,12 +326,13 @@ form {
   padding: 0.4rem 1rem;
 }
 
-.top button {
-  background: var(--card);
-}
-
 .top h1 {
   margin-inline-end: auto;
+}
+
+.top img {
+  display: block;
+  border-radius: 0.5rem;
 }
 
 .connection {
@@ -365,7 +365,7 @@ form {
 .toast {
   position: fixed;
   inset-inline: 0.75rem;
-  bottom: calc(var(--tabs) + 4.2rem);
+  bottom: calc(4.8rem + env(safe-area-inset-bottom));
   z-index: 3;
   pointer-events: none;
 }
@@ -411,8 +411,7 @@ dialog .toast {
 .card {
   display: none;
   align-content: start;
-  padding: 0.75rem 1rem 1rem;
-  border-top: 4px solid var(--hue);
+  padding: 0.5rem 1rem 1rem;
   background: var(--card);
 }
 
@@ -420,29 +419,9 @@ dialog .toast {
   display: block;
 }
 
-.card > header {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.card .title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.6rem;
-  min-width: 0;
-  /* Beside one row of buttons, a single line sits in their middle. */
-  padding-block: 0.5rem;
-}
-
-.card h2 {
-  color: var(--hue);
-}
-
-.card > header button {
-  flex: none;
+.new-topic {
+  display: block;
+  margin-inline-start: auto;
 }
 
 .offer {
@@ -456,6 +435,14 @@ dialog .toast {
 
 .card > form.inline {
   margin-top: 0.5rem;
+}
+
+.card > .panel {
+  margin-top: 1.25rem;
+}
+
+.card > .panel h3 {
+  margin-bottom: 0.5rem;
 }
 
 .card > .muted {
@@ -519,6 +506,11 @@ dialog .toast {
 
 .topic .text {
   font-weight: 600;
+}
+
+.topic .state {
+  margin-inline-start: 0.4rem;
+  color: var(--accent);
 }
 
 .archive {
@@ -711,10 +703,9 @@ body:has(.carried) * {
   white-space: nowrap;
 }
 
-/* Over a tab or topic it moves aside, so that its name stays readable: down
-   from the tabs at the top of a desktop, up from those at the bottom of a phone. */
+/* Over a tab or topic it moves down, so that its name stays readable. */
 .carried.over-home {
-  margin-top: -4rem;
+  margin-top: 3.5rem;
 }
 
 .task.drop-link {
@@ -828,28 +819,24 @@ dialog .panel li:last-child {
 .capture {
   position: fixed;
   inset-inline: 0;
-  bottom: var(--tabs);
+  bottom: 0;
   z-index: 1;
   display: flex;
   gap: 0.5rem;
-  padding: 0.6rem calc(1rem + env(safe-area-inset-right)) 0.6rem calc(1rem + env(safe-area-inset-left));
+  padding: 0.6rem calc(1rem + env(safe-area-inset-right)) calc(0.6rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
   border-top: 1px solid var(--edge);
   background: var(--desk);
 }
 
 .board {
-  padding-bottom: calc(var(--tabs) + 5rem);
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
 
 .tabs {
-  position: fixed;
-  inset-inline: 0;
-  bottom: 0;
+  position: sticky;
+  top: 0;
   z-index: 1;
   display: flex;
-  height: var(--tabs);
-  padding-bottom: env(safe-area-inset-bottom);
-  border-top: 1px solid var(--edge);
   background: var(--desk);
 }
 
@@ -861,17 +848,19 @@ dialog .panel li:last-child {
   /* Longer names get more room, so a two-digit count still fits. */
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 2.75rem;
   padding: 0;
   border: 0;
   border-top: 3px solid transparent;
-  border-radius: 0;
+  border-radius: 0.4rem 0.4rem 0 0;
   background: none;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
 }
 
 .tabs [aria-current] {
   border-top-color: var(--hue);
   color: var(--hue);
+  background: var(--card);
   font-weight: 700;
 }
 
@@ -1016,8 +1005,30 @@ details.panel {
 }
 
 .icon {
+  display: grid;
+  place-items: center;
   min-width: var(--tap);
-  font-size: 1.15rem;
+  padding: 0;
+}
+
+.icon.quiet {
+  color: inherit;
+}
+
+/* A yearly date that is almost here. */
+.annual .close {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Small to look at, and still large enough to press. */
+.annual .icon {
+  color: var(--faint);
+}
+
+.annual .icon .mark {
+  width: 1.15rem;
+  height: 1.15rem;
 }
 
 dialog footer {
@@ -1100,13 +1111,9 @@ dt {
   font-size: 0.85rem;
 }
 
-/* ---- desktop: the tabs sit on top of the list ---- */
+/* ---- desktop: one column in the middle ---- */
 
 @media (min-width: 900px) {
-  :root {
-    --tabs: 0rem;
-  }
-
   .top,
   .tabs,
   .board {
@@ -1115,17 +1122,11 @@ dt {
   }
 
   .tabs {
-    position: sticky;
-    inset: 0 auto auto;
-    height: auto;
     padding: 0.25rem 1rem 0;
-    border: 0;
   }
 
   .tabs button {
     flex: 1 1 0;
-    min-height: 2.75rem;
-    border-radius: 0.4rem 0.4rem 0 0;
     font-size: 1rem;
   }
 
@@ -1133,7 +1134,6 @@ dt {
     background: var(--button);
   }
 
-  .tabs [aria-current],
   .tabs [aria-current]:hover {
     background: var(--card);
   }
@@ -1142,13 +1142,8 @@ dt {
     padding: 0 1rem 2rem;
   }
 
-  .carried.over-home {
-    margin-top: 3.5rem;
-  }
-
   .card {
     min-height: 18rem;
-    border-top: 0;
     border-radius: 0 0 0.4rem 0.4rem;
     box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
   }
@@ -1206,6 +1201,7 @@ dt {
 
   .more {
     min-width: 1.75rem;
+    margin-inline-start: 0.6rem;
   }
 }
 

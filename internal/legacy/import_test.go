@@ -178,7 +178,7 @@ func TestImportAccountsForEverything(t *testing.T) {
 	if b := e.Annual["b1"]; b.Month != 2 || b.Day != 29 {
 		t.Errorf("leap birthday: %+v", b)
 	}
-	if b := e.Annual["b2"]; b.Name != "Robin Example" || b.Month != 1 || b.Day != 2 {
+	if b := e.Annual["b2"]; b.Name != "Robin Example Birthday" || b.Month != 1 || b.Day != 2 {
 		t.Errorf("birthday from text: %+v", b)
 	}
 	if len(report.Corrections) != 1 || report.Corrections[0].RecordID != "b2" {
@@ -311,10 +311,10 @@ func TestDatesRepeatedInBirthdayText(t *testing.T) {
 		t.Fatalf("%v: %+v", err, report.Unresolved)
 	}
 	e := readBack(t, to)
-	if b := e.Annual["same"]; b.Name != "Robin Example" || b.Month != 1 || b.Day != 2 {
+	if b := e.Annual["same"]; b.Name != "Robin Example Birthday" || b.Month != 1 || b.Day != 2 {
 		t.Errorf("repeated date: %+v", b)
 	}
-	if b := e.Annual["other"]; b.Name != "Kim Example @03-04" || b.Month != 5 || b.Day != 6 {
+	if b := e.Annual["other"]; b.Name != "Kim Example @03-04 Birthday" || b.Month != 5 || b.Day != 6 {
 		t.Errorf("different date: %+v", b)
 	}
 	if c := e.Contacts["invalid"]; c == nil || c.Name != "Sam @13-45 Example" {

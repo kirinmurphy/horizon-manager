@@ -59,7 +59,7 @@ func oldPlanner(t *testing.T, version int, today string, rows ...string) *rig {
 		t.Fatal(err)
 	}
 	err = migrate(db, 0, migrations[:version], r.now)
-	rows = append(rows, `INSERT INTO meta VALUES ('settings', '`+oldSettings+`'), ('last_date', '`+today+`'), ('rev_seq', '40')`)
+	rows = append(rows, `INSERT OR REPLACE INTO meta VALUES ('settings', '`+oldSettings+`'), ('last_date', '`+today+`'), ('rev_seq', '40')`)
 	for _, row := range rows {
 		if _, e := db.Exec(row); e != nil {
 			err = errors.Join(err, fmt.Errorf("%s: %w", row, e))
@@ -218,7 +218,7 @@ func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
 				[]int{3, 1, 1, 2, 1, 0})
 			equal(t, "events", len(e.History), 3+3)
 			equal(t, "settings", e.Settings, planner.Settings{TimeZone: testZone, DueSoonDays: 9, GapDays: 3, AnnualNotice: 4})
-			equal(t, "birthday", *e.Annual["b"], planner.Annual{ID: "b", Name: "Sam Example", Kind: planner.Birthday, Month: 3, Day: 5,
+			equal(t, "birthday", *e.Annual["b"], planner.Annual{ID: "b", Name: "Sam Example Birthday", Month: 3, Day: 5,
 				SettledFor: "2027-03-05", Rev: e.Annual["b"].Rev})
 			for id, rev := range map[string]int64{"second": e.Tasks["second"].Rev, "b": e.Annual["b"].Rev, "leap": e.Annual["leap"].Rev} {
 				if rev <= 40 {
@@ -265,6 +265,25 @@ func TestUpgradeFromEveryOlderSchemaKeepsEverything(t *testing.T) {
 		s.Close()
 		r.s.Close()
 	}
+}
+
+func TestTheTypeOfAYearlyDateJoinsItsName(t *testing.T) {
+	r := oldPlanner(t, datedSchemas+1, "2027-03-03", `INSERT INTO annual VALUES
+		('a', 'Sam', 'birthday', 3, 5, 4, '2027-03-05', '2027-03-03', 11),
+		('b', 'Dan and Em', 'anniversary', 6, 12, NULL, '', '', 12),
+		('c', 'Renew the pass', 'other', 9, 1, 30, '', '', 13),
+		('d', 'Robin’s BIRTHDAY', 'birthday', 10, 2, NULL, '', '', 14)`)
+	r.open()
+	names := []string{}
+	for _, a := range r.annual() {
+		names = append(names, a.Name)
+		if a.Rev <= 40 {
+			t.Errorf("%s kept the revision an open page may hold: %d", a.Name, a.Rev)
+		}
+	}
+	equal(t, "names", names, []string{"Sam Birthday", "Dan and Em Anniversary", "Renew the pass", "Robin’s BIRTHDAY"})
+	equal(t, "still settled", len(r.board().Attention.AnnualDone), 1)
+	equal(t, "own notice", *r.annual()[0].Notice, 4)
 }
 
 func TestAFailedConversionLeavesTheOldPlannerUsable(t *testing.T) {

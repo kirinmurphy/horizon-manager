@@ -86,7 +86,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 
 **Lists.** Work lives in one of three lists, named for how soon you want it done: **Now**, **Soon** and
 **Eventually**. A fourth, **Annually**, holds yearly dates. One list shows at a time, and the tabs switch between
-them: at the bottom on a phone, at the top on a desktop. A task stays where you put it until you move it.
+them. A task stays where you put it until you move it.
 
 | To | Phone | Desktop |
 | --- | --- | --- |
@@ -107,8 +107,8 @@ tasks you removed, which you can restore.
 
 **Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Soon or Eventually, in the
 same order, so you can put it before or after any task that is not highlighted. Where a task has its checkbox, a topic
-has a ring that turns green as its tasks are done, and closes when all of them are. The row also says how many tasks
-are left, how many can start, and the next date.
+has a ring that turns green as its tasks are done, and closes when all of them are. Beside its name, the row says how
+many tasks are ready to start.
 
 Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list with their ⋯ menu. You
 can also put one of them in Now: it is still one task, shown in both places. When everything in a topic is done, it
@@ -122,7 +122,7 @@ so it goes first. Point at the text, or open the task, for the exact deadline.
 
 **Waiting.** A task can wait for other tasks, for something outside Horizon, or both. It cannot be in Now until its
 turn comes, and its menu says what is in the way. If a task in Now starts to wait, it goes back to its topic, or to
-Soon. A task that others wait for shows how many; press that to list them.
+Soon. A task that others wait for shows how many. Press that to open its topic, or to list them if it is in none.
 
 - **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
   while 24 hours means exactly that. When the time is up, Now asks whether it came through, in one line that opens to
@@ -130,23 +130,20 @@ Soon. A task that others wait for shows how many; press that to list them.
   until you say so. A link with no wait frees the next task at once, and it shows **Ready**.
 - **Outside Horizon.** For something like an estimate, you say when it arrives. An optional check-in date only
   reminds you to ask, with a line in Now such as “Any news on the estimate?”.
-- **Needed by.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
-  three days, or the wait if that is longer, between one and the next. It shows as “Needed by Friday for Order the
-  desk”, and brings a task into Now like a deadline.
+- **Worked-out dates.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
+  three days, or the wait if that is longer, between one and the next. It shows as “Due Friday”, and in the topic as
+  “Due Friday for Order the desk”. It brings a task into Now like a deadline.
 - **Held up.** When a task's date is close and it still waits for a set time or for something outside Horizon, Now shows
   it as a folded line. Open the line to say that what it waits for has come.
 - **At risk** means that the waits still ahead of a task end after its date. A wait in hours counts as whole days
-  here and for Needed by, so an hour counts as a day until it starts.
+  here and for worked-out dates, so an hour counts as a day until it starts.
 
 **Notes.** Each task can hold a note. Web addresses in it become links, and the row shows an icon for each of the first
 three: Google Maps, Apple Maps, YouTube, Instagram or any other page.
 
-**Annually** lists birthdays, anniversaries and other yearly dates, next one first. Now shows each one from two days
-before, or the notice you give it, until you check it off or the day ends. February 29 shows on February 28 in
-other years.
-
-**People** holds contacts. One you mark with Remind me stays in Now until you check it off. Clear the checkbox to undo
-it that day.
+**Annually** lists yearly dates by name, such as “Sam Birthday”, next one first. A date within a week stands out. Now
+shows each one from two days before, or the notice you give it, until you check it off or the day ends. February 29
+shows on February 28 in other years.
 
 Reminders appear only inside Horizon. Settings has how many days ahead a deadline shows in Now, the days between waiting
 tasks, and the notice for yearly dates.

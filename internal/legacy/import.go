@@ -427,8 +427,16 @@ func withoutDate(text, date string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(text, "@"+date, "")), " ")
 }
 
+// birthdayName says what a yearly date is, which its list no longer does.
+func birthdayName(person string) string {
+	if strings.Contains(strings.ToLower(person), "birthday") {
+		return person
+	}
+	return person + " Birthday"
+}
+
 func (m *mapper) mapBirthday(i item) {
-	b := &planner.Annual{ID: i.ID, Kind: planner.Birthday, Name: strings.TrimSpace(i.Text)}
+	b := &planner.Annual{ID: i.ID, Name: birthdayName(strings.TrimSpace(i.Text))}
 	value, correction := i.Due, ""
 	if found := monthDayInText.FindStringSubmatch(i.Text); found != nil {
 		switch {
@@ -439,7 +447,7 @@ func (m *mapper) mapBirthday(i item) {
 			correction = "The birthday was also in the text. It is now stored only as the date."
 		}
 		if correction != "" {
-			b.Name = withoutDate(i.Text, found[1])
+			b.Name = birthdayName(withoutDate(i.Text, found[1]))
 		}
 	}
 	parts := monthDay.FindStringSubmatch(value)
@@ -527,7 +535,7 @@ func reconcile(src source, m *mapper, saved *planner.State) error {
 			last[from] = t
 		case b != nil:
 			date := fmt.Sprintf("%02d-%02d", b.Month, b.Day)
-			if !strings.Contains(i.Due+" "+i.Text, date) || withoutDate(b.Name, date) != withoutDate(i.Text, date) {
+			if !strings.Contains(i.Due+" "+i.Text, date) || withoutDate(b.Name, date) != birthdayName(withoutDate(i.Text, date)) {
 				return fmt.Errorf("birthday %s was not saved as it was", i.ID)
 			}
 		case c != nil:

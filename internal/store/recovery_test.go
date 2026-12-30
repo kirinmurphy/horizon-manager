@@ -146,7 +146,7 @@ func TestHistoryHoldsNoTypedContent(t *testing.T) {
 	topic := r.newTopic("Koala", planner.Soon)
 	r.move(id, topic)
 	r.onTopic(topic, planner.Command{Type: "save_topic", Name: ptr("Platypus")})
-	r.do(planner.Command{Type: "save_annual", Name: ptr("Possum"), Kind: planner.Anniversary, Month: 3, Day: 1})
+	r.do(planner.Command{Type: "save_annual", Name: ptr("Possum"), Month: 3, Day: 1})
 	r.on(id, planner.Command{Type: "add_condition", Text: ptr("Dingo")})
 	r.do(planner.Command{Type: "save_contact", Name: ptr("Emu"), Flagged: ptr(true)})
 	e, err := r.s.Export()

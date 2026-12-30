@@ -154,10 +154,10 @@ func loadConditions(tx *sql.Tx, s *planner.State) error {
 }
 
 func loadAnnual(tx *sql.Tx, s *planner.State) error {
-	return each(tx, `SELECT id, name, kind, month, day, notice_days, settled_for, settled_on, rev
+	return each(tx, `SELECT id, name, month, day, notice_days, settled_for, settled_on, rev
 		FROM annual`, func(r *sql.Rows) error {
 		a := &planner.Annual{}
-		if err := r.Scan(&a.ID, &a.Name, &a.Kind, &a.Month, &a.Day, &a.Notice, &a.SettledFor, &a.SettledOn, &a.Rev); err != nil {
+		if err := r.Scan(&a.ID, &a.Name, &a.Month, &a.Day, &a.Notice, &a.SettledFor, &a.SettledOn, &a.Rev); err != nil {
 			return err
 		}
 		s.Annual[a.ID] = a
@@ -297,8 +297,8 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 	}
 	for _, a := range annual {
 		a.Rev = next()
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO annual (id, name, kind, month, day, notice_days, settled_for,
-			settled_on, rev) VALUES (?,?,?,?,?,?,?,?,?)`, a.ID, a.Name, a.Kind, a.Month, a.Day, a.Notice, a.SettledFor,
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO annual (id, name, month, day, notice_days, settled_for,
+			settled_on, rev) VALUES (?,?,?,?,?,?,?,?)`, a.ID, a.Name, a.Month, a.Day, a.Notice, a.SettledFor,
 			a.SettledOn, a.Rev); err != nil {
 			return err
 		}

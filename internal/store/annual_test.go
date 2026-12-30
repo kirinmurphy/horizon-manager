@@ -6,9 +6,9 @@ import (
 	"github.com/kirinmurphy/horizon-manager/internal/planner"
 )
 
-func (r *rig) saveAnnual(name string, kind planner.AnnualKind, month, day int, notice *int) string {
+func (r *rig) saveAnnual(name string, month, day int, notice *int) string {
 	r.t.Helper()
-	return r.do(planner.Command{Type: "save_annual", Name: &name, Kind: kind, Month: month, Day: day, Notice: notice}).SubjectID
+	return r.do(planner.Command{Type: "save_annual", Name: &name, Month: month, Day: day, Notice: notice}).SubjectID
 }
 
 func (r *rig) annual() []planner.AnnualView {
@@ -39,7 +39,7 @@ func (r *rig) remindedOn(dates ...string) []string {
 
 func TestALeapDayIsObservedEveryYear(t *testing.T) {
 	r := newRig(t, "2027-01-10 09:00")
-	r.saveAnnual("Robin Example", planner.Birthday, 2, 29, nil)
+	r.saveAnnual("Robin Example", 2, 29, nil)
 	equal(t, "reminders", r.remindedOn("2027-02-25", "2027-02-26", "2027-02-27", "2027-02-28", "2027-03-01",
 		"2028-02-26", "2028-02-27", "2028-02-28", "2028-02-29", "2028-03-01"),
 		[]string{"2027-02-26", "2027-02-27", "2027-02-28", "2028-02-27", "2028-02-28", "2028-02-29"})
@@ -49,8 +49,8 @@ func TestALeapDayIsObservedEveryYear(t *testing.T) {
 
 func TestYearlyRemindersAcrossNewYear(t *testing.T) {
 	r := newRig(t, "2026-12-01 09:00")
-	r.saveAnnual("Sam Example", planner.Birthday, 1, 2, nil)
-	r.saveAnnual("Renew the pass", planner.OtherAnnual, 1, 20, ptr(30))
+	r.saveAnnual("Sam Example", 1, 2, nil)
+	r.saveAnnual("Renew the pass", 1, 20, ptr(30))
 	equal(t, "own notice", r.visit("2026-12-21 09:00").Attention.Annual[0].Name, "Renew the pass")
 	equal(t, "days", len(r.visit("2026-12-30 09:00").Attention.Annual), 1)
 	equal(t, "days", len(r.visit("2026-12-31 09:00").Attention.Annual), 2)
@@ -72,7 +72,7 @@ func TestYearlyRemindersAcrossNewYear(t *testing.T) {
 
 func TestAMissedYearlyDateDoesNotStay(t *testing.T) {
 	r := newRig(t, "2027-01-02 09:00")
-	r.saveAnnual("Sam Example", planner.Anniversary, 1, 2, ptr(0))
+	r.saveAnnual("Sam Example", 1, 2, ptr(0))
 	b := r.board().Attention.Annual[0]
 	equal(t, "reminders", r.remindedOn("2027-01-03", "2027-12-31"), []string{})
 
@@ -87,10 +87,10 @@ func TestAMissedYearlyDateDoesNotStay(t *testing.T) {
 
 func TestEditingAYearlyDate(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	r.saveAnnual("Sam Example", planner.Birthday, 3, 3, ptr(5))
+	r.saveAnnual("Sam Example", 3, 3, ptr(5))
 	r.settle(r.board().Attention.Annual[0], false)
 	a := r.annual()[0]
-	save := planner.Command{Type: "save_annual", AnnualID: a.ID, Rev: ptr(a.Rev), Name: ptr("Sam E."), Kind: planner.Birthday, Month: 3, Day: 3}
+	save := planner.Command{Type: "save_annual", AnnualID: a.ID, Rev: ptr(a.Rev), Name: ptr("Sam E."), Month: 3, Day: 3}
 	r.do(save)
 	a = r.annual()[0]
 	equal(t, "notice uses the setting again", a.Notice == nil, true)
@@ -101,10 +101,9 @@ func TestEditingAYearlyDate(t *testing.T) {
 	equal(t, "a new day is not settled", len(r.board().Attention.Annual), 1)
 
 	for _, bad := range []planner.Command{
-		{Name: ptr("X"), Kind: planner.Birthday, Month: 2, Day: 30},
-		{Name: ptr("X"), Kind: "wedding", Month: 2, Day: 3},
-		{Name: ptr(" "), Kind: planner.Birthday, Month: 2, Day: 3},
-		{Name: ptr("X"), Kind: planner.Birthday, Month: 2, Day: 3, Notice: ptr(366)},
+		{Name: ptr("X"), Month: 2, Day: 30},
+		{Name: ptr(" "), Month: 2, Day: 3},
+		{Name: ptr("X"), Month: 2, Day: 3, Notice: ptr(366)},
 	} {
 		bad.Type = "save_annual"
 		r.refused(planner.CodeInvalid, bad)
@@ -113,7 +112,7 @@ func TestEditingAYearlyDate(t *testing.T) {
 
 func TestReadingChangesNoYearlyDate(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	r.saveAnnual("Sam Example", planner.Birthday, 6, 3, ptr(5))
+	r.saveAnnual("Sam Example", 6, 3, ptr(5))
 	rev := r.annual()[0].Rev
 	r.add(inNow, "Unrelated")
 	equal(t, "revision", r.annual()[0].Rev, rev)

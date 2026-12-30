@@ -311,3 +311,38 @@ func (c *conversion) birthdays() error {
 	}
 	return nil
 }
+
+// nameAnnualEvents is a schema step. It puts the type of a yearly date in its
+// name, which then says all there is to say, such as "Sam Birthday". Each gets a
+// new revision, so that an open page cannot put the old name back unseen.
+func nameAnnualEvents(tx *sql.Tx, _ time.Time) error {
+	seq, err := revSeq(tx)
+	if err != nil {
+		return err
+	}
+	var found []string
+	if err := each(tx, "SELECT id FROM annual ORDER BY id", func(r *sql.Rows) error {
+		var id string
+		err := r.Scan(&id)
+		found = append(found, id)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, id := range found {
+		seq++
+		if _, err := tx.Exec(`UPDATE annual SET rev = ?, name = CASE
+			WHEN kind = 'birthday' AND name NOT LIKE '%birthday%' THEN name || ' Birthday'
+			WHEN kind = 'anniversary' AND name NOT LIKE '%anniversary%' THEN name || ' Anniversary'
+			ELSE name END WHERE id = ?`, seq, id); err != nil {
+			return err
+		}
+	}
+	if len(found) > 0 {
+		if err := setMeta(tx, "rev_seq", strconv.FormatInt(seq, 10)); err != nil {
+			return err
+		}
+	}
+	_, err = tx.Exec("ALTER TABLE annual DROP COLUMN kind")
+	return err
+}

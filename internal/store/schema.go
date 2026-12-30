@@ -131,7 +131,7 @@ ALTER TABLE contacts ADD COLUMN flagged_before INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE tasks ADD COLUMN before_move TEXT NOT NULL DEFAULT '';
 `}, {sql: `
 ALTER TABLE tasks ADD COLUMN note TEXT NOT NULL DEFAULT '';
-`}, {run: convertCards}}
+`}, {run: convertCards}, {run: nameAnnualEvents}}
 
 func openDB(path string) (*sql.DB, error) {
 	q := url.Values{"_txlock": {"immediate"}, "_pragma": {

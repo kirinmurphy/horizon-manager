@@ -7,10 +7,10 @@ import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useFocusOnShown, useFocusRecovery } from "./focus.ts";
 import { isHighlighted, LIST_NAMES, topicsOf } from "./labels.ts";
+import { Icon, ICONS } from "./icons.tsx";
 import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { NavigationProvider, type Navigation, type Overlay } from "./navigation.ts";
-import { People } from "./People.tsx";
 import { QuestionDialog } from "./Questions.tsx";
 import { TaskDetails } from "./TaskDetails.tsx";
 import { LinkForm, TaskMenu } from "./TaskMenu.tsx";
@@ -135,6 +135,7 @@ function Planner({ board }: { board: Board }) {
     opener,
     showHome,
     showTopic,
+    popTopic: setTopicId,
     drag: dragging && { id: dragging.dragged.row.id, target: dragging.target },
     startDrag: start,
     addLayer,
@@ -155,12 +156,11 @@ function Planner({ board }: { board: Board }) {
   return (
     <NavigationProvider value={navigation}>
       <header className="top">
-        <h1>Horizon</h1>
-        <button type="button" onClick={() => open({ kind: "people" })}>
-          People
-        </button>
-        <button type="button" onClick={() => open({ kind: "data" })}>
-          Settings
+        <h1>
+          <img src="/icon.svg" alt="Horizon" width="36" height="36" />
+        </h1>
+        <button type="button" className="icon quiet" aria-label="Settings" title="Settings" onClick={() => open({ kind: "data" })}>
+          <Icon path={ICONS.settings} />
         </button>
       </header>
       {top ? createPortal(<Messages />, top) : <Messages />}
@@ -224,8 +224,6 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
       return <TopicMenu key={overlay.topic.id} topic={topicsOf(board).find(({ id }) => id === overlay.topic.id) ?? overlay.topic} />;
     case "new-topic":
       return <NewTopic list={overlay.list} />;
-    case "people":
-      return <People />;
     case "data":
       return <Data />;
   }

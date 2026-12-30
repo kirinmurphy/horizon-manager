@@ -498,7 +498,7 @@ func TestUndoingARemovalKeepsItsPlace(t *testing.T) {
 
 func TestDeletedPeopleLeaveNoTrace(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
-	yearly := r.saveAnnual("Robin Example", planner.Birthday, 3, 1, nil)
+	yearly := r.saveAnnual("Robin Example", 3, 1, nil)
 	contact := r.do(planner.Command{Type: "save_contact", Name: ptr("Kim Example"), Flagged: ptr(true)}).SubjectID
 	a, f := r.board().Attention.Annual[0], r.board().Attention.FollowUps[0]
 	r.settle(a, false)

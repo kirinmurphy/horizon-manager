@@ -1,5 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
-import type { Contact } from "../src/api.ts";
+import type { Page } from "@playwright/test";
 import { card, details, expect, list, menu, openTopic, openWaiting, tab, test, type Horizon } from "./horizon.ts";
 
 /** Holds back the next change until the returned function lets it through. */
@@ -47,15 +46,14 @@ test("undoing a completion asks before undoing a later one from another device",
   expect((await horizon.task(id)).task.status).toBe("done");
 });
 
-test("undoing a contact asks nothing again after its conflict was answered", async ({ horizon, desktop }) => {
-  const id = await horizon.act({ type: "save_contact", name: "Kim Example", flagged: true });
+test("undoing a reminder asks nothing again after its conflict was answered", async ({ horizon, desktop }) => {
+  const id = await horizon.act({ type: "save_annual", name: "Kim Birthday", month: 3, day: 3 });
   const page = await desktop();
-  const { contacts } = await horizon.get<{ contacts: Contact[] }>("/api/people");
-  await horizon.act({ type: "save_contact", personId: id, rev: contacts[0]?.rev, name: "Kim B. Example" });
-  await page.getByRole("checkbox", { name: "Done: Get in touch with Kim Example" }).click();
+  await horizon.act({ type: "save_annual", annualId: id, rev: 1, name: "Kim B. Birthday", month: 3, day: 3 });
+  await page.getByRole("checkbox", { name: "Done: Kim Birthday is today" }).click();
   await page.getByRole("button", { name: "Apply my change" }).click();
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("checkbox", { name: "Done: Get in touch with Kim B. Example" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Done: Kim B. Birthday is today" })).not.toBeChecked();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -178,27 +176,23 @@ test("a late save leaves another step of the same menu open", async ({ horizon, 
 });
 
 test("a name typed while it is being saved stays", async ({ horizon, desktop }) => {
-  await horizon.act({ type: "save_contact", name: "Kim Example" });
-  await horizon.act({ type: "save_annual", name: "Kim Example", kind: "birthday", month: 5, day: 4 });
+  await horizon.act({ type: "save_annual", name: "Kim Birthday", month: 5, day: 4 });
   const page = await desktop();
-  const rename = async (region: Locator) => {
-    await region.getByRole("button", { name: "Edit Kim Example" }).click();
-    const form = region.getByRole("listitem").filter({ has: page.getByLabel("Name") });
-    const release = await holdNextChange(page);
-    await form.getByLabel("Name").fill("Kim B. Example");
-    await form.getByRole("button", { name: "Save" }).click();
-    await form.getByLabel("Name").fill("Kim B. C. Example");
-    release();
-    await expect(page.getByRole("status").filter({ hasText: "is not saved yet" })).toBeVisible();
-    await expect(form.getByLabel("Name")).toHaveValue("Kim B. C. Example");
-    await form.getByRole("button", { name: "Save" }).click();
-    await expect(form).toHaveCount(0);
-    await expect(region).toContainText("Kim B. C. Example");
-  };
   await tab(page, "Annually").click();
-  await rename(card(page, "Annually"));
-  await page.getByRole("button", { name: "People" }).click();
-  await rename(page.getByRole("region", { name: "Contacts" }));
+  const annual = card(page, "Annually");
+  await annual.getByRole("button", { name: "Edit Kim Birthday" }).click();
+  const form = annual.getByRole("form", { name: "Edit Kim Birthday" });
+  const release = await holdNextChange(page);
+  await form.getByLabel("Event name").fill("Kim B. Birthday");
+  await form.getByRole("button", { name: "Save" }).click();
+  await form.getByLabel("Event name").fill("Kim B. C. Birthday");
+  release();
+  await expect(page.getByRole("status").filter({ hasText: "is not saved yet" })).toBeVisible();
+  const edited = annual.getByRole("form", { name: /^Edit Kim/ });
+  await expect(edited.getByLabel("Event name")).toHaveValue("Kim B. C. Birthday");
+  await edited.getByRole("button", { name: "Save" }).click();
+  await expect(edited).toHaveCount(0);
+  await expect(annual).toContainText("Kim B. C. Birthday");
 });
 
 test("an old answer does not hide that Horizon cannot be reached", async ({ horizon, desktop }) => {
@@ -359,25 +353,6 @@ test("retrying the older of two unsaved edits keeps the newer one", async ({ hor
   await expect.poll(async () => (await horizon.task(id)).task).toMatchObject({ text: "Alpha, new wording", note: "Office" });
 });
 
-test("retrying a contact's reminder keeps a newer name", async ({ horizon, desktop }) => {
-  await horizon.act({ type: "save_contact", name: "Kim Example" });
-  const page = await desktop();
-  await page.getByRole("button", { name: "People" }).click();
-  const contacts = page.getByRole("region", { name: "Contacts" });
-  await breakNextChange(page);
-  await contacts.getByRole("checkbox", { name: "Remind me" }).click();
-  await expect(unsavedList(page)).toBeVisible();
-  await contacts.getByRole("button", { name: "Edit Kim Example", exact: true }).click();
-  await contacts.getByRole("listitem").getByLabel("Name").fill("Kim B. Example");
-  await contacts.getByRole("listitem").getByRole("button", { name: "Save" }).click();
-  await expect(contacts.getByRole("button", { name: "Edit Kim B. Example" })).toBeVisible();
-  await retry(page);
-  await outdated(page).getByRole("button", { name: "Apply my change" }).click();
-  await expect(unsavedList(page)).toHaveCount(0);
-  const saved = async () => (await horizon.get<{ contacts: Contact[] }>("/api/people")).contacts;
-  await expect.poll(saved).toMatchObject([{ name: "Kim B. Example", flagged: true }]);
-});
-
 test("a newer check-in date replaces one that was not saved", async ({ horizon, desktop }) => {
   const [id = ""] = await horizon.addNow("Alpha");
   await horizon.act({ type: "add_condition", taskId: id, rev: (await horizon.task(id)).task.rev, text: "the estimate" });
@@ -480,7 +455,7 @@ test("an unsaved deadline is dropped once a newer one is saved", async ({ horizo
 });
 
 test("an unsaved yearly date stays listed after another change to it", async ({ horizon, desktop }) => {
-  await horizon.act({ type: "save_annual", name: "Robin Example", kind: "birthday", month: 5, day: 4 });
+  await horizon.act({ type: "save_annual", name: "Robin Example", month: 5, day: 4 });
   const page = await desktop();
   await tab(page, "Annually").click();
   const annual = card(page, "Annually");
@@ -492,7 +467,7 @@ test("an unsaved yearly date stays listed after another change to it", async ({ 
   await form.getByRole("button", { name: "Save" }).click();
   await expect(unsavedList(page)).toBeVisible();
   await edit.click();
-  await form.getByLabel("Name").fill("Robin B. Example");
+  await form.getByLabel("Event name").fill("Robin B. Example");
   await form.getByRole("button", { name: "Save" }).click();
   await expect(annual).toContainText("Robin B. Example");
   await retry(page);
@@ -501,15 +476,15 @@ test("an unsaved yearly date stays listed after another change to it", async ({ 
 });
 
 test("a yearly date is not saved over a newer version the page has loaded", async ({ horizon, desktop }) => {
-  const id = await horizon.act({ type: "save_annual", name: "Robin Example", kind: "birthday", month: 5, day: 4 });
+  const id = await horizon.act({ type: "save_annual", name: "Robin Example", month: 5, day: 4 });
   const page = await desktop();
   await tab(page, "Annually").click();
   const annual = card(page, "Annually");
   await annual.getByRole("button", { name: "Edit Robin Example" }).click();
   const form = annual.getByRole("form", { name: "Edit Robin Example" });
-  await form.getByLabel("Name").fill("Robin A. Example");
-  await horizon.act({ type: "save_annual", annualId: id, rev: 1, name: "Robin Example", kind: "birthday", month: 5, day: 6 });
-  await horizon.act({ type: "save_annual", name: "Sam Example", kind: "birthday", month: 6, day: 1 });
+  await form.getByLabel("Event name").fill("Robin A. Example");
+  await horizon.act({ type: "save_annual", annualId: id, rev: 1, name: "Robin Example", month: 5, day: 6 });
+  await horizon.act({ type: "save_annual", name: "Sam Example", month: 6, day: 1 });
   await refresh(page);
   await expect(annual).toContainText("Sam Example");
   await form.getByRole("button", { name: "Save" }).click();

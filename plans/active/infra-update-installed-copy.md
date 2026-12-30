@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Run /plan-execute to finish the sixth validation pass, then handle reviewer comments on pull request 4, mark it ready and submit the plan for review.
+next_action: Run /plan-execute to finish the seventh validation pass, then mark pull request 4 ready and submit the plan for review.
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]
@@ -279,7 +279,7 @@ The longest run stays at 8 minutes 15 seconds.
 | Give up on a new program once it has stopped by itself twice | Always wait the full 45 seconds | It cuts the outage from 45 seconds to about 20, and a third try gives the same result |
 | Refuse when the login item's program is not a Horizon build, names a second program, has no fixed port, or would not start by itself | Follow the login item as written | Otherwise the script could overwrite a wrapper script, or stop Horizon and be unable to start it |
 | Require the new backup to be in the login item's data directory before stopping Horizon | Trust the login item | It proves that the database about to be copied is the one in use |
-| Put the data back when the schema differs at all, not only when it is newer | Only when newer | The previous program expects exactly the schema it left |
+| Put the data back when the schema version or the table structure differs at all, not only when the version is newer | Only when newer; or start the previous program and try the earlier data if it fails | The previous program expects exactly the schema it left. A second try would take the longest run past 9 minutes |
 | Build with `-trimpath` | A plain build | The temporary folder's name stays out of the program, and builds reuse the cache |
 
 ## Review
@@ -293,9 +293,10 @@ The longest run stays at 8 minutes 15 seconds.
 - [x] README recovery steps could put the data back while leaving the faulty new program in place — fixed (4703c72)
 - [x] A sandbox refusal at the lock file was reported as "unable to open database file", which the closing commands would not rerun — fixed (e963722)
 - [x] An unfinished copy of the database could be offered for recovery when Horizon also would not start again — fixed (f28070d)
+- [x] README recovery used a plain copy over the installed program, which macOS can refuse to run — fixed (e8c199b)
 
 ### Verification
 
-- CI: both GitHub checks passed at 40f67d4. At e963722 one update test failed: the time limit could end during a `launchctl` call, which was then reported instead. Fixed in 40f67d4
-- On the Mac at f28070d: 27 of 27 update tests passed, including both real `launchctl` cases
-- Validation: passes 1, 2, 3 and 5 had findings, all fixed. Pass 4 was clean, but the fix for the CI failure came after it
+- CI: both GitHub checks passed at f28070d. At e963722 one update test failed: the time limit could end during a `launchctl` call, which was then reported instead. Fixed in 40f67d4
+- On the Mac at e8c199b: 29 of 29 update tests passed, including both real `launchctl` cases
+- Validation: passes 1, 2, 3, 5 and 6 had findings, all fixed. Pass 4 was clean, but the fix for the CI failure came after it

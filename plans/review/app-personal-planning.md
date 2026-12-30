@@ -575,6 +575,8 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Validation pass 9 at 986bab9 (fresh-context subagent): 1 blocking, 1 actionable, 2 notes. All were fixed, notes included. The blocking one came from a fix made in this review. Each new test was seen to fail with the old behavior put back.
 - GitHub CI at 217d7c6: `scripts/check.sh` and the browser tests in WebKit both passed.
 - Validation pass 10 at 217d7c6 (fresh-context subagent): 0 blocking, 1 actionable, 2 notes. All were fixed at 0929396, notes included. With 0 blocking after pass 8, the soft pass limit ended the loop here, so no validation pass covered those last fixes. All 103 browser tests and 11 unit tests passed on them.
+- GitHub CI at 0929396: `scripts/check.sh` and the browser tests in WebKit both passed.
+- At the owner's request on 2026-12-29, the copy they use every day was updated from 8261cf9 to 0929396, so the owner's checks under Not tested run on the reviewed version. A backup was taken first. Every stored table was identical before and after the restart (17 tasks, 31 history entries). The earlier program is kept as `~/.local/bin/horizon.8261cf9`.
 
 ### Result
 

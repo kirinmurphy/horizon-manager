@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Finish the validation loop on the open pull request, read CI, then submit the plan for review with /plan-execute.
+next_action: Run /plan-execute to finish the third validation pass at 4703c72, then handle reviewer comments on pull request 4, mark it ready and submit the plan for review.
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]
@@ -220,9 +220,9 @@ CI runs on Linux, so tests put small stand-ins for `launchctl`, `plutil` and `np
 | `--check` with an update waiting | Reports it; no file, process or backup changed |
 | Any run | Output contains none of the made-up task text |
 
-- [ ] `scripts/check.sh` and both GitHub checks pass.
-- [ ] `roborepo` accepts `.roborepo/post-merge.json`: its `validatePostMergeFile` reports no errors.
-- [ ] On the Mac, `HORIZON_TEST_REAL_LAUNCHD=1 node --test scripts/update-installed.test.mjs` passes: one normal update and one failed upgrade against the real `launchctl`, with a throwaway login item name, home folder and port.
+- [x] `scripts/check.sh` and both GitHub checks pass.
+- [x] `roborepo` accepts `.roborepo/post-merge.json`: its `validatePostMergeFile` reports no errors.
+- [x] On the Mac, `HORIZON_TEST_REAL_LAUNCHD=1 node --test scripts/update-installed.test.mjs` passes: one normal update and one failed upgrade against the real `launchctl`, with a throwaway login item name, home folder and port.
 
 ## Post-merge checks
 
@@ -291,3 +291,9 @@ The longest run stays at 8 minutes 15 seconds.
 - [x] A failed `launchctl print` could be taken for an answer while stopping Horizon — fixed (d0b6993)
 - [x] No test for Horizon not starting again after a swap that failed before anything was replaced — fixed (d0b6993)
 - [x] README recovery steps could put the data back while leaving the faulty new program in place — fixed (4703c72)
+
+### Verification
+
+- CI: both GitHub checks passed at 4703c72
+- On the Mac at d0b6993: 26 of 26 update tests passed, including both real `launchctl` cases. Only the README changed after that
+- Validation: passes 1 and 2 had findings, all fixed. Pass 3, at 4703c72, was started and has no recorded result yet

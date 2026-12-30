@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Approved. Merge pull request 4 on GitHub, then run /plan-close, which updates the real installed Horizon for the first time.
+next_action: Merged, and the real Horizon is updated. The owner opens http://localhost:8790 and says whether their tasks look the same as before; then /plan-close finishes.
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]
@@ -226,7 +226,7 @@ CI runs on Linux, so tests put small stand-ins for `launchctl`, `plutil` and `np
 
 ## Post-merge checks
 
-- [ ] The first real update works. Run `roborepo delivery update-main`, then `node scripts/update-installed.mjs --check` in the primary checkout, and note the counts it reports. Then run `/plan-close`, which runs the script. Expected: the post-merge step succeeds, `go version -m ~/.local/bin/horizon` shows the current `main` commit or one with no program changes since, and task and history counts are not lower. Needs the merge: the closing command reads its list from `origin/main`.
+- [x] The first real update works. Run `roborepo delivery update-main`, then `node scripts/update-installed.mjs --check` in the primary checkout, and note the counts it reports. Then run `/plan-close`, which runs the script. Expected: the post-merge step succeeds, `go version -m ~/.local/bin/horizon` shows the current `main` commit or one with no program changes since, and task and history counts are not lower. Needs the merge: the closing command reads its list from `origin/main`. — Verified by agent 2026-12-30 at 5eef7e57d34cf90d94da60c6e9b2100d7610cab5: `roborepo delivery post-merge --plan 1y5gy448`, with `--check` and `go version -m` before and after → updated from 0929396 to 5eef7e5, built without uncommitted edits; 18 tasks and 38 history entries both before and after; Horizon answers its health check and no database copy was left behind
 - [ ] Horizon looks right to the owner after that update. Open `http://localhost:8790`. Expected: the same tasks as before. Needs the merge: the installed copy is updated only after landing. Needs a person: only the owner can recognize their real tasks.
 
 ## Documentation impact
@@ -281,6 +281,10 @@ The longest run stays at 8 minutes 15 seconds.
 | Require the new backup to be in the login item's data directory before stopping Horizon | Trust the login item | It proves that the database about to be copied is the one in use |
 | Put the data back when the schema version or the table structure differs at all, not only when the version is newer | Only when newer; or start the previous program and try the earlier data if it fails | The previous program expects exactly the schema it left. A second try would take the longest run past 9 minutes |
 | Build with `-trimpath` | A plain build | The temporary folder's name stays out of the program, and builds reuse the cache |
+
+## Verification
+
+- Absorbing commit: 5eef7e57d34cf90d94da60c6e9b2100d7610cab5
 
 ## Review
 

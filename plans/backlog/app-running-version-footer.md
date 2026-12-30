@@ -15,13 +15,14 @@ case_study: skip
 
 Merged changes now reach the owner's installed Horizon automatically, but nothing on the page says whether that has happened. The owner has to ask.
 
-This plan gives every change to the program a version number and shows it, with a date, in a quiet footer on the page. The agent making a change chooses the number, so the owner never has to. An automatic check catches a change that forgot to raise it.
+This plan gives every change to the program a version number and shows it, with a date, in a quiet footer on the page. Numbering starts at 0.1.1 and stays below 1.0.0 while Horizon is in beta. The agent making a change chooses the number, so the owner never has to; only the move to 1.0.0 is the owner's call. An automatic check catches a change that forgot to raise it.
 
 ## Goals
 
 - The owner can tell which version is running by looking at the page.
 - The number says how large the latest change was: breaking, a feature, or a fix.
 - The owner is never asked for a version number, and can overrule one before merging.
+- A version below 1.0.0 means beta. 1.0.0 means that the owner considers Horizon ready for production.
 - A change to the program cannot pass its checks without a new version, and two changes cannot take the same one.
 - A page left open during an update says so and offers to reload.
 
@@ -62,9 +63,9 @@ The priority lists and topics plan (`t4k9w2zb`, pull request 5) rewrites `App.ts
 ### What the owner sees
 
 ```text
- Version 2.1.0 · December 30                            normal
- Now running 2.2.0. [Reload]                            left open during an update
- Development build of 2.1.0                             built with uncommitted edits
+ Version 0.1.1 · December 30                            normal
+ Now running 0.2.0. [Reload]                            left open during an update
+ Development build of 0.1.1                             built with uncommitted edits
 ```
 
 The date is written out, such as “December 30”, and never as “today” or a weekday. `web/src/labels.ts` already finds the day of an instant in a time zone (`dateIn`); the footer's wording joins it there.
@@ -94,20 +95,12 @@ flowchart LR
 `internal/version/CHANGES.md` holds one entry per version, newest first, under a line that points to the rules in `AGENTS.md`. The program embeds this file, and its version is the first entry's number.
 
 ```markdown
-## 2.1.0
+## 0.1.1
 
-Feature: the page shows which version is running and when it was merged.
-
-## 2.0.0
-
-Breaking: priority lists and topics replace the dated cards.
-
-## 1.0.0
-
-Feature: Horizon v1 on phone and desktop.
+Fix: the page shows which version is running and when it was merged. This is the first numbered version, and includes everything merged before it.
 ```
 
-The file starts with these entries. `1.0.0` is the first merged version, pull request 5 is breaking by the rules below, and this plan's own change is a feature. The unused `version` field leaves `web/package.json` and its lock file, so there is one version to maintain.
+The file starts with this one entry. The owner chose 0.1.1 both for what is already merged and for this change, so one entry covers both, including pull request 5, which merges first. Changes merged before it get no numbers of their own. The unused `version` field, which says `1.0.0`, leaves `web/package.json` and its lock file, so there is one version to maintain.
 
 The file is under `internal/`, so it is program source. Raising the version alone would therefore also update the installed copy.
 
@@ -117,11 +110,13 @@ The agent making the change adds the entry in the same pull request, without ask
 
 | Level | Number | Use it when |
 | --- | --- | --- |
-| Breaking | First number up, others to 0 | Something the owner relies on is removed or works differently enough that they must relearn it, or a setting, command or address they use must change |
+| Breaking | During the beta: second number up, third to 0. From 1.0.0: first number up, others to 0 | Something the owner relies on is removed or works differently enough that they must relearn it, or a setting, command or address they use must change |
 | Feature | Second number up, third to 0 | The owner can do or see something considerable that they could not before |
 | Fix | Third number up | Anything else that changes the program: fixes, tweaks, small additions, tidying, dependencies |
 
 - When several levels apply, the highest one wins.
+- Below 1.0.0, a breaking change and a feature raise the same number. The entry's line still says which it was.
+- Only the owner decides that Horizon leaves beta. When they do, the entry is `1.0.0` and its line starts with “Release:”. An agent never chooses it, and never asks for it because of a breaking change.
 - A database upgrade is not breaking by itself, because Horizon converts the data. What the owner notices decides the level.
 - A change that touches no program source, such as documents or scripts, gets no entry.
 
@@ -138,7 +133,9 @@ A one-line `CLAUDE.md` imports `AGENTS.md`, because Claude Code reads that name.
 | No program source changed | Pass |
 | Only `CHANGES.md` changed, with the same first version | Pass, so wording can be corrected |
 | Program source changed and the first version did not | Fail, and point to `AGENTS.md` |
-| A new first version | Pass only if it is exactly one step above the base's version, at the level its line names, with the base's version next below it |
+| A new first version, other than `1.0.0` | Pass only if it is exactly one step above the base's version, at the level its line names, with the base's version next below it |
+| The first version is `1.0.0` and the base is below it | Pass only if its line starts with “Release:”, with the base's version next below it |
+| A line starts with “Release:” on any other version | Fail |
 | A merged change is taken back, which would also remove its entry | Fail until the removed entry is restored and a new one is added above it. Numbers never go down or get used again |
 | The base has no `CHANGES.md` | Pass once the file is well formed |
 
@@ -165,7 +162,7 @@ The stamp already exists and the build command does not change. Tried with Go 1.
 A new package, `internal/version`, embeds `CHANGES.md` and reads the build stamp with `debug.ReadBuildInfo`. `cmd/horizon` passes the result to `httpapi.Config`, and `GET /api/health` returns it beside the service name:
 
 ```json
-{ "service": "horizon", "version": "2.1.0", "commit": "5eef7e5…", "mergedAt": "2026-12-30T06:30:05Z", "development": false }
+{ "service": "horizon", "version": "0.1.1", "commit": "5eef7e5…", "mergedAt": "2026-12-30T06:30:05Z", "development": false }
 ```
 
 `commit` and `mergedAt` are left out when there is no stamp. The service name stays, because the update script depends on it.
@@ -190,6 +187,8 @@ A build of an unmerged commit looks like a release, dated by that commit. The st
 | --- | --- | --- |
 | User decision: major.minor.patch | The last merged pull request's number, which needs no upkeep | It shows how large a change was |
 | User decision: the agent chooses the number | Ask the owner each time | The owner does not want to decide it |
+| User decision: start at 0.1.1, for what is merged and for this change | Start at 1.0.0 for Horizon v1 and count pull request 5 as 2.0.0 | Horizon is in beta. 1.0.0 is kept for when it is ready for production |
+| Worked out from that: a breaking change raises the second number during the beta | Let it reach 1.0.0 | 1.0.0 would no longer mean ready for production |
 | User decision: the date is the merge date | The day the copy was installed | It is already in the program and cannot drift |
 | Worked out while planning: raise it in the pull request | Raise it when the change is closed | The owner sees it before merging, and closing would need another commit on `main` |
 | Worked out while planning: a list of entries | A file holding only the number | Two pull requests with the same number would merge without a conflict |
@@ -198,7 +197,7 @@ A build of an unmerged commit looks like a release, dated by that commit. The st
 
 ### 1. Version and check
 
-- [ ] Add `internal/version` with `CHANGES.md`, its first entries, and the code that reads the version and build stamp.
+- [ ] Add `internal/version` with `CHANGES.md`, its first entry, and the code that reads the version and build stamp.
 - [ ] Move the program source list to `scripts/program-sources.mjs`, and import it in `scripts/update-installed.mjs`. Make the setup in `scripts/update-installed.test.mjs` copy both files into its test repository; today it copies only the update script.
 - [ ] Add `scripts/check-version.mjs` and `scripts/check-version.test.mjs`. Run the test from `scripts/check.sh`.
 - [ ] Add the pull request step to the `check` job in `.github/workflows/check.yml`, with a checkout depth of 2. The WebKit job does not need it.
@@ -225,7 +224,7 @@ Tests use disposable directories, made-up tasks and other ports. None contacts p
 | The version is the number of the first entry in `CHANGES.md` | `internal/version` |
 | A clean stamp gives a commit and date; an edited or missing one gives a development build | `internal/version` |
 | `GET /api/health` returns the configured version and still names the service | `internal/httpapi` |
-| Every row of the check's table, plus a new file not yet added to Git, a malformed entry, a skipped number, a level that does not match, and a missing older entry | `scripts/check-version.test.mjs`, in throwaway repositories |
+| Every row of the check's table, plus a new file not yet added to Git, a malformed entry, a skipped number, a level that does not match, a missing older entry, a breaking change below and above 1.0.0, and 1.0.0 with and without “Release:” | `scripts/check-version.test.mjs`, in throwaway repositories |
 | The installed copy still updates, and still ignores changes to tests and documents | `scripts/update-installed.test.mjs` |
 | The date's wording: the planning time zone near midnight, and the year only for an earlier year | `web/src/labels.test.ts` |
 | Every entry in the real `CHANGES.md` can be read | `internal/version` |

@@ -466,6 +466,7 @@ None.
 - [x] A "More time" date is dropped when the task is saved, and is saved over a newer date from another device — fixed (ee164d2)
 - [x] "More time" suggests an earlier day than a wait that still counts would ask on, so accepting it shortens the wait — fixed (75a33ee)
 - [x] A task completed from Now leaves its completed list once the task after it is completed the same day — fixed (75a33ee)
+- [x] On a phone, a long task or topic name squeezes the Close button of its menu until the word breaks — fixed (6970e57)
 
 ### Verification
 
@@ -484,3 +485,6 @@ None.
 - GitHub checks passed at 79c11f4.
 - Validation pass 7 at ee164d2 (fresh-context subagent): no blocking findings, two actionable, above. Its three notes were also fixed in 75a33ee: keyboard focus lost while editing a yearly date, an odd history line for a task that leaves Now, and no history of a deadline that the conversion made from a card's day. Left as it is: a task completed from Now also leaves that list if the task after it is removed or loses its deadline the same day; its own list still shows it.
 - GitHub checks passed at ee164d2.
+- Validation pass 8 at 75a33ee (fresh-context subagent): no blocking findings, one actionable, above. Its two notes were also fixed in 6970e57: an inaccurate comment, and no history of a topic's task that the conversion also put in Now. That pass converted 80 random old databases and ran 40 random action sequences with 428 undos, all correct.
+- GitHub checks passed at 75a33ee.
+- The validation loop ended at the soft limit of 8 passes. No pass had a blocking finding. The fixes in 6970e57 were not validated by another pass: the Close button, the two notes, and a fix for keyboard focus that was sometimes lost after saving a yearly date (4 of 60 runs before, 0 of 60 after).

@@ -232,15 +232,14 @@ test("the keyboard never lands behind the title or the add box of a long topic",
   const start = { Tab: "Complete Errand 1", "Shift+Tab": "Actions for Errand 30" };
   for (const key of ["Tab", "Shift+Tab"] as const) {
     await page.getByRole(key === "Tab" ? "checkbox" : "button", { name: start[key], exact: true }).focus();
-    const hidden: string[] = [];
     let rows = 0;
     for (let at = await focused(); at; at = await focused()) {
       rows++;
-      if (!at.seen) hidden.push(at.name ?? "");
+      // The browser can take a moment to scroll to it.
+      if (!at.seen) await expect.poll(async () => (await focused())?.seen, { message: `${key} to ${at.name}` }).toBe(true);
       await page.keyboard.press(key);
     }
     expect(rows, key).toBe(90);
-    expect(hidden, key).toEqual([]);
   }
 });
 

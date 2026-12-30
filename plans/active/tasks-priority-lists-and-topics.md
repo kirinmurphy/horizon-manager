@@ -462,6 +462,8 @@ None.
 - [x] Deleting a topic does not say that records kept from an import, and exports, may still hold its name — fixed (700e165)
 - [x] On a slow connection, moving a task twice in an open topic is refused as another device's change — fixed (929dd5c)
 - [x] A chain whose first task is itself waiting is listed flat instead of each task under the one it waits for — fixed (79c11f4)
+- [x] Archiving a topic with "Remove them" also removes tasks added on another device after the question was asked — fixed (ee164d2)
+- [x] A "More time" date is dropped when the task is saved, and is saved over a newer date from another device — fixed (ee164d2)
 
 ### Verification
 
@@ -476,3 +478,5 @@ None.
 - GitHub checks passed at 700e165.
 - Validation pass 5 at 929dd5c (fresh-context subagent): no blocking findings, one actionable, above. Two of its notes were also fixed in 79c11f4: no sign that an open topic could not be loaded again, and outdated help for `import --date`, which now only records the day. One was left: text typed but not added to a topic that another device archives leaves the screen until the topic is restored.
 - GitHub checks passed at 929dd5c.
+- Validation pass 6 at 79c11f4 (fresh-context subagent): no blocking findings, two actionable, above. Its two notes were also fixed in ee164d2: text typed for a topic was hidden when the topic moved to the other list, and the README did not say that topics can be dragged.
+- GitHub checks passed at 79c11f4.

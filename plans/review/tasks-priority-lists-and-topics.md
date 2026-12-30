@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Answer the questions under Open questions about making each list one flat list, then run /plan-review on this plan so that it can change the requirements and send the plan back to be built.
+next_action: Run /plan-review on this plan to agree the flat list described under Open questions, so that it can change the requirements and send the plan back to be built.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -447,20 +447,26 @@ Made while building. Each could be changed later without converting data again, 
 
 ## Open questions
 
-After trying the new screens, the owner asked for each list to be as close as possible to one flat list. This changes what the plan requires, not only how it looks, so it waits for the owner's agreement in `/plan-review`. It blocks the five open findings under Review.
+After trying the new screens, the owner asked for each list to be as close as possible to one flat list, then made clear that only the organization should change: rows, highlighting and folding keep the rules the dated cards had. This changes what the plan requires, so it waits for the owner's agreement in `/plan-review`. It blocks the five open findings under Review.
 
 | Part of this plan | Says now | Requested |
 | --- | --- | --- |
-| Close deadlines | A separate Due soon list, by date, which cannot be reordered | One list. Tasks only show their date, and urgent ones are highlighted and come first |
+| Close deadlines | A separate Due soon list, by date | One list. The date shows on the row |
 | What the owner sees | Topics are rows above the tasks, with an order of their own | Topics and tasks share one order. This changes stored positions and the conversion |
 | Topics | A topic opens inside the tab, with a way back | It opens in a popup |
-| What the owner sees | Headings for each part of a list | No “Your list” or “Completed today” headings |
+| What the owner sees | Headings for each part of a list | No headings |
 
-Still to decide:
+The dated cards already had a rule for the rest, so nothing else is open:
 
-1. **What is urgent.** Options: only overdue, due today, or highlighted by the owner, as highlighting works today; or everything inside the seven-day window. Recommended: the first, because a week of highlighted tasks makes the list busy again. Tasks from other lists that are due within the window would still join Now, unhighlighted.
-2. **Check-ins and finished waits.** Options: one plain row each, with the answers shown when it is opened; or remove check-ins. Recommended: one plain row.
-3. **Waiting tasks.** Options: dimmed rows at the end of the same list, or the folded line there is now. Recommended: dimmed rows.
+| Question | Rule of the dated cards, kept |
+| --- | --- |
+| What is highlighted and comes first | Tasks the owner highlighted, and those overdue, due today, or due at a time within 12 hours |
+| Where tasks of other lists go in Now | After its own tasks, as a week listed the tasks of its days, unless highlighted |
+| Waiting tasks | One folded line, “N waiting on something else” |
+| Completed tasks | Struck through at the end, without a heading |
+| Check-ins and finished waits | One folded line each, which opens to show the answers |
+
+New with topics: a ring in place of the checkbox, black for what is left and green for what is done.
 
 ## Review
 

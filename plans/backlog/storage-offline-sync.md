@@ -1,8 +1,8 @@
 ---
 id: xk8h19n5
-next_action: After Horizon v1 works on the iPhone, test disconnecting from the Mac and choose which task details to retain on the phone.
+next_action: After Horizon opens on the iPhone (plan p7r4m2qd), test disconnecting from the Mac and choose which task details to retain on the phone.
 blocked_by: []
-depends_on: [6259697e]
+depends_on: [6259697e, p7r4m2qd]
 related: []
 reviewed_commit: 98fe5704b8b6c0b8a882dd5c7699f1176238a13d
 worktree:
@@ -22,7 +22,7 @@ When the Mac sleeps or the private connection drops, the owner can still add tas
 
 ## Current state
 
-The repository contains the Python API in `horizon/api.py`. Its create and complete operations provide examples of existing task behavior. This follow-up depends on Horizon v1 on phone and desktop (6259697e), which plans a React and TypeScript progressive web app (PWA) and a Go service backed by SQLite. Recheck the actual API after v1 lands.
+The repository contains the Python API in `horizon/api.py`. Its create and complete operations provide examples of existing task behavior. This follow-up depends on Horizon v1 on phone and desktop (6259697e), which plans a React and TypeScript progressive web app (PWA) and a Go service backed by SQLite, and on Use Horizon from your phone over a private connection (p7r4m2qd), which puts that app on the iPhone. Recheck the actual API after v1 lands.
 
 V1 requires a connection for saves and keeps unsaved text only while the page stays open. This plan changes that storage boundary for the iPhone after v1 ships. Desktop editing stays online. Other offline actions, such as deleting tasks or changing dependencies, are outside this scope.
 

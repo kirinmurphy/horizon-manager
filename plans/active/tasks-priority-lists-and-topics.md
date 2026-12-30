@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Build step 7, Flat lists, then run the Validation Loop over it.
+next_action: Run the Validation Loop over the flat lists (step 7, built and pushed), then hand off the pull request and submit.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -359,10 +359,10 @@ Notes come first because they depend on nothing else. The browser tests for date
 
 ### 7. Flat lists
 
-- [ ] Topics and tasks share one stored order in Soon and Eventually, also after conversion and import
-- [ ] A close date adds a task to the end of Now instead of a Due soon list
-- [ ] Lists without headings, folded reminders, topic rings, and topics in a popup
-- [ ] README describes the flat lists
+- [x] Topics and tasks share one stored order in Soon and Eventually, also after conversion and import
+- [x] A close date adds a task to the end of Now instead of a Due soon list
+- [x] Lists without headings, folded reminders, topic rings, and topics in a popup
+- [x] README describes the flat lists
 
 ## Validation
 
@@ -480,11 +480,11 @@ None.
 - [x] "More time" suggests an earlier day than a wait that still counts would ask on, so accepting it shortens the wait — fixed (75a33ee)
 - [x] A task completed from Now leaves its completed list once the task after it is completed the same day — fixed (75a33ee)
 - [x] On a phone, a long task or topic name squeezes the Close button of its menu until the word breaks — fixed (6970e57)
-- [ ] Owner: the “Your list” and “Completed today” headings make a list busy; remove them
-- [ ] Owner: tasks with a close date should not be a separate list; show the date on the row, and highlight and put first what is urgent
-- [ ] Owner: it is not clear what “Any news on …?” is for, and it takes more room than a task
-- [ ] Owner: topics and tasks should share one order in Soon and Eventually; a topic shows a ring, black for what is left and green for what is done, closed when all its tasks are done
-- [ ] Owner: a topic should open in a popup instead of inside the tab
+- [x] Owner: the “Your list” and “Completed today” headings make a list busy; remove them — fixed (f129825)
+- [x] Owner: tasks with a close date should not be a separate list; show the date on the row, and highlight and put first what is urgent — fixed (f129825)
+- [x] Owner: it is not clear what “Any news on …?” is for, and it takes more room than a task — fixed (f129825)
+- [x] Owner: topics and tasks should share one order in Soon and Eventually; a topic shows a ring, black for what is left and green for what is done, closed when all its tasks are done — fixed (f129825)
+- [x] Owner: a topic should open in a popup instead of inside the tab — fixed (f129825)
 
 ### Verification
 
@@ -515,3 +515,4 @@ None.
 - A slow screen update could give keyboard focus to a list's heading instead of the button just used; fixed in ac2011b. The new test failed 5 of 5 times before the fix and passed 20 of 20 after it.
 - At e8956e5: all Go tests, 52 web unit tests, and 131 browser tests run twice, passed. No further validation pass ran on the changes since pass 8.
 - GitHub: "Everything in scripts/check.sh" and "Browser tests in WebKit" both passed at e8956e5, which merges cleanly with main.
+- Flat lists at f129825: Go, Python (85), web unit (52), browser (139, in Chromium) and updater (29) tests passed on the owner's Mac. The demo with made-up tasks was compared with the approved mock-ups in light and dark, on a phone and a desktop: rows, order, highlighting, rings and the popup match. The popup's box for adding a task sat too high and was fixed in the same commit.

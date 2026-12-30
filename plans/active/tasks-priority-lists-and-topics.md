@@ -448,3 +448,16 @@ Made while building. Each could be changed later without converting data again, 
 ## Open questions
 
 None.
+
+## Review
+
+### Findings
+
+- [x] An address right after a label or dash in a note is not a link — fixed (6b36ea6)
+- [x] README says imported tasks can wait; the importer never makes one — fixed (6b36ea6)
+
+### Verification
+
+- Validation pass 1 at 0cd98a7 (fresh-context subagent): no blocking findings, two actionable, both above. Its three notes were also fixed in 6b36ea6: a dropped link that never freed its task after converting, removed tasks offered as replacements, and a misleading name in tests.
+- That pass built 60 databases with the old code from random actions and converted them. All counts, texts, deadlines and earlier history were kept.
+- GitHub checks passed at 0cd98a7, including browser tests in WebKit.

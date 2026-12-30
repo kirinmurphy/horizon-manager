@@ -350,15 +350,13 @@ func (m *mapper) topicHome(name string, list planner.HomeKind, active bool) plan
 		}
 	}
 	if topic == nil {
-		topic = &planner.Topic{ID: store.NewID(), Name: name, List: cmp.Or(list, planner.Soon), Position: len(m.state.Topics), Archived: true}
+		topic = &planner.Topic{ID: store.NewID(), Name: name, List: list, Position: len(m.state.Topics), Archived: true}
 		m.state.Topics[topic.ID] = topic
 	}
-	if active {
-		if topic.Archived || list == planner.Soon {
-			topic.List = list
-		}
-		topic.Archived = false
+	if topic.List == "" || list == planner.Soon {
+		topic.List = list
 	}
+	topic.Archived = topic.Archived && !active
 	return planner.Home{Kind: planner.InTopic, TopicID: topic.ID}
 }
 
@@ -368,6 +366,8 @@ func (m *mapper) orderTasks() {
 	// A list's topics go above its tasks, in the one order they share. They were
 	// numbered as they were found.
 	for _, t := range m.state.Topics {
+		// Lists with only finished work can have been placed nowhere.
+		t.List = cmp.Or(t.List, planner.Soon)
 		h := planner.Home{Kind: t.List}
 		ends[h] = max(ends[h], t.Position+1)
 	}

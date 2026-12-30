@@ -1,6 +1,9 @@
 package planner
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // row is one line of a list's order: a task, or a topic of Soon or Eventually.
 type row struct {
@@ -58,10 +61,11 @@ func (p *Planner) shownRows(h Home) []row {
 			out = append(out, r)
 		}
 	}
-	lit := func(r row) bool { return r.task != nil && p.highlighted(r.task) }
-	sort.SliceStable(out, func(i, j int) bool { return lit(out[i]) && !lit(out[j]) })
+	sort.SliceStable(out, func(i, j int) bool { return p.lit(out[i]) && !p.lit(out[j]) })
 	return out
 }
+
+func (p *Planner) lit(r row) bool { return r.task != nil && p.highlighted(r.task) }
 
 func (p *Planner) endOf(h Home) int {
 	end := 0
@@ -91,14 +95,22 @@ func (p *Planner) putBefore(h Home, id, beforeID string) error {
 	if err != nil {
 		return err
 	}
-	// The rows the owner sees swap places among themselves. Every other row of the
-	// list keeps its own: waiting, finished or archived.
-	next := 0
-	for i, r := range p.rows(h) {
-		if indexOf(shown, r.id()) >= 0 {
-			r = order[next]
-			next++
-		}
+	// Only this row moves in the stored order, next to one that is highlighted or
+	// not as it is. Beside another kind, display order says nothing about places.
+	at, moved := indexOf(order, id), shown[from]
+	alike := func(i int) bool { return i >= 0 && i < len(order) && p.lit(order[i]) == p.lit(moved) }
+	rest := p.rows(h)
+	rest = slices.Delete(rest, indexOf(rest, id), indexOf(rest, id)+1)
+	var to int
+	switch {
+	case alike(at + 1):
+		to = indexOf(rest, order[at+1].id())
+	case alike(at - 1):
+		to = indexOf(rest, order[at-1].id()) + 1
+	default:
+		return nil
+	}
+	for i, r := range slices.Insert(rest, to, moved) {
 		*r.positionIn(h) = i
 	}
 	return nil

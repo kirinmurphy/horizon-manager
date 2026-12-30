@@ -211,10 +211,11 @@ func (p *Planner) reorder(c Command) (string, error) {
 	}
 	place := func() int { return indexOf(p.shownRows(h), t.ID) + 1 }
 	from := place()
+	// Its place depends on whether it is highlighted there.
+	p.setCircled(t, c.Circled)
 	if err := p.putBefore(h, t.ID, c.BeforeID); err != nil {
 		return "", err
 	}
-	p.setCircled(t, c.Circled)
 	p.record(t.ID, "reordered", Owner, Event{Data: map[string]any{"from": from, "to": place()}})
 	return t.ID, nil
 }

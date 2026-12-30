@@ -173,6 +173,32 @@ test("dialogs opened from a topic return to it", async ({ horizon, desktop }) =>
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("a link dropped in a topic asks nothing once the topic is closed", async ({ horizon, desktop }) => {
+  const { tasks } = await horizon.topic("Trip", "soon", "Alpha", "Bravo");
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/api/tasks/${tasks[0]}`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(`**/api/tasks/${tasks[0]}`);
+  const rows = list(page, "Trip", "To do");
+  await drag(page, rows.nth(1), rows.nth(0), 0.4);
+  await asked;
+  await page.keyboard.press("Escape");
+  await expect(card(page, "Trip")).toHaveCount(0);
+  const answered = page.waitForResponse(`**/api/tasks/${tasks[0]}`);
+  release();
+  await answered;
+  // The question would open with the next frame.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("a long topic scrolls while the box that adds to it stays in reach", async ({ horizon, phone, desktop }) => {
   const names = Array.from({ length: 30 }, (_, i) => `Errand ${i + 1}`);
   await horizon.topic("Trip", "soon", ...names);

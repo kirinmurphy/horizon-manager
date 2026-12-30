@@ -322,6 +322,44 @@ func TestTopicsAndTasksShareOneOrder(t *testing.T) {
 	equal(t, "no longer highlighted", order(), []string{first, second, trip.TopicID, shed.TopicID})
 }
 
+func TestReorderingMovesNothingElse(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	a, b, c := r.add(inSoon, "A"), r.add(inSoon, "B"), r.add(inSoon, "C")
+	x, y := r.newTopic("X", planner.Soon).TopicID, r.newTopic("Y", planner.Soon).TopicID
+	order := func() []string { return r.list(inSoon).Order }
+	mark := func(id string, on bool) { r.on(id, planner.Command{Type: "mark", Circled: &on}) }
+	reorder := func(c planner.Command) {
+		c.ListRev = r.list(inSoon).Rev
+		if c.TaskID != "" {
+			c.Type, c.Home = "reorder", &inSoon
+		} else {
+			c.Type = "reorder_topic"
+		}
+		r.do(c)
+	}
+	mark(b, true)
+	mark(c, true)
+	equal(t, "highlighted", order(), []string{b, c, a, x, y})
+	reorder(planner.Command{TopicID: y, BeforeID: x})
+	equal(t, "a topic moved", order(), []string{b, c, a, y, x})
+	// To go last among the highlighted is to go before the first of the rest.
+	reorder(planner.Command{TaskID: b, BeforeID: a})
+	equal(t, "last of the highlighted", order(), []string{c, b, a, y, x})
+	reorder(planner.Command{TaskID: a, BeforeID: b, Circled: ptr(true)})
+	equal(t, "highlighted by moving", order(), []string{c, a, b, y, x})
+	reorder(planner.Command{TaskID: c, BeforeID: y, Circled: ptr(false)})
+	equal(t, "first of the rest", order(), []string{a, b, c, y, x})
+	mark(a, false)
+	mark(b, false)
+	equal(t, "no highlights", order(), []string{a, b, c, y, x})
+
+	mark(b, true)
+	reorder(planner.Command{TopicID: x})
+	reorder(planner.Command{TopicID: x, BeforeID: y})
+	mark(b, false)
+	equal(t, "a highlighted task back in its place", order(), []string{a, b, c, x, y})
+}
+
 func TestArchivingATopicAsksAboutOpenTasks(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	topic := r.newTopic("Fictional trip", planner.Eventually)

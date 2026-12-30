@@ -58,6 +58,7 @@ function Planner({ board }: { board: Board }) {
   const [active, setActive] = useState<Tab>("now");
   const [topicId, setTopicId] = useState<string | null>(null);
   const topic = topicsOf(board).find(({ id }) => id === topicId) ?? null;
+  const shownTopic = useRef<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const showing = useRef<Overlay | null>(null);
   const open = useCallback((next: Overlay | null) => {
@@ -79,9 +80,12 @@ function Planner({ board }: { board: Board }) {
     onTopicList: (topic, list) => void topicActions.move(topic, list),
     onLink: (task, prereqId) => {
       const openNext = opener();
+      const from = shownTopic.current;
       // The board does not list everything a row can stand for, such as a topic's tasks.
       api.task(prereqId).then(
-        (prereq) => openNext({ kind: "link", task, prereq: prereq.task }),
+        (prereq) => {
+          if (shownTopic.current === from) openNext({ kind: "link", task, prereq: prereq.task });
+        },
         () => notify({ text: "Horizon could not be reached, so nothing was linked." }),
       );
     },
@@ -96,11 +100,10 @@ function Planner({ board }: { board: Board }) {
 
   // A topic that goes away while it is open, such as to the archive, must not open
   // by itself when it returns.
-  const wasShown = useRef<string | null>(null);
   const shownId = topic?.id ?? null;
   useEffect(() => {
-    const left = wasShown.current;
-    wasShown.current = shownId;
+    const left = shownTopic.current;
+    shownTopic.current = shownId;
     if (left && !shownId) setTopicId((id) => (id === left ? null : id));
   }, [shownId]);
 

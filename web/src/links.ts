@@ -50,14 +50,18 @@ const OTHER: LinkKind = {
 
 const ADDRESS = /(?<![\p{L}\p{N}/.]|(?:javascript|vbscript|data|blob|file|view-source):)https?:\/\/[^\s<>"“”«»]+/giu;
 
-/** Text in which underscores started emphasis on its last line and have not ended it. */
-const OPEN_EMPHASIS = /(?:^|[^\p{L}\p{N}_])_+(?!\s)(?:(?!_(?:$|[^\p{L}\p{N}_]))[^\n])*$/u;
+/** Where underscores start emphasis, or where they or the line end it. */
+const EMPHASIS = /(?<start>(?<![\p{L}\p{N}_])_+(?![\s_]))|(?<!_)_+(?=https?:\/\/|[^\p{L}\p{N}_]|$)|\n/giu;
 
 /** The links in a note, in the order they appear, each address once. */
 export function linksIn(note: string): NoteLink[] {
   const links = new Map<string, NoteLink>();
+  const marks = [...note.matchAll(EMPHASIS)];
+  let isEmphasized = false;
+  let passed = 0;
   for (const { 0: found, index } of note.matchAll(ADDRESS)) {
-    const address = withoutPunctuation(found, OPEN_EMPHASIS.test(note.slice(0, index)));
+    for (let mark = marks[passed]; mark && mark.index < index; mark = marks[++passed]) isEmphasized = mark.groups?.start !== undefined;
+    const address = withoutPunctuation(found, isEmphasized);
     if (!URL.canParse(address)) continue;
     const url = new URL(address);
     if (links.has(url.href)) continue;

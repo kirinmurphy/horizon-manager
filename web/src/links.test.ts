@@ -64,6 +64,12 @@ test("an underscore at the end is part of an address unless it closes emphasis",
   expect(addresses("_See https://example.com/a_\n_Then_ https://example.com/b_")).toEqual(["https://example.com/a", "https://example.com/b_"]);
 });
 
+test("a note full of underscores and addresses is read at once", () => {
+  const start = performance.now();
+  expect(addresses(`${"_".repeat(2000)} x_ ${"https://example.com ".repeat(140)}`)).toEqual(["https://example.com/"]);
+  expect(performance.now() - start).toBeLessThan(300);
+});
+
 test("links keep their order, each address once, and show the site they open", () => {
   const links = linksIn("https://youtu.be/a\nhttps://example.com/\nhttps://youtu.be/a\nhttps://bank.example@example.org/x");
   expect(links.map((link) => link.label)).toEqual(["youtu.be/a", "example.com", "example.org/x"]);

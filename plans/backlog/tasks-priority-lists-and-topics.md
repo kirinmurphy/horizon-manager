@@ -272,7 +272,7 @@ Removed with the dated cards: carrying forward, the “keep this?” questions, 
 
 The next schema steps in `internal/store/schema.go` convert the owner's database when the new version first opens it. Horizon already makes a backup before any upgrade and applies the steps in one transaction.
 
-Today each step is SQL text. The conversion needs the current time for history entries and must match project names in any alphabet, which SQLite's `lower()` cannot do. A step can therefore also be a Go function that receives the transaction and the current time. `migrate` takes that time from each caller, including `RestoreTo`, which recovers a backup without an open store. It compares cards with the stored `last_date`, the latest planning day Horizon processed.
+Today each step is SQL text. The conversion needs the current time for history entries and must match project names in any alphabet, which SQLite's `lower()` cannot do. A step can therefore also be a Go function that receives the transaction and the current time. `migrate` takes that time from each caller, including `RestoreTo`, which recovers a backup without an open store. The conversion compares cards with the stored `last_date`, the latest planning day Horizon processed.
 
 | Existing record | Becomes |
 | --- | --- |

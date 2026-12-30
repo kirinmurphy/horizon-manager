@@ -486,6 +486,8 @@ None.
 - [x] Owner: topics and tasks should share one order in Soon and Eventually; a topic shows a ring, black for what is left and green for what is done, closed when all its tasks are done — fixed (f129825)
 - [x] Owner: a topic should open in a popup instead of inside the tab — fixed (f129825)
 - [x] In a long topic, the Tab key puts keyboard focus on tasks hidden behind the popup's title or its add box — fixed (31b5470)
+- [x] The folded line of a held-up task takes up to three lines and cuts off the task's name — fixed (cce8af5)
+- [x] No test covers that imported topics and tasks share one order — fixed (cce8af5)
 
 ### Verification
 
@@ -518,3 +520,5 @@ None.
 - GitHub: "Everything in scripts/check.sh" and "Browser tests in WebKit" both passed at e8956e5, which merges cleanly with main.
 - Flat lists at f129825: Go, Python (85), web unit (52), browser (139, in Chromium) and updater (29) tests passed on the owner's Mac. The demo with made-up tasks was compared with the approved mock-ups in light and dark, on a phone and a desktop: rows, order, highlighting, rings and the popup match. The popup's box for adding a task sat too high and was fixed in the same commit.
 - Flat lists, validation pass 1 at f129825 (fresh-context subagent): no blocking findings, one actionable, above. In 40 random runs with 949 reorders, 717 undone moves and 147 archived and restored topics, every order matched one worked out separately. The new test for the finding failed before the fix; all 140 browser tests passed after it.
+- GitHub checks passed at 31b5470, including browser tests in WebKit.
+- Flat lists, validation pass 2 at 31b5470 (fresh-context subagent): no blocking findings, two actionable, above. Its note was also fixed in cce8af5: a title of three lines still covered a little of what had keyboard focus. The new import test fails when the ordering code is switched off. All 141 browser tests passed after the fixes.

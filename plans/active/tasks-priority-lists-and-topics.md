@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Run /plan-execute to build the new lists, topics, yearly dates and notes, starting with notes on tasks.
+next_action: Check the built lists, topics and yearly dates against the plan, fix what that finds, then move the plan to review.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -319,40 +319,40 @@ Notes come first because they depend on nothing else. The browser tests for date
 
 ### 1. Notes and links
 
-- [ ] Add the note to the task, its schema step, `edit`, the export and the conflict comparison in `web/src/Questions.tsx`.
-- [ ] Add link recognition in `web/src/links.ts` with icons, and show notes in the details and on rows.
+- [x] Add the note to the task, its schema step, `edit`, the export and the conflict comparison in `web/src/Questions.tsx`.
+- [x] Add link recognition in `web/src/links.ts` with icons, and show notes in the details and on rows.
 
 ### 2. Lists, topics and conversion
 
-- [ ] Replace `Card` with `Home`, add topics and their actions, and remove the dated rules from `internal/planner`.
-- [ ] Let a schema step be a Go function, then add the conversion. Test it with made-up records written as SQL text into a database at the current schema.
-- [ ] If `scripts/update-installed.test.mjs` is on `main` by then, update it. It makes a test program by editing the end of the step list in `internal/store/schema.go`, and adds tasks by card. Keep the `tasks` and `events` tables and the counts in `GET /api/data`, which `scripts/update-installed.mjs` reads.
-- [ ] Rework `TestUpgradeFromEveryOlderSchemaKeepsEverything`, which undoes each step with SQL. A conversion cannot be undone that way.
-- [ ] Add topics to the revision lists in `State.Revs` and `prepareRestore`, so that restoring a backup works and old pages cannot match restored topics.
-- [ ] Update storage, history, export and the API addresses.
+- [x] Replace `Card` with `Home`, add topics and their actions, and remove the dated rules from `internal/planner`.
+- [x] Let a schema step be a Go function, then add the conversion. Test it with made-up records written as SQL text into a database at the current schema.
+- [x] If `scripts/update-installed.test.mjs` is on `main` by then, update it (not on `main` when this was built). It makes a test program by editing the end of the step list in `internal/store/schema.go`, and adds tasks by card. Keep the `tasks` and `events` tables and the counts in `GET /api/data`, which `scripts/update-installed.mjs` reads.
+- [x] Rework `TestUpgradeFromEveryOlderSchemaKeepsEverything`, which undoes each step with SQL. A conversion cannot be undone that way.
+- [x] Add topics to the revision lists in `State.Revs` and `prepareRestore`, so that restoring a backup works and old pages cannot match restored topics.
+- [x] Update storage, history, export and the API addresses.
 
 ### 3. Waiting and dates
 
-- [ ] Keep waiting tasks out of Now, for moves, new links, reopened and restored tasks, and undone removals.
-- [ ] Make waits end only on the owner's answer, with “Yes” and “More time”. This includes `rescheduleDayDelays`, which must keep a date set by “More time”, and `reattach`, which must not free a task whose wait was never answered.
-- [ ] Add needed-by dates, Due soon, Ready and At risk in `internal/planner/schedule.go`.
+- [x] Keep waiting tasks out of Now, for moves, new links, reopened and restored tasks, and undone removals.
+- [x] Make waits end only on the owner's answer, with “Yes” and “More time”. This includes `rescheduleDayDelays`, which must keep a date set by “More time”, and `reattach`, which must not free a task whose wait was never answered.
+- [x] Add needed-by dates, Due soon, Ready and At risk in `internal/planner/schedule.go`.
 
 ### 4. Screens
 
-- [ ] Replace the tabs and card panel with the lists, topic rows and topic view, on phone and desktop.
-- [ ] Update the task menu, details, dragging, attention lines and settings.
-- [ ] Cover topics in the conflict comparison in `web/src/Questions.tsx` and in `web/src/replaces.ts`, which drops unsaved edits that a newer one replaced.
-- [ ] Add completed tasks and archived topics to Settings.
+- [x] Replace the tabs and card panel with the lists, topic rows and topic view, on phone and desktop.
+- [x] Update the task menu, details, dragging, attention lines and settings.
+- [x] Cover topics in the conflict comparison in `web/src/Questions.tsx` and in `web/src/replaces.ts`, which drops unsaved edits that a newer one replaced.
+- [x] Add completed tasks and archived topics to Settings.
 
 ### 5. Yearly dates
 
-- [ ] Turn birthdays into yearly dates in the planner, storage and API, including the revision lists in `State.Revs` and `prepareRestore`.
-- [ ] Add the Annually tab, and leave contacts in People. The conflict comparison in `web/src/Questions.tsx` finds birthdays through `GET /api/people` today, so point it at `GET /api/annual`.
+- [x] Turn birthdays into yearly dates in the planner, storage and API, including the revision lists in `State.Revs` and `prepareRestore`.
+- [x] Add the Annually tab, and leave contacts in People. The conflict comparison in `web/src/Questions.tsx` finds birthdays through `GET /api/people` today, so point it at `GET /api/annual`.
 
 ### 6. Import and documentation
 
-- [ ] Update `internal/legacy` and the `--place` option in `cmd/horizon/main.go`.
-- [ ] Update `README.md`, and remove code, styles and tests that nothing uses.
+- [x] Update `internal/legacy` and the `--place` option in `cmd/horizon/main.go`.
+- [x] Update `README.md`, and remove code, styles and tests that nothing uses.
 
 ## Validation
 
@@ -381,7 +381,7 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 | Opening the app and a task with links sends nothing outside Horizon | `web/e2e/private-app.spec.ts` |
 
 - [ ] `scripts/check.sh` and both GitHub checks pass.
-- [ ] A search finds no remaining use of the removed rules, columns, styles or addresses.
+- [x] A search finds no remaining use of the removed rules, columns, styles or addresses.
 
 ## Not tested
 
@@ -420,6 +420,30 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 | Update the installed Horizon automatically after a merge (1y5gy448) | In progress: its script and tests are on a branch, not on `main`. Neither waits for the other. Both edit the README's Privacy section, and its tests edit the schema steps this plan changes. See step 2 and Risks |
 | Add and complete tasks offline on iPhone (xk8h19n5) | Not started. Its questions about cards and midnight need rechecking after this plan |
 | Use Horizon from your phone over a private connection (p7r4m2qd) | Not started. Neither waits for the other. Its iPhone walkthrough uses Today and the Week tab, so those steps need rewording after this plan |
+
+## Decision Log
+
+Made while building. Each could be changed later without converting data again, except where noted.
+
+| Decision | Alternatives | Why |
+| --- | --- | --- |
+| Undoing a move puts the task back in its place and list only | Also undo deadline edits made since | A later edit is a separate choice |
+| Now has one order, shared by its own tasks and those from topics | A separate order for each kind | The owner sees one list and drags within it |
+| Two topics can have the same name | Refuse the second | Nothing depends on the name, and refusing would block a rename |
+| Moving a task can create its topic in the same action | Create the topic first, then move | One Undo, and no empty topic left behind by a lost answer |
+| Tasks under Due soon cannot be reordered | Allow it | Their order is their date |
+| A completed task that Now showed only under Due soon also shows in Now's completed list | Show it in its own list only | It would vanish from the page it was checked off on |
+| A finished wait or a check-in that is due has its own line, and is not repeated as held up | Show both | One question for each task |
+| Deleting a topic for good also erases it from history by its ID | Keep the ID | Matches how tasks are deleted |
+| Moving the time zone west does not process a day twice | Go back a day | Nothing dated moves any more, so there is nothing to redo |
+| The importer keeps the longer of 7 days and the old deadline window | Always 7 | The owner may have chosen a longer one |
+| Imported lists whose names differ only by case share a topic, which goes in Soon if either does | Two topics | The same rule as for converted projects |
+| Topics can also be dragged, into order and to a tab | Menu only | Tasks can, and the menu still offers it |
+| Undo after archiving a topic shows only when it had no open tasks | Always | Restoring would not bring back tasks that left |
+| All links of a note are listed under its field, in the details | Make them links inside the text | The text stays plain and editable |
+| A row can show both its deadline and a needed-by date | The earlier one only | The owner's own date stays recognizable |
+| Reminders in Now are no longer folded | Fold each to one line | There are fewer of them, and each has one or two answers |
+| A long name or address breaks across lines everywhere | Break it only on task rows | One long name made the whole phone page wider |
 
 ## Open questions
 

@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Run the Validation Loop over the flat lists (step 7, built and pushed), then hand off the pull request and submit.
+next_action: Run /plan-review. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -534,3 +534,5 @@ None.
 - Flat lists, validation pass 5 at fdcf4be (fresh-context subagent): one blocking finding, above. GitHub's "Browser tests in WebKit" failed there on two tests; "Everything in scripts/check.sh" passed. The validator reproduced the cause in macOS's own WebKit. Its two notes were also fixed in 506177c: focus lost when one message replaces another, and a box that was left on purpose taking focus back. All 150 browser tests in Chromium and 52 web unit tests passed after the fixes.
 - GitHub at 506177c: "Browser tests in WebKit" passed. "Everything in scripts/check.sh" failed on one browser test, above.
 - Flat lists, validation pass 6 at 506177c (fresh-context subagent): no blocking findings, one actionable, above. In about 4,600 random key presses keyboard focus was never lost. Its two notes were also fixed in 12b9b3e: undoing a topic's move or archiving changed the stored place of highlighted tasks, and some browser tests read a result before it was saved. The new order test failed before the fix. All Go tests passed after it, and all 150 browser tests passed both normally and with every answer from the service delayed by 150 ms.
+- Validation of the flat lists: clean on pass 7 at 12b9b3e (fresh-context subagent). Both GitHub checks passed there. `main` had nothing new to merge.
+- Known limit, left as it is: undoing a topic's move or archiving puts it before the next row shown. A highlighted, waiting or finished task that came right after the topic can then stay above it, seen once that task loses its highlight, stops waiting or is reopened. Fixing it needs a new stored field.

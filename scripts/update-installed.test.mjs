@@ -529,6 +529,19 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     assert.deepEqual(readdirSync(horizon.home).filter((name) => name.startsWith("horizon-update-")), []);
   });
 
+  scenario("names a folder it may not write to, with the error a sandbox gives", async (horizon) => {
+    horizon.merge("works");
+    await untouched(horizon, async () => {
+      chmodSync(horizon.programs, 0o500);
+      const { tail } = await horizon.fails(/cannot write to .* \((EACCES|EPERM)\)/);
+      assert.ok(tail.includes(horizon.programs), tail);
+      chmodSync(horizon.programs, 0o700);
+      chmodSync(horizon.data, 0o500);
+      await horizon.fails(/cannot write to .* \((EACCES|EPERM)\)/);
+      chmodSync(horizon.data, 0o700);
+    });
+  });
+
   scenario("refuses while another update runs", async (horizon) => {
     horizon.merge("works");
     const first = horizon.spawnUpdate();

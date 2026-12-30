@@ -72,7 +72,7 @@ const stopRequest = new AbortController();
 let swapping = false;
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"]) {
   process.on(signal, () => {
-    if (!swapping) stopRequest.abort(new Stop(`Stopped by ${signal} before anything was replaced. Horizon was not touched.`));
+    if (!swapping) stopRequest.abort(new Stop(`Stopped by ${signal}.`));
   });
 }
 // A closed terminal or pipe must not end a swap.
@@ -384,13 +384,15 @@ async function copyDatabase(horizon, folder) {
 
 /** Makes this the only update of the installed copy. The system drops the lock when the process ends, however it ends. */
 function lock(horizon) {
-  const db = new DatabaseSync(horizon.lockFile, { timeout: 0 });
+  let db;
   try {
+    db = new DatabaseSync(horizon.lockFile, { timeout: 0 });
     db.exec("BEGIN EXCLUSIVE");
   } catch (error) {
-    db.close();
+    db?.close();
     if (error.errcode === 5) throw new Stop("Not updated: another update is running. Wait for it to finish.");
-    throw error;
+    // SQLite's own message would sound like damage to the owner's tasks.
+    throw new Stop(`Not updated: the lock file ${horizon.lockFile} could not be used: ${error.message}.`);
   }
   return db;
 }
@@ -501,14 +503,14 @@ async function backUp(horizon, until) {
   return path;
 }
 
-/** Proves that files can be created in a folder, before Horizon is stopped. */
+/** Proves that files can be created in a folder. The error code tells the closing commands that a sandbox refused. */
 async function checkWritable(folder) {
   const probe = join(folder, `.horizon-update-${randomUUID()}`);
   try {
     await writeFile(probe, "", { flag: "wx" });
     await rm(probe);
   } catch (error) {
-    throw new Stop(`Cannot write to ${folder}: ${error.code}.`);
+    throw new Stop(`Not updated: cannot write to ${folder} (${error.code}).`);
   }
 }
 
@@ -559,7 +561,7 @@ async function replaceProgram(horizon, state, earlierState) {
     say("Stopping Horizon");
     await stopHorizon(horizon);
     const helper = HELPER_SUFFIXES.find((suffix) => existsSync(horizon.database + suffix));
-    if (helper) throw new Error(`planner.db${helper} is still there, so another program may be using the database`);
+    if (helper) throw new Error(`planner.db${helper} is still there: Horizon was force-stopped, or another program is using the database`);
     const before = await copyDatabase(horizon, state.kept.before);
     if (!before) throw new Error("the copy of the database could not be checked");
     return before;
@@ -575,19 +577,20 @@ async function replaceProgram(horizon, state, earlierState) {
         `Once it runs again: ${SELF} --clear-interrupted`,
       );
     }
-    await finish(horizon, [state.kept.before], earlierState, "Horizon is running as before.");
-    throw new Stop(`The update failed before anything was replaced: ${error.message}.`, `Horizon is running as before, at ${horizon.url}.`);
+    const outcome = [`The update failed before anything was replaced: ${error.message}.`, `Horizon is running as before, at ${horizon.url}.`];
+    await finish(horizon, [state.kept.before], earlierState, ...outcome);
+    throw new Stop(...outcome);
   }
 }
 
-/** Removes copies that are no longer needed, then settles the state file. `outcome` is what stays true if that fails. */
-async function finish(horizon, folders, state, outcome) {
+/** Removes copies that are no longer needed, then settles the state file. `outcome` is reported if that fails. */
+async function finish(horizon, folders, state, ...outcome) {
   try {
     for (const folder of folders) await rm(folder, { recursive: true, force: true });
     if (state) await writeState(horizon, state);
     else await rm(horizon.stateFile, { force: true });
   } catch (error) {
-    throw new Stop(outcome, `Its temporary files could not be cleared: ${error.message}.`, `Delete ${folders.join(" and ")}, then run: ${SELF} --clear-interrupted`);
+    throw new Stop(...outcome, `Its temporary files could not be cleared: ${error.message}.`, `Delete ${folders.join(" and ")}, then run: ${SELF} --clear-interrupted`);
   }
 }
 
@@ -630,15 +633,15 @@ async function goBack(horizon, { state, before, installed, reason }) {
   }
   const running = `The previous Horizon (${short(installed)}) is running again, with ${describe(counts)}.`;
   const settled = { status: "failed", commit: state.commit, kept: { backup: kept.backup, ...(restored && { failed: kept.failed }) } };
-  await finish(horizon, restored ? [kept.before] : [kept.before, kept.failed], settled, `${failure}\n${running}`);
-  throw new Stop(
+  const outcome = [
     failure,
     running,
     restored ? "Its data is what it held when it was stopped. Set aside:" : "Its data is current. Kept:",
     ...keptFiles(settled),
     "Reload any open Horizon page before using it.",
-    `This program is not tried again by itself. To try again: ${SELF} --retry`,
-  );
+  ];
+  await finish(horizon, restored ? [kept.before] : [kept.before, kept.failed], settled, ...outcome);
+  throw new Stop(...outcome, `This program is not tried again by itself. To try again: ${SELF} --retry`);
 }
 
 /** Allows updates again after one that was cut off, keeping every complete copy. */
@@ -683,6 +686,7 @@ async function main(args) {
     return;
   }
   // Creating the lock file would be a change, and without one no update is running.
+  if (option !== "--check") await checkWritable(dirname(horizon.program));
   const held = option === "--check" && !existsSync(horizon.lockFile) ? null : lock(horizon);
   try {
     if (option === "--check") return await check(horizon, until);

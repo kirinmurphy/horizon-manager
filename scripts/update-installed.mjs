@@ -6,9 +6,9 @@
 // The closing commands run it after every merge and stop it after 10 minutes,
 // showing only its last 10 lines. It never prints task content.
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, realpathSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
@@ -366,18 +366,30 @@ function inspectDatabase(path) {
   say(JSON.stringify({
     application: value("PRAGMA application_id"),
     schema: value("PRAGMA user_version"),
+    // The version alone would miss a table that was changed without raising it.
+    structure: createHash("sha256").update(JSON.stringify(db.prepare("SELECT type, name, sql FROM sqlite_schema ORDER BY type, name").all())).digest("hex"),
     tasks: value("SELECT count(*) FROM tasks"),
     events: value("SELECT count(*) FROM events"),
   }));
   db.close();
 }
 
+/** Where a database copy is made. It gets its real name once complete, so that a cut-off copy is never offered for recovery. */
+const unfinished = (folder) => `${folder}.unfinished`;
+
 /** Copies the stopped database into a new private folder, then checks and reads the copy. */
 async function copyDatabase(horizon, folder) {
   const until = Date.now() + LIMITS.copy;
-  await mkdir(folder, { mode: 0o700 });
-  for (const suffix of ["", ...HELPER_SUFFIXES]) {
-    if (existsSync(horizon.database + suffix)) await copyFile(horizon.database + suffix, join(folder, `planner.db${suffix}`), 0o600, until);
+  const partial = unfinished(folder);
+  try {
+    await mkdir(partial, { mode: 0o700 });
+    for (const suffix of ["", ...HELPER_SUFFIXES]) {
+      if (existsSync(horizon.database + suffix)) await copyFile(horizon.database + suffix, join(partial, `planner.db${suffix}`), 0o600, until);
+    }
+    await rename(partial, folder);
+  } catch (error) {
+    await rm(partial, { recursive: true, force: true }).catch(() => {});
+    throw error;
   }
   if (!existsSync(horizon.database)) return null;
   const result = await run(process.execPath, [import.meta.filename, INSPECT, join(folder, "planner.db")], { until });
@@ -569,7 +581,7 @@ async function replaceProgram(horizon, state, earlierState) {
     if (!before) throw new Error("the copy of the database could not be checked");
     return before;
   } catch (error) {
-    // The database copy is unfinished or unchecked, so it must not be offered for
+    // A database copy that did not pass its check must not be offered for
     // recovery. The database itself is untouched. Restarting matters more than either.
     for (const path of [horizon.staged, state.kept.before]) await rm(path, { recursive: true, force: true }).catch(() => {});
     try {
@@ -613,7 +625,7 @@ async function goBack(horizon, { state, before, installed, reason }) {
     await writeState(horizon, state);
     await stopHorizon(horizon);
     const now = await copyDatabase(horizon, kept.failed);
-    restored = !now || now.application !== before.application || now.schema !== before.schema || lostRecords(now, before);
+    restored = !now || ["application", "schema", "structure"].some((key) => now[key] !== before[key]) || lostRecords(now, before);
     if (restored) {
       await rm(horizon.returning, { force: true });
       await copyFile(join(kept.before, "planner.db"), horizon.returning, 0o600);
@@ -656,8 +668,9 @@ async function clearInterrupted(horizon) {
     say("No update was cut off, so there is nothing to clear.");
     return;
   }
-  // An unfinished copy of a database that is still in before-update-<time>/.
-  await rm(horizon.returning, { force: true });
+  // Copies that were cut off. What each was made from is still there.
+  const cutOff = [state.kept?.before, state.kept?.failed].filter(Boolean).map(unfinished);
+  for (const path of [horizon.returning, ...cutOff]) await rm(path, { recursive: true, force: true });
   if (existsSync(horizon.previous)) {
     // The next update would replace it under its usual name.
     const aside = join(dirname(horizon.program), `horizon.interrupted-${timestamp()}`);

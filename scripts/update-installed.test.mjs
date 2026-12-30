@@ -153,10 +153,11 @@ const OPEN = "\ts, err := store.Open(";
 const afterOpening = (code) => edit(MAIN, "\tdefer s.Close()\n", `\tdefer s.Close()\n${code}\n`);
 const beforeOpening = (code) => edit(MAIN, OPEN, `${code}\n${OPEN}`);
 const withSQL = edit(MAIN, 'import (\n', 'import (\n\t"database/sql"\n');
-const deleteTasks = `	if raw, err := sql.Open("sqlite", filepath.Join(*dir, "planner.db")); err == nil {
-		_, _ = raw.Exec("DELETE FROM links; DELETE FROM conditions; DELETE FROM tasks")
+const changeData = (statements) => `	if raw, err := sql.Open("sqlite", filepath.Join(*dir, "planner.db")); err == nil {
+		_, _ = raw.Exec("${statements}")
 		_ = raw.Close()
 	}`;
+const deleteTasks = changeData("DELETE FROM links; DELETE FROM conditions; DELETE FROM tasks");
 const refuseToServe = '	if *port != "" {\n		return errors.New("made-up failure")\n	}';
 
 const versions = {
@@ -168,6 +169,8 @@ const versions = {
   ],
   deletesTasks: [withSQL, beforeOpening(deleteTasks)],
   deletesTasksThenFails: [withSQL, beforeOpening(`${deleteTasks}\n${refuseToServe}`)],
+  deletesHistory: [withSQL, beforeOpening(changeData("DELETE FROM events"))],
+  renamesTableThenFails: [withSQL, beforeOpening(`${changeData("ALTER TABLE meta RENAME TO moved")}\n${refuseToServe}`)],
   damagesDatabase: [beforeOpening('	_ = os.WriteFile(filepath.Join(*dir, "planner.db"), []byte(strings.Repeat("damaged ", 4096)), 0o600)')],
   onlyDocsAndTests: [(clone) => {
     appendFileSync(join(clone, "README.md"), "\nMore.\n");
@@ -608,10 +611,17 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     upgraded.close();
   });
 
-  for (const version of ["deletesTasks", "deletesTasksThenFails", "damagesDatabase"]) {
+  for (const [version, reason] of Object.entries({
+    deletesTasks: /shows 0 tasks and 2 history entries/,
+    deletesHistory: /shows 2 tasks and 0 history entries/,
+    deletesTasksThenFails: /did not start/,
+    renamesTableThenFails: /did not start/,
+    damagesDatabase: /did not start/,
+  })) {
     scenario(`puts the data back when the new program ${version}`, async (horizon) => {
       horizon.merge(version);
-      await horizon.fails(version === "deletesTasks" ? /shows 0 tasks/ : /did not start/);
+      const { tail } = await horizon.fails(reason);
+      assert.match(tail, /is running again, with 2 tasks and 2 history entries/);
       await horizon.restores();
       assert.equal(horizon.copies("failed").length, 1);
     });
@@ -621,7 +631,7 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
   scenario("refuses after a forced stop during the swap, until cleared", async (horizon) => {
     const commit = horizon.merge("works");
     const { child, ended } = horizon.spawnUpdate();
-    await until("the database is copied", () => horizon.copies("before").length, 60_000);
+    await until("the database is copied", () => horizon.copies("before").some((name) => !name.endsWith(".unfinished")), 60_000);
     child.kill("SIGKILL");
     await ended;
     const refusal = await horizon.fails(/was cut off/);
@@ -629,7 +639,10 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     assert.equal(kept.length, 3);
     for (const path of kept) assert.ok(refusal.tail.includes(path));
 
+    // As a forced stop during the copy would leave.
+    mkdirSync(`${horizon.state().kept.before}.unfinished`);
     await horizon.succeeds("--clear-interrupted");
+    assert.equal(horizon.copies("before").length, 1);
     assert.equal(horizon.state(), null);
     if (horizon.launchctl("print").status !== 0) assert.equal(horizon.launchctl("bootstrap").status, 0);
     await horizon.healthy();

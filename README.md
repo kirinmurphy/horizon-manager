@@ -273,10 +273,23 @@ Both folders hold your tasks. Horizon never removes them: delete them once Horiz
 An update that was cut off, by a power loss for example, blocks later ones until you have looked at it. The script
 then lists the files it kept.
 
+Horizon can take a few seconds to stop. Each time a step below says to stop it, wait until this command answers that
+it could not find the service:
+
+```bash
+launchctl print gui/$(id -u)/local.horizon
+```
+
 1. If Horizon does not run, start it with the `launchctl bootstrap` command under
    [Start it at login](#start-it-at-login).
 2. If it still does not run, or tasks are missing, put the previous program back first. Stop Horizon with the
-   `launchctl bootout` command there, copy `horizon.previous` over the installed program, and start it again.
+   `launchctl bootout` command there, run the command below, and start it again. Use `install`, not `cp`: macOS can
+   refuse to run a program that was overwritten in place.
+
+   ```bash
+   install -m 755 ~/.local/bin/horizon.previous ~/.local/bin/horizon
+   ```
+
 3. If it still does not run, or tasks are still missing, put the data back too. The new program may have upgraded
    the database, and the previous one refuses an upgraded one. Stop Horizon, move `planner.db`, `planner.db-wal` and
    `planner.db-shm` out of the data directory, copy `planner.db` from `before-update-<time>/` into it, and start

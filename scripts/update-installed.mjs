@@ -236,8 +236,9 @@ async function readCounts(horizon, until) {
 // ---- Stopping and starting the login item ----
 
 /**
- * Asks launchd about the login item until it gives a real answer. "Not loaded"
- * also means its process has ended: launchd lists a stopped item until then.
+ * Asks launchd about the login item until it gives a real answer, or returns null
+ * when time runs out. "Not loaded" also means its process has ended: launchd lists
+ * a stopped item until then.
  */
 async function loginItemStatus(horizon, until) {
   while (Date.now() < until) {
@@ -247,7 +248,7 @@ async function loginItemStatus(horizon, until) {
     if (result.ok) return { loaded: true, pid: number("pid") || null, runs: number("runs") };
     await sleep(100);
   }
-  throw new Error("launchctl did not say whether Horizon is running");
+  return null;
 }
 
 function isRunning(pid) {
@@ -267,14 +268,13 @@ async function stopHorizon(horizon) {
   let asked = false;
   while (Date.now() < until) {
     const status = await loginItemStatus(horizon, until);
+    if (!status) break;
     if (status.pid) pids.add(status.pid);
     if (!status.loaded && ![...pids].some(isRunning)) return;
     if (status.loaded && !asked) {
-      await run("launchctl", ["bootout", target], { until });
-      asked = true;
-    } else {
-      await sleep(100);
+      asked = (await run("launchctl", ["bootout", target], { until })).ok;
     }
+    await sleep(100);
   }
   throw new Error("Horizon did not stop in time");
 }
@@ -286,11 +286,12 @@ async function startHorizon(horizon) {
   let firstRun = null;
   while (Date.now() < until) {
     const status = await loginItemStatus(horizon, until);
+    if (!status) break;
     if (status.loaded) firstRun ??= status.runs;
     if (!status.loaded) {
       // launchd refuses this for a moment after a stop, so it is tried again.
       const loaded = await run("launchctl", ["bootstrap", horizon.domain, horizon.plist], { until });
-      if (!loaded.ok) problem = `launchctl could not load it (${loaded.err.trim().split("\n")[0]})`;
+      if (!loaded.ok && !loaded.timedOut) problem = `launchctl could not load it (${loaded.err.trim().split("\n")[0]})`;
     } else if (await answers(horizon, until)) {
       return await readCounts(horizon, until);
     } else if (status.runs >= firstRun + 2) {
@@ -452,6 +453,7 @@ async function findUpdate(horizon, { retry, until }) {
     );
   }
   const status = await loginItemStatus(horizon, Math.min(until, Date.now() + 5000));
+  if (!status) throw new Stop("Not updated: launchctl did not say whether Horizon is running.");
   if (!status.pid || !(await answers(horizon, until))) {
     throw new Stop(
       `Not updated: Horizon is not running from its login item at ${horizon.url}, so it cannot be backed up.`,

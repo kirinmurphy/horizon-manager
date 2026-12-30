@@ -20,6 +20,8 @@ type schedule struct {
 type need struct {
 	on   Date
 	from string
+	// wait is the days set between the two, when that is what sets the date.
+	wait int
 }
 
 func (p *Planner) schedule() *schedule {
@@ -70,8 +72,12 @@ func (s *schedule) workBack(t *Task, known map[string]need, gap int) need {
 		if on == "" {
 			continue
 		}
-		if on = on.AddDays(-max(l.Delay.wholeDays(), gap)); n.on == "" || on < n.on {
-			n = need{on, after.ID}
+		wait := l.Delay.wholeDays()
+		if on = on.AddDays(-max(wait, gap)); n.on == "" || on < n.on {
+			if wait < gap {
+				wait = 0
+			}
+			n = need{on, after.ID, wait}
 		}
 	}
 	known[t.ID] = n

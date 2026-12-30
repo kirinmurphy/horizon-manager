@@ -1,27 +1,16 @@
-import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent } from "react";
 import type { ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
 import { Hourglass } from "./icons.tsx";
 import { blockerLabel, dueOf, homeKey, homeLabel, isHighlighted, neededLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
-import { NoteMarks } from "./NoteLinks.tsx";
+import { NoteMark } from "./NoteLinks.tsx";
 import { stepTarget, taskRow } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
-/** One line of a list, with the tasks that wait for it. */
-export function TaskRow({
-  task,
-  list,
-  behind,
-}: {
-  task: Task;
-  /** The list or topic showing the row. Next also shows tasks that live
-   * elsewhere, and so does a queue. */
-  list: ListView;
-  /** The task whose queue this row is in. */
-  behind?: Task;
-}) {
+/** One line of a list. Next also shows tasks that live elsewhere. */
+export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const { board, now, busy, busyWith } = usePlanner();
   const saving = busyWith(task.id);
   const { open, popTopic, drag, startDrag } = useNavigation();
@@ -29,22 +18,21 @@ export function TaskRow({
   const row = useKeptFocus<HTMLLIElement>(task.id);
   // A topic is where the owner follows what comes after what.
   const inTopic = list.home.kind === "topic";
-  const [expanded, setExpanded] = useState(false);
-  const queueId = useId();
   const zone = board.settings.timeZone;
   const done = task.status === "done";
   const active = task.status === "open" || task.status === "waiting";
   // It always comes after the tasks that can start, so there is nowhere to drag it.
-  const waitsAlone = task.status === "waiting" && !behind;
+  const waits = task.status === "waiting";
   const due = active ? dueOf(task, now, zone) : null;
   const needed = active ? neededLabel(task, board.planningDate) : null;
+  // The next row says what it waits for, so the name is only for a length of time or a second date.
+  const namesNeeded = inTopic && (task.needed?.waitDays !== undefined || due !== null);
   const elsewhere = homeKey(task.home) !== homeKey(list.home);
   const shownInNext = active && task.inNow && list.home.kind !== "now";
-  const queue = task.queue ?? [];
+  const holdsUp = task.queue?.length ?? 0;
   // Outside its topic, a row gives only its earliest date, and the topic shows the rest.
   const { topicId } = task.home;
   const toTopic = !inTopic && topicId !== undefined;
-  const queueShown = queue.length > 0 && (inTopic || (expanded && !toTopic));
 
   const lit = (other: Task) => isHighlighted(other, now, zone);
   const step = (by: -1 | 1) => {
@@ -69,8 +57,8 @@ export function TaskRow({
   const onPointerDown = (event: PointerEvent) => {
     const pressed = event.target as HTMLElement;
     const handle = pressed.closest(".grip") !== null;
-    const control = pressed.closest("input, .more, button.queue-count, .note-mark") !== null;
-    if (active && !waitsAlone && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
+    const control = pressed.closest("input, .more, button.count, .note-mark") !== null;
+    if (active && !waits && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
   };
 
   const target = drag?.target;
@@ -92,17 +80,11 @@ export function TaskRow({
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
       >
-        {task.status === "waiting" && behind && (
-          <span className="blocked-mark">
-            <Hourglass />
-          </span>
-        )}
-        {waitsAlone && (
+        {waits ? (
           <label className="check" title={blockedBy(task)}>
             <input type="checkbox" disabled aria-label={`Complete ${task.text}`} />
           </label>
-        )}
-        {task.status !== "waiting" && (
+        ) : (
           <label className="check">
             <input
               type="checkbox"
@@ -130,8 +112,8 @@ export function TaskRow({
               {active && task.ready && <small className="ready">Ready</small>}
               {active && task.atRisk && <small className="urgent">At risk</small>}
               {needed && (
-                <small className={needed.urgent ? "urgent" : undefined} title={inTopic ? undefined : needed.text}>
-                  {inTopic ? needed.text : needed.short}
+                <small className={needed.urgent ? "urgent" : undefined} title={needed.text}>
+                  {namesNeeded ? needed.text : needed.short}
                 </small>
               )}
               {due && (inTopic || !needed) && (
@@ -139,28 +121,26 @@ export function TaskRow({
                   {due.text}
                 </small>
               )}
-              {queue.length > 0 &&
+              {holdsUp > 0 &&
                 (inTopic ? (
-                  <small className="queue-count">
-                    <QueueCount task={task} />
+                  <small className="count">
+                    <WaitingCount task={task} />
                   </small>
                 ) : (
                   <button
                     type="button"
-                    className="queue-count"
-                    title={`${queue.length} waiting for this`}
-                    aria-haspopup={toTopic ? "dialog" : undefined}
-                    aria-expanded={toTopic ? undefined : expanded}
-                    aria-controls={queueShown ? queueId : undefined}
-                    onClick={() => (toTopic ? popTopic(topicId) : setExpanded(!expanded))}
+                    className="count"
+                    title={`${holdsUp} waiting for this`}
+                    aria-haspopup="dialog"
+                    onClick={() => (toTopic ? popTopic(topicId) : open({ kind: "task", taskId: task.id }))}
                   >
-                    <QueueCount task={task} />
+                    <WaitingCount task={task} />
                   </button>
                 ))}
               {task.group && <small>{task.group}</small>}
-              <NoteMarks task={task} />
+              <NoteMark task={task} />
             </div>
-            {task.status === "waiting" && <Waits task={task} behind={behind} zone={zone} />}
+            {waits && <Waits task={task} list={list} zone={zone} />}
           </div>
           {(elsewhere || shownInNext) && (
             <div className="places">
@@ -188,19 +168,12 @@ export function TaskRow({
           </>
         )}
       </div>
-      {queueShown && (
-        <ul id={queueId} className="queue" aria-label={`Waiting for ${task.text}`}>
-          {queue.map((next) => (
-            <TaskRow key={next.id} task={next} list={list} behind={task} />
-          ))}
-        </ul>
-      )}
     </li>
   );
 }
 
 /** How many tasks a task holds up. */
-function QueueCount({ task }: { task: Task }) {
+function WaitingCount({ task }: { task: Task }) {
   return (
     <span className="badge">
       {task.queue?.length}
@@ -215,14 +188,19 @@ function blockedBy(task: Task): string {
   return `Blocked by ${names.join(" and ")}`;
 }
 
-/** What a task waits for, except what its place in a queue already says. */
-function Waits({ task, behind, zone }: { task: Task; behind?: Task; zone: string }) {
+/** What a task waits for. In a topic, the date of the task before it can already say
+ * how long the wait between them is. */
+function Waits({ task, list, zone }: { task: Task; list: ListView; zone: string }) {
+  const rows = list.home.kind === "topic" ? [...list.open, ...list.waiting] : [];
+  const saysHowLong = (prereqId: string) => {
+    const needed = rows.find(({ id }) => id === prereqId)?.needed;
+    return needed?.forId === task.id && needed.waitDays !== undefined;
+  };
   return task.blockers
-    ?.filter((blocker) => !blocker.satisfied)
-    .filter(({ prereqId, delay, asksAt }) => !behind || prereqId !== behind.id || delay?.n || asksAt)
+    ?.filter(({ satisfied }) => !satisfied)
     .map((blocker) => (
       <small key={blocker.linkId} className="waits">
-        {blockerLabel(blocker, zone)}
+        {blockerLabel(saysHowLong(blocker.prereqId) ? { ...blocker, delay: undefined } : blocker, zone)}
       </small>
     ));
 }

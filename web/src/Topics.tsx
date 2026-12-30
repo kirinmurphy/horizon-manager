@@ -17,6 +17,7 @@ export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) 
   const { archive } = useTopicActions();
   const row = useKeptFocus<HTMLLIElement>(topic.id);
   const stateId = useId();
+  const state = stateOf(topic);
   const key = homeKey({ kind: "topic", topicId: topic.id });
   const target = drag?.target;
   const classes = [
@@ -36,11 +37,14 @@ export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) 
       <div className={classes.filter(Boolean).join(" ")} data-topic-id={topic.id} data-ordered="" data-drop-key={key} onPointerDown={onPointerDown}>
         <Ring done={topic.done} all={topic.done + topic.toDo} />
         <div className="body">
-          <button type="button" className="text" aria-label={topic.name} aria-describedby={stateId} onClick={() => showTopic(topic.list, topic.id)}>
-            {topic.name}{" "}
-            <span id={stateId} className="state">
-              {stateOf(topic)}
-            </span>
+          <button type="button" className="text" aria-label={topic.name} aria-describedby={state ? stateId : undefined} onClick={() => showTopic(topic.list, topic.id)}>
+            {topic.name}
+            {state && (
+              <span id={stateId} className="state">
+                {" "}
+                {state}
+              </span>
+            )}
           </button>
           {isFinished(topic) && (
             <ActionButton type="button" className="archive quiet" aria-label={`Archive ${topic.name}`} onClick={() => void archive(topic)}>
@@ -76,9 +80,10 @@ export function isFinished(topic: TopicRow): boolean {
   return topic.toDo === 0 && topic.done > 0;
 }
 
-function stateOf(topic: TopicRow): string {
+/** What a topic with nothing to do says about that. */
+function stateOf(topic: TopicRow): string | null {
   if (isFinished(topic)) return "All done";
-  return topic.toDo === 0 ? "No tasks yet" : `${topic.canStart} ready`;
+  return topic.toDo === 0 ? "No tasks yet" : null;
 }
 
 /** Everything a topic can do without precise gestures. */

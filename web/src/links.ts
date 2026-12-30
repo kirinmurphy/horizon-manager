@@ -42,10 +42,13 @@ const KINDS: LinkKind[] = [
   },
 ];
 
+/** Two links of a chain. */
+export const LINK_ICON = "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.2 1.2 M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.2-1.2";
+
 const OTHER: LinkKind = {
   name: "Web page",
   matches: () => true,
-  icon: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.2 1.2 M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.2-1.2",
+  icon: LINK_ICON,
 };
 
 const ADDRESS = /(?<![\p{L}\p{N}/.]|(?:javascript|vbscript|data|blob|file|view-source):)https?:\/\/[^\s<>"“”«»]+/giu;

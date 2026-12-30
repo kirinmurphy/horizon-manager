@@ -11,20 +11,16 @@ export function TaskLists({ list, alsoDone = [] }: { list: ListView; alsoDone?: 
   const { board, now } = usePlanner();
   const rows = (tasks: Task[]) => tasks.map((task) => <TaskRow key={task.id} task={task} list={list} />);
   const work = inShownOrder([...rowsOf(list), ...list.dueSoon.map(taskRow)], (task) => isHighlighted(task, now, board.settings.timeZone));
-  // A waiting task sits with the row it waits for. The rest wait for tasks
-  // this list does not show.
-  const queued = new Set([...list.dueSoon, ...list.open, ...list.waiting, ...list.completed].flatMap((task) => task.queue?.map(({ id }) => id) ?? []));
-  const waiting = list.waiting.filter(({ id }) => !queued.has(id));
-  const empty = work.length + waiting.length + list.completed.length + alsoDone.length === 0;
+  const empty = work.length + list.waiting.length + list.completed.length + alsoDone.length === 0;
   return (
     <>
       {empty && <p className="muted">Nothing here yet.</p>}
       <ul className="tasks" aria-label="To do">
         {work.map(({ id, task, topic }) => (task ? <TaskRow key={id} task={task} list={list} /> : <TopicLine key={id} topic={topic} list={list} />))}
       </ul>
-      {waiting.length > 0 && (
+      {list.waiting.length > 0 && (
         <ul className="tasks" aria-label="Waiting">
-          {rows(waiting)}
+          {rows(list.waiting)}
         </ul>
       )}
       {list.completed.length + alsoDone.length > 0 && (

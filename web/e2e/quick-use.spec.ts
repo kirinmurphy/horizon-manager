@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openTopic, queue, reminders, tab, test, typeDate } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, waiting, reminders, tab, test, typeDate } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -144,10 +144,11 @@ test("tasks ticked off in quick succession are all completed", async ({ horizon,
   await page.getByRole("checkbox", { name: "Complete Alpha" }).tap();
   await page.getByRole("checkbox", { name: "Complete Bravo" }).tap();
   // Completing Alpha changes Charlie too, which is still this page's own doing.
-  await queue(page, "Next", "Alpha");
+  await waiting(page, "Soon");
   await menu(page, "Charlie", "Highlight");
   // Every save before it is slowed too.
   await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/, { timeout: 15_000 });
+  await tab(page, "Next").tap();
   await expect(list(page, "Next", "Completed")).toHaveCount(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

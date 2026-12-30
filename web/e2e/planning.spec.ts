@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { card, closeTopic, details, drag, expect, handle, list, menu, openTopic, queue, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, handle, list, menu, openTopic, waiting, tab, test } from "./horizon.ts";
 
 test("dragging with a mouse reorders, links and moves", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha", "Bravo", "Charlie");
@@ -13,7 +13,8 @@ test("dragging with a mouse reorders, links and moves", async ({ horizon, deskto
   await expect(page.getByText("“Bravo” waits for “Alpha”")).toBeVisible();
   await page.getByRole("button", { name: "Link them" }).click();
   // The one that waits leaves Next, and linking alone makes no topic.
-  await expect(await queue(page, "Next", "Alpha")).toHaveText([/Bravo.*Soon/]);
+  await expect(await waiting(page, "Soon")).toHaveText([/Bravo.*Waits for Alpha/]);
+  await tab(page, "Next").click();
 
   await drag(page, row("Charlie"), tab(page, "Soon"), 0.5);
   await expect(page.getByRole("status")).toContainText("Moved “Charlie” to Soon");
@@ -130,15 +131,16 @@ test("a wait for another task can be found, changed and ended", async ({ horizon
   await picker.getByRole("button", { name: /^Measure the office/ }).click();
   await picker.getByLabel("How long").fill("2");
   await picker.getByRole("button", { name: "Link them" }).click();
-  await expect(await queue(page, "Next", "Measure the office")).toContainText(["Waits for Measure the office, then 2 days later"]);
+  await expect(await waiting(page, "Soon")).toContainText(["Can start 2 days after Measure the office"]);
 
   const dialog = await details(page, "Order a desk");
-  await dialog.getByRole("button", { name: "Change wait" }).click();
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
   await dialog.getByLabel("Unit").selectOption("hours");
   await dialog.getByRole("button", { name: "Save wait" }).click();
-  await expect(dialog.getByText("Waits for Measure the office, then 2 hours later")).toBeVisible();
-  await dialog.getByRole("button", { name: "Stop waiting" }).click();
+  await expect(dialog.getByText("Measure the office, then a wait of 2 hours")).toBeVisible();
+  await dialog.getByRole("button", { name: "Unlink", exact: true }).click();
   await dialog.getByRole("button", { name: "Close" }).click();
+  await tab(page, "Next").click();
   await expect(list(page, "Next", "To do")).toHaveText([/Measure the office/, /Buy stamps/]);
   await tab(page, "Soon").click();
   await expect(list(page, "Soon", "To do")).toHaveText([/Order a desk/]);
@@ -167,8 +169,9 @@ test("removing a prerequisite asks about the tasks behind it", async ({ horizon,
   await menu(page, "Measure the office", "Remove");
   const question = page.getByRole("dialog", { name: "Other tasks are waiting for this" });
   await question.getByRole("button", { name: "Cancel" }).click();
-  await expect(await queue(page, "Next", "Measure the office")).toHaveCount(2);
+  await expect(await waiting(page, "Soon")).toHaveCount(2);
 
+  await tab(page, "Next").click();
   await menu(page, "Measure the office", "Remove");
   await question.getByRole("group", { name: "Order a desk" }).getByLabel("Stop waiting for it").check();
   await question.getByRole("group", { name: "Order shelves" }).getByLabel("Remove this too").check();
@@ -188,7 +191,7 @@ test("a removed prerequisite can be replaced", async ({ horizon, desktop }) => {
   await expect(question.getByRole("button", { name: "Continue" })).toBeDisabled();
   await question.getByRole("button", { name: /^New plan/ }).click();
   await question.getByRole("button", { name: "Continue" }).click();
-  await expect(await queue(page, "Next", "New plan")).toHaveText([/Order a desk/]);
+  await expect(await waiting(page, "Soon")).toHaveText([/Order a desk/]);
 });
 
 test("a removed task can be restored from the Archive", async ({ horizon, desktop }) => {
@@ -237,7 +240,7 @@ test("a topic's tasks can be ordered and linked by dragging", async ({ horizon, 
   await expect(rows).toHaveText([/Charlie/, /Alpha/, /Bravo/]);
   await drag(page, rows.filter({ hasText: "Bravo" }), rows.filter({ hasText: "Alpha" }), 0.5);
   await page.getByRole("button", { name: "Link them" }).click();
-  await expect(await queue(page, "Home office", "Alpha")).toHaveText([/Bravo/]);
+  await expect(await waiting(page, "Home office")).toHaveText([/Bravo/]);
 });
 
 test("a waiting task cannot be put in Next, and says why", async ({ horizon, desktop }) => {
@@ -287,8 +290,8 @@ test("linked tasks get a topic only when it is asked for by name", async ({ hori
   await page.keyboard.type("Sell the car");
   await page.keyboard.press("Enter");
   await expect(list(page, "Next", "To do")).toHaveText([/Wash the car.*Sell the car/]);
-  await expect(await queue(page, "Next", "Wash the car")).toHaveText([/Wax the car/]);
-  await expect(card(page, "Sell the car")).toBeVisible();
+  await openTopic(page, "Soon", "Sell the car");
+  await expect(await waiting(page, "Sell the car")).toHaveText([/Wax the car/]);
 });
 
 test("a link is taken away from the menu of either task, and put back", async ({ horizon, desktop }) => {
@@ -303,13 +306,13 @@ test("a link is taken away from the menu of either task, and put back", async ({
   await expect(page.getByRole("status")).toContainText("Unlinked “Order the paint” from “Measure the wall”");
   expect((await horizon.task(second)).task.status).toBe("open");
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(await queue(page, "Next", "Measure the wall")).toHaveText([/Order the paint.*then 2 days later/, /Paint the wall/]);
+  await expect(await waiting(page, "Soon")).toHaveText([/Order the paint.*Can start 2 days after Measure the wall/, /Paint the wall/]);
 
   // The one in the middle has a link each way.
   await menu(page, "Order the paint", "Unlink…");
   await expect(links).toHaveText([/“Order the paint” waits for “Measure the wall”/, /“Paint the wall” waits for “Order the paint”/]);
   await links.last().getByRole("button", { name: "Unlink" }).click();
-  await expect(await queue(page, "Next", "Measure the wall")).toHaveText([/Order the paint/]);
+  await expect(await waiting(page, "Soon")).toHaveText([/Order the paint/]);
   await tab(page, "Soon").click();
   await menu(page, "Paint the wall");
   await expect(page.getByRole("dialog").getByRole("button", { name: "Remove" })).toBeVisible();

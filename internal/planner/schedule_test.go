@@ -93,8 +93,11 @@ func TestDatesPassBackThroughAChain(t *testing.T) {
 
 	p := c.on("2027-02-24")
 	v := p.View(c.state.Tasks["photos"])
-	if v.Deadline != "" || *v.Needed != (Needed{"2027-03-03", "visa", "visa"}) {
+	if v.Deadline != "" || *v.Needed != (Needed{"2027-03-03", "visa", "visa", 0}) {
 		t.Errorf("photos: %+v, deadline %q", v.Needed, v.Deadline)
+	}
+	if v := p.View(c.state.Tasks["visa"]); *v.Needed != (Needed{"2027-03-06", "flights", "flights", 14}) {
+		t.Errorf("visa: %+v", v.Needed)
 	}
 	if v := p.View(c.state.Tasks["flights"]); v.Needed != nil {
 		t.Errorf("its own deadline shows as worked out: %+v", v.Needed)

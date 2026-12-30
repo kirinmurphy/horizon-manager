@@ -1,4 +1,4 @@
-import { card, details, expect, list, menu, queue, tab, test } from "./horizon.ts";
+import { card, details, expect, list, menu, waiting, tab, test } from "./horizon.ts";
 
 // These run the real program on the real clock.
 test.use({ at: "" });
@@ -17,7 +17,7 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
   await onDesktop.getByLabel("Follow-up task").fill("Order a desk");
   await expect(onDesktop.getByText("“Order a desk” waits for “Measure the office”")).toBeVisible();
   await onDesktop.getByRole("button", { name: "Add follow-up" }).click();
-  await expect(await queue(onDesktop, "Next", "Measure the office")).toHaveText([/Order a desk/]);
+  await expect(await waiting(onDesktop, "Soon")).toHaveText([/Order a desk/]);
 
   await onPhone.reload();
   await expect(list(onPhone, "Next", "To do")).toHaveCount(1);
@@ -28,9 +28,10 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
 
   await onDesktop.reload();
   await onDesktop.getByRole("checkbox", { name: "Reopen Measure the office" }).click();
-  await expect(await queue(onDesktop, "Next", "Measure the office")).toHaveText([/Order a desk/]);
+  await expect(await waiting(onDesktop, "Soon")).toHaveText([/Order a desk/]);
   await expect(onDesktop.getByRole("checkbox", { name: "Complete Order a desk" }).and(onDesktop.locator(":enabled"))).toHaveCount(0);
 
+  await tab(onDesktop, "Next").click();
   const dialog = await details(onDesktop, "Measure the office");
   await expect(dialog.getByText(/^Completed/)).toHaveCount(1);
   await expect(dialog.getByText(/^Undid the completion/)).toHaveCount(1);

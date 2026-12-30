@@ -231,7 +231,7 @@ func TestTopicRowsCountTheirWork(t *testing.T) {
 	r.add(inSoon, "Single")
 	v := r.list(inSoon)
 	row := v.Topics[0]
-	equal(t, "row", []any{row.Name, row.ToDo, row.CanStart, row.Done, row.NextDate}, []any{"Fictional trip", 3, 2, 1, "2027-03-17"})
+	equal(t, "row", []any{row.Name, row.ToDo, row.Done, row.NextDate}, []any{"Fictional trip", 3, 1, "2027-03-17"})
 
 	view := r.visitTopic("2027-03-02 09:00", topic)
 	equal(t, "done today", len(view.Completed), 0)

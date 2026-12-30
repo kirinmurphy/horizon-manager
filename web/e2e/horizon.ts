@@ -217,17 +217,10 @@ export async function closeTopic(page: Page, topic: string) {
   await expect(card(page, topic)).toHaveCount(0);
 }
 
-/** Shows the tasks behind another one, and returns their rows. From a list, that opens the topic they are in. */
-export async function queue(page: Page, cardName: string, task: string): Promise<Locator> {
-  const count = card(page, cardName).getByText(`waiting for ${task}`);
-  await expect(count).toBeAttached();
-  const button = card(page, cardName).getByRole("button", { name: `waiting for ${task}` });
-  // An open topic always shows them.
-  const inTopic = (await button.count()) === 0;
-  const opensTopic = !inTopic && (await button.getAttribute("aria-haspopup")) === "dialog";
-  if (opensTopic || (!inTopic && (await button.getAttribute("aria-expanded")) === "false")) await button.click();
-  const shown = opensTopic ? page.getByRole("dialog") : card(page, cardName);
-  return shown.getByRole("list", { name: `Waiting for ${task}` }).getByRole("listitem");
+/** The tasks of a list or an open topic that wait for others. */
+export async function waiting(page: Page, place: string): Promise<Locator> {
+  if (["Next", "Soon", "Eventually"].includes(place)) await tab(page, place).click();
+  return list(page, place, "Waiting");
 }
 
 /** The handle that a finger drags a task by. Screen readers do not see it. */

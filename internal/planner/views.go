@@ -67,6 +67,8 @@ type Needed struct {
 	Date    Date   `json:"date"`
 	ForID   string `json:"forId"`
 	ForText string `json:"forText"`
+	// WaitDays is the wait set between the two, when the date leaves just that.
+	WaitDays int `json:"waitDays,omitempty"`
 }
 
 // ListView is what one list or topic shows. Only Now has DueSoon: tasks that live
@@ -91,7 +93,6 @@ type TopicRow struct {
 	List     HomeKind `json:"list"`
 	Archived bool     `json:"archived,omitempty"`
 	ToDo     int      `json:"toDo"`
-	CanStart int      `json:"canStart"`
 	Done     int      `json:"done"`
 	NextDate Date     `json:"nextDate,omitempty"`
 }
@@ -173,7 +174,7 @@ func (p *Planner) View(t *Task) TaskView {
 		v.Topic = topic.Name
 	}
 	if n := dates.neededBy(t); t.Open() && n.from != "" {
-		v.Needed = &Needed{n.on, n.from, p.State.Tasks[n.from].Text}
+		v.Needed = &Needed{n.on, n.from, p.State.Tasks[n.from].Text, n.wait}
 	}
 	if at, timed := p.dueAt(t); timed {
 		v.DueAt = &at
@@ -218,10 +219,15 @@ func (p *Planner) ListView(h Home) ListView {
 			v.Open = append(v.Open, p.rowView(r.task))
 		}
 	}
+	var waiting []*Task
 	for _, t := range p.listed(h) {
 		if t.Open() && p.blocked[t.ID] {
-			v.Waiting = append(v.Waiting, p.rowView(t))
+			waiting = append(waiting, t)
 		}
+	}
+	p.firstThingsFirst(waiting)
+	for _, t := range waiting {
+		v.Waiting = append(v.Waiting, p.rowView(t))
 	}
 	for _, t := range p.completed(func(t *Task) bool { return p.finishedHere(t, h) }) {
 		v.Completed = append(v.Completed, p.rowView(t))
@@ -290,9 +296,6 @@ func (p *Planner) topicRow(topic *Topic) TopicRow {
 			row.Done++
 		default:
 			row.ToDo++
-			if !p.blocked[t.ID] {
-				row.CanStart++
-			}
 			if on := dates.neededBy(t).on; on != "" && (row.NextDate == "" || on < row.NextDate) {
 				row.NextDate = on
 			}

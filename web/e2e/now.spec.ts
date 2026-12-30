@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Home } from "../src/api.ts";
-import { card, closeTopic, details, drag, expect, list, menu, openReminders, openTopic, queue, reminders, tab, test, type Horizon } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, list, menu, openReminders, openTopic, waiting, reminders, tab, test, type Horizon } from "./horizon.ts";
 
 // The fixed clock reads Wednesday 3 March 2027, 15:00 UTC.
 const NOW = { kind: "now" } as const;
@@ -109,13 +109,14 @@ test("a deadline passes back through the tasks that must come first", async ({ h
   // Three days are left between tasks unless the wait itself is longer.
   await expect(list(page, "Next", "To do")).toHaveText([/Measure the room\s*Due Saturday\s*2 waiting/]);
   await expect(list(page, "Next", "To do")).not.toContainText("for Order the desk");
-  await expect(await queue(page, "Next", "Measure the room")).toHaveText([
+  await expect(await waiting(page, "Soon")).toHaveText([
     /Order the desk.*Due Tuesday/,
     /Build the desk.*Due Mar 12/,
   ]);
 
   horizon.setClock("2027-03-08T09:00:00Z");
   await wake(page);
+  await tab(page, "Next").click();
   await expect(row(page, "Measure the room").first()).toContainText("Overdue since Saturday");
 });
 
@@ -403,7 +404,7 @@ test("the keyboard keeps its place in a task as what it used goes away", async (
   await tab(page, "Soon").click();
   const dialog = await details(page, "Build the desk");
   const wait = dialog.getByRole("button", { name: "Open “Order the desk”" });
-  await dialog.getByRole("button", { name: "Change wait" }).press("Enter");
+  await dialog.getByRole("button", { name: "Change", exact: true }).press("Enter");
   await dialog.getByRole("button", { name: "Save wait" }).press("Enter");
   await expect(wait).toBeFocused();
   const came = dialog.getByRole("button", { name: "It came through" });
@@ -412,7 +413,7 @@ test("the keyboard keeps its place in a task as what it used goes away", async (
   await came.press("Enter");
   await expect(came).toHaveCount(0);
   await expect(wait).toBeFocused();
-  const stop = dialog.getByRole("button", { name: "Stop waiting" });
+  const stop = dialog.getByRole("button", { name: "Unlink", exact: true });
   await expect(stop).toBeEnabled();
   await stop.press("Enter");
   await expect(wait).toHaveCount(0);
@@ -442,7 +443,8 @@ test("a task that must come first is an ordinary one, with a date of its own", a
   // The task that has to wait leaves Next, and the one before it shows there for its date.
   await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*1 waiting.*New roof/]);
 
-  await expect(await queue(page, "Next", "Get the second estimate")).toHaveText([/Compare quotes/]);
+  await openTopic(page, "Soon", "New roof");
+  await expect(await waiting(page, "New roof")).toHaveText([/Compare quotes.*Waits for Get the second estimate/]);
   await card(page, "New roof").getByRole("checkbox", { name: "Complete Get the second estimate" }).click();
   await expect(list(page, "New roof", "To do")).toHaveText([/Compare quotes\s*Ready/]);
 });
@@ -519,6 +521,29 @@ test("a yearly date within a week stands out, and none shows a year", async ({ h
   await expect(rows).toHaveText(["Robin BirthdayTomorrow", "Sam BirthdayMarch 10", "Dan and Em AnniversaryMarch 11", "Renew the passJanuary 20"]);
   const weights = await rows.locator("small").evaluateAll((dates) => dates.map((date) => getComputedStyle(date).fontWeight));
   expect(weights).toEqual(["700", "700", "400", "400"]);
+});
+
+test("a topic says a wait once, with the date before it", async ({ horizon, desktop }) => {
+  const { home, tasks } = await horizon.topic("Trip", "soon", "Get photos");
+  const [photos = ""] = tasks;
+  const visa = await horizon.act({ type: "create", text: "Get the visa", home, prereqId: photos });
+  const book = await horizon.act({ type: "create", text: "Book flights", home, prereqId: visa, delay: { kind: "days", n: 14 } });
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  const rows = await waiting(page, "Trip");
+  await expect(rows).toHaveText([/Get the visa/, /Book flights.*Can start 2 weeks after Get the visa/]);
+  await closeTopic(page, "Trip");
+  await horizon.act({ type: "edit", taskId: book, rev: await horizon.rev(book), deadline: "2027-04-10" });
+  await page.reload();
+  await openTopic(page, "Soon", "Trip");
+  await expect(rows).toHaveText([/Get the visa\s*Due Mar 27, 2 weeks before Book flights.*Waits for Get photos/, /^\s*Book flights\s*Due Apr 10\s*Waits for Get the visa\s*⋯\s*⠿\s*$/]);
+  // The names in the details lead to the task and to its place.
+  const dialog = await details(page, "Book flights");
+  await dialog.getByRole("button", { name: "Open “Get the visa”" }).click();
+  await expect(dialog.getByRole("textbox", { name: "Task" })).toHaveValue("Get the visa");
+  await dialog.getByRole("button", { name: "Show in Trip" }).click();
+  await expect(card(page, "Trip")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
 });
 
 test("the count of waiting tasks stands between the date and the topic", async ({ horizon, desktop, phone }) => {

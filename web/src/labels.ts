@@ -16,12 +16,20 @@ function format(date: string, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat(undefined, { timeZone: "UTC", ...options }).format(parse(date));
 }
 
+function daysFrom(today: string, date: string): number {
+  return (parse(date).getTime() - parse(today).getTime()) / DAY_MS;
+}
+
+/** A year, for a date so far away that its month does not tell which one. */
+function farYear(days: number): Intl.DateTimeFormatOptions {
+  return Math.abs(days) < 365 ? {} : { year: "numeric" };
+}
+
 export function dateLabel(date: string, today: string): string {
   if (date === today) return "Today";
   if (date === addDays(today, 1)) return "Tomorrow";
   if (date === addDays(today, -1)) return "Yesterday";
-  const year = date.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" as const };
-  return format(date, { weekday: "short", month: "short", day: "numeric", ...year });
+  return format(date, { weekday: "short", month: "short", day: "numeric", ...farYear(daysFrom(today, date)) });
 }
 
 export function monthDay(month: number, day: number): string {
@@ -84,28 +92,29 @@ const NEAR_MS = 12 * 60 * MINUTE_MS;
 export function dueOf(task: Task, now: number, zone: string): Due | null {
   if (!task.deadline) return null;
   const today = dateIn(now, zone);
-  const days = (parse(task.deadline).getTime() - parse(today).getTime()) / DAY_MS;
+  const days = daysFrom(today, task.deadline);
   const left = task.dueAt === undefined ? null : Date.parse(task.dueAt) - now;
-  const exact = [`Deadline ${format(task.deadline, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}`, task.deadlineTime]
+  const exact = [`Deadline ${format(task.deadline, { weekday: "short", month: "short", day: "numeric", ...farYear(days) })}`, task.deadlineTime]
     .filter(Boolean)
     .join(" ");
   // The minute a deadline names is still in time.
   if (days < 0 || (left !== null && left <= -MINUTE_MS)) {
-    const text = left !== null && left > -NEAR_MS ? `Overdue by ${duration(-left)}` : `Overdue since ${dayName(task.deadline, days, today)}`;
+    const text = left !== null && left > -NEAR_MS ? `Overdue by ${duration(-left)}` : `Overdue since ${dayName(task.deadline, days)}`;
     return { text, exact, near: true, urgent: true };
   }
   const soon = left !== null && (days === 0 || left < NEAR_MS);
-  const when = !soon ? dayName(task.deadline, days, today) : left < MINUTE_MS ? "now" : `in ${duration(left)}`;
+  const when = !soon ? dayName(task.deadline, days) : left < MINUTE_MS ? "now" : `in ${duration(left)}`;
   return { text: `Due ${when}`, exact, near: soon || days === 0, urgent: false };
 }
 
 /** A date worked out from a task that waits. The short form leaves out which one. */
 export function neededLabel(task: Task, today: string): { text: string; short: string; urgent: boolean } | null {
   if (!task.needed) return null;
-  const { date, forText } = task.needed;
+  const { date, forText, waitDays } = task.needed;
   const urgent = date < today;
   const short = `${urgent ? "Overdue since" : "Due"} ${dayLabel(date, today)}`;
-  return { text: `${short} for ${forText}`, short, urgent };
+  const text = waitDays && !urgent ? `${short}, ${span({ kind: "days", n: waitDays })} before ${forText}` : `${short} for ${forText}`;
+  return { text, short, urgent };
 }
 
 /** Whether a task stands out: the owner highlighted it, or its deadline is close
@@ -124,17 +133,16 @@ function duration(ms: number): string {
 
 /** A date within a sentence, such as "tomorrow", "Friday" or "Mar 10". */
 export function dayLabel(date: string, today: string): string {
-  return dayName(date, (parse(date).getTime() - parse(today).getTime()) / DAY_MS, today);
+  return dayName(date, daysFrom(today, date));
 }
 
 /** A date within a sentence, by its weekday when that is less than a week away. */
-function dayName(date: string, days: number, today: string): string {
+function dayName(date: string, days: number): string {
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
   if (days === -1) return "yesterday";
   if (Math.abs(days) < 7) return format(date, { weekday: "long" });
-  const year = date.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" as const };
-  return format(date, { month: "short", day: "numeric", ...year });
+  return format(date, { month: "short", day: "numeric", ...farYear(days) });
 }
 
 /** The calendar day of an instant in a time zone. */
@@ -143,24 +151,27 @@ export function dateIn(instant: number, zone: string): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short" }).format(instant);
 }
 
+/** A length of time in words, in weeks when it is whole weeks. */
+function span({ kind, n }: Delay): string {
+  const [count, unit] = kind === "hours" ? [n, "hour"] : n % 7 === 0 ? [n / 7, "week"] : [n, "day"];
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
 export function delayLabel(delay: Delay | undefined): string {
-  if (!delay || delay.kind === "" || delay.n === 0) return "";
-  if (delay.kind === "days" && delay.n === 1) return "the next day";
-  const unit = delay.kind === "days" ? "day" : "hour";
-  return `${delay.n} ${unit}${delay.n === 1 ? "" : "s"} later`;
+  return delay?.n ? span(delay) : "";
 }
 
 export function instantLabel(instant: string, zone: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(
-    new Date(instant),
-  );
+  const at = new Date(instant);
+  const year = farYear((at.getTime() - Date.now()) / DAY_MS);
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...year, timeZone: zone }).format(at);
 }
 
 export function blockerLabel(blocker: Blocker, zone: string): string {
   if (blocker.asks) return `Did “${blocker.text}” come through?`;
   if (blocker.asksAt) return `Waits after ${blocker.text}. Horizon asks ${instantLabel(blocker.asksAt, zone)}`;
   const delay = delayLabel(blocker.delay);
-  return `Waits for ${blocker.text}${delay && `, then ${delay}`}`;
+  return delay ? `Can start ${delay} after ${blocker.text}` : `Waits for ${blocker.text}`;
 }
 
 /** Every action that history can hold, with those of earlier versions. */

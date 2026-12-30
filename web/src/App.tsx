@@ -240,6 +240,6 @@ function CurrentTaskMenu({ overlay }: { overlay: Overlay & { kind: "menu" } }) {
   const topic = useLoaded(async () => (topicId ? api.topic(topicId) : null), topicId ?? "", true).value;
   const list = topic ?? board.lists.find((other) => other.home.kind === home?.kind) ?? overlay.list;
   const rows = list ? [...list.dueSoon, ...list.open, ...list.waiting, ...list.completed] : [];
-  const task = rows.flatMap((row) => [row, ...(row.queue ?? [])]).find((other) => other.id === overlay.task.id);
+  const task = rows.find((other) => other.id === overlay.task.id);
   return <TaskMenu task={task ?? overlay.task} list={list} start={overlay.start ?? "actions"} />;
 }

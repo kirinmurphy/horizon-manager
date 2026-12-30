@@ -109,8 +109,7 @@ which you can restore.
 
 **Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Soon or Eventually, in the
 same order, so you can put it before or after any task that is not highlighted. Where a task has its checkbox, a topic
-has a ring that turns green as its tasks are done, and closes when all of them are. Beside its name, the row says how
-many tasks are ready to start.
+has a ring that turns green as its tasks are done, and closes when all of them are.
 
 Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list with their ⋯ menu. You
 can also put one of them in Next: it is still one task, shown in both places. When everything in a topic is done, it
@@ -129,25 +128,28 @@ so it goes first. Point at the text, or open the task, for the exact deadline.
 **Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
 such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
 menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
-has none. A task that others wait for shows how many after its date, with an hourglass. Press that to open their topic, or to show
-them below the task when it has none. A waiting task can itself have others waiting for it, to any depth. A waiting task
-whose list does not show what it waits for comes after everything that can start. Its checkbox is off,
-and it cannot be dragged. Its ⋯ menu can still move it.
+has none. A task that others wait for shows how many after its date, with an hourglass. Press that to open their topic, or
+the task itself when it has none, which lists them.
+
+Waiting tasks are rows like any other, after everything that can start and in the order they can be done. Each says what
+it waits for, such as “Waits for Measure the hallway”. Its checkbox is dashed and off, and it cannot be dragged, but its
+⋯ menu can still move it. A waiting task can itself have others waiting for it, to any depth.
 
 - **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
   while 24 hours means exactly that. When the time is up, Next asks whether it came through, in one line that opens to
   show the answers. **Yes** frees the next task, and **More time** asks again on a day you choose. Nothing is freed
   until you say so. A link with no wait frees the next task at once, and it shows **Ready**.
 - **Worked-out dates.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
-  three days, or the wait if that is longer, between one and the next. It shows as “Due Friday”, and in the topic as
-  “Due Friday for Order the desk”. It brings a task into Next like a deadline.
+  three days, or the wait if that is longer, between one and the next. It shows as “Due Friday”. When a wait you set
+  decides the date, the topic says so: “Due Jan 7, 2 weeks before Book flights”. It brings a task into Next like a
+  deadline.
 - **Held up.** When a task's date is close and it still waits for a set time, Next shows it as a folded line. Open the
   line to say that what it waits for has come.
 - **At risk** means that the waits still ahead of a task end after its date. A wait in hours counts as whole days
   here and for worked-out dates, so an hour counts as a day until it starts.
 
-**Notes.** Each task can hold a note. Web addresses in it become links, and the row shows an icon for each of the first
-three: Google Maps, Apple Maps, YouTube, Instagram or any other page.
+**Notes.** Each task can hold a note. Web addresses in it become links, each with an icon for Google Maps, Apple Maps,
+YouTube, Instagram or any other page. The row shows how many there are; press that to open the task and its links.
 
 **Annually** lists yearly dates by name, such as “Sam Birthday”, next one first. A date within a week stands out. Next
 shows each one from two days before, or the notice you give it, until you check it off or the day ends. February 29

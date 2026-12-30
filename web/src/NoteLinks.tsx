@@ -1,38 +1,29 @@
 import type { Task } from "./api.ts";
 import { Icon, ICONS } from "./icons.tsx";
-import { linksIn } from "./links.ts";
+import { LINK_ICON, linksIn } from "./links.ts";
 import { useNavigation } from "./navigation.ts";
 
-const SHOWN_ON_ROW = 3;
-
-/** On a row: the first links of the note, or a sign that there is a note. */
-export function NoteMarks({ task }: { task: Task }) {
+/** On a row: how many links the note has, or a sign that there is a note. */
+export function NoteMark({ task }: { task: Task }) {
   const { open } = useNavigation();
   if (!task.note) return null;
-  const links = linksIn(task.note).slice(0, SHOWN_ON_ROW);
-  if (links.length === 0) {
+  const links = linksIn(task.note).length;
+  const show = () => open({ kind: "task", taskId: task.id });
+  if (links === 0) {
     return (
-      <button type="button" className="note-mark" aria-label={`Note on ${task.text}`} title="Note" onClick={() => open({ kind: "task", taskId: task.id })}>
+      <button type="button" className="note-mark" aria-label={`Note on ${task.text}`} title="Note" onClick={show}>
         <Icon path={ICONS.note} />
       </button>
     );
   }
+  const label = links === 1 ? "1 link" : `${links} links`;
   return (
-    <span className="note-marks">
-      {links.map(({ kind, href, label }) => (
-        <a
-          key={href}
-          className="note-mark"
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={`${kind.name}: ${label}`}
-          aria-label={`${kind.name} for ${task.text}`}
-        >
-          <Icon path={kind.icon} />
-        </a>
-      ))}
-    </span>
+    <button type="button" className="count" aria-label={`${label} in the note on ${task.text}`} title={`${label} in the note`} onClick={show}>
+      <span className="badge">
+        {links}
+        <Icon path={LINK_ICON} />
+      </span>
+    </button>
   );
 }
 

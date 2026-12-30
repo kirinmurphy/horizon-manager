@@ -216,8 +216,8 @@ test("an own change beside an open edit is not reported as someone else's", asyn
   const dialog = await details(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
   await text.fill("Alpha, reworded");
-  await dialog.getByRole("button", { name: "Stop waiting" }).click();
-  await expect(dialog.getByRole("button", { name: "Stop waiting" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Unlink", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Unlink", exact: true })).toHaveCount(0);
   await expect(dialog.getByText("This task changed since you started editing.")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(list(page, "Soon", "To do")).toHaveText([/Alpha, reworded/]);

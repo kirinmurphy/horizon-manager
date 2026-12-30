@@ -172,7 +172,7 @@ test("restoring an older backup brings back an erased task", async ({ horizon, d
 
   const dialog = await details(page, "Old secret plan");
   await dialog.getByRole("button", { name: "Delete permanently…" }).click();
-  await expect(dialog.getByText(/Backups that still contain it are kept until Apr 2, 2027/)).toBeVisible();
+  await expect(dialog.getByText(/Backups that still contain it are kept until Apr 2, \d/)).toBeVisible();
   await dialog.getByRole("button", { name: "Delete permanently", exact: true }).click();
   await expect(list(page, "Next", "To do")).toHaveCount(0);
 

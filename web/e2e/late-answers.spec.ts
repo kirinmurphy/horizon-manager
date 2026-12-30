@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openTopic, queue, tab, test, type Horizon } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, waiting, tab, test, type Horizon } from "./horizon.ts";
 
 /** Holds back the next change until the returned function lets it through. */
 async function holdNextChange(page: Page) {
@@ -24,7 +24,7 @@ test("a wait is not changed over a newer version the page has loaded", async ({ 
   const page = await desktop();
   await page.getByRole("button", { name: "waiting for Alpha" }).click();
   const dialog = await details(page, "Bravo");
-  await dialog.getByRole("button", { name: "Change wait" }).click();
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
   await dialog.getByLabel("How long").fill("3");
   await horizon.act({ type: "edit", taskId: second, rev: (await horizon.task(second)).task.rev, text: "Bravo from the phone" });
   await refresh(page);
@@ -275,9 +275,9 @@ async function changingWait(horizon: Horizon, desktop: () => Promise<Page>) {
   const [alpha = "", id = ""] = await horizon.addNow("Alpha", "Bravo");
   await horizon.act({ type: "link", taskId: id, prereqId: alpha, rev: await horizon.rev(id) });
   const page = await desktop();
-  await queue(page, "Next", "Alpha");
+  await waiting(page, "Soon");
   const dialog = await details(page, "Bravo");
-  await dialog.getByRole("button", { name: "Change wait" }).click();
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
   const savedDays = async () => (await horizon.task(id)).task.blockers?.[0]?.delay?.n;
   return { id, page, dialog, days: dialog.getByLabel("How long"), savedDays };
 }
@@ -352,7 +352,7 @@ test("a newer wait replaces one that was not saved", async ({ horizon, desktop }
   await days.fill("3");
   await dialog.getByRole("button", { name: "Save wait" }).click();
   await expect(unsavedList(page)).toBeVisible();
-  await dialog.getByRole("button", { name: "Change wait" }).click();
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
   await days.fill("5");
   await dialog.getByRole("button", { name: "Save wait" }).click();
   await expect(unsavedList(page)).toHaveCount(0);
@@ -389,7 +389,7 @@ test("a saved task shows its new text while it loads again", async ({ horizon, d
 test("a change to a wait that has ended since does not keep the task open", async ({ horizon, desktop }) => {
   const { dialog, days } = await changingWait(horizon, desktop);
   await days.fill("3");
-  await dialog.getByRole("button", { name: "Stop waiting" }).click();
+  await dialog.getByRole("button", { name: "Unlink", exact: true }).click();
   await expect(days).toHaveCount(0);
   await dialog.getByRole("textbox", { name: "Task" }).fill("Bravo, reworded");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();

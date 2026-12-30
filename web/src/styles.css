@@ -181,6 +181,23 @@ button.text {
   text-align: start;
 }
 
+/* Reads as part of its line, with room above and below for a finger. */
+button.link {
+  display: inline;
+  min-height: 0;
+  padding: 0.7rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+button.link.beside {
+  margin-inline-start: 0.9rem;
+}
+
 .danger {
   color: var(--danger);
 }
@@ -627,12 +644,6 @@ label.task .body {
   margin-block: -0.5rem;
 }
 
-.note-marks {
-  display: flex;
-  flex: none;
-  align-self: center;
-}
-
 .note-mark {
   display: grid;
   place-items: center;
@@ -686,25 +697,28 @@ label.task .body {
   stroke-width: 2.2;
 }
 
-.queue-count .hourglass {
+.count .mark {
+  width: 1.25cap;
+  height: 1.25cap;
+  stroke-width: 2.2;
   translate: 0 0.125cap;
 }
 
-.task .queue-count {
+.task .count {
   --hue: var(--faint);
   flex: none;
   margin-block: 0 0.2rem;
   font-weight: 600;
 }
 
-.queue-count .badge {
+.count .badge {
   display: inline-flex;
   align-items: baseline;
   gap: 0.25rem;
 }
 
 /* The part to press is larger than the part to see. */
-.task button.queue-count {
+.task button.count {
   --hue: var(--accent);
   min-width: 2.75rem;
   min-height: 2.75rem;
@@ -716,21 +730,6 @@ label.task .body {
   background: none;
   font-size: 0.85rem;
   text-align: start;
-}
-
-/* It starts under the checkbox of the task it belongs to. */
-.queue {
-  margin-inline-start: calc(var(--gutter, 0.35rem) + 0.1rem);
-  border-inline-start: 3px solid var(--edge);
-  background: var(--panel);
-}
-
-.queue .task {
-  padding-inline-start: 0.35rem;
-}
-
-.blocked-mark {
-  color: var(--faint);
 }
 
 .task:has(> .check input:disabled),
@@ -749,8 +748,7 @@ label.task .body {
   border-radius: 0.2rem;
 }
 
-.check,
-.blocked-mark {
+.check {
   display: grid;
   place-items: center;
   flex: none;
@@ -1377,8 +1375,7 @@ dt {
     --tap: 2.5rem;
   }
 
-  .check,
-  .blocked-mark {
+  .check {
     width: 2.1rem;
     margin-inline-start: -0.2rem;
   }

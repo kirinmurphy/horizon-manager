@@ -3,7 +3,7 @@ import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, dateLabel, delayLabel, historyLabel, homeLabel, instantLabel, neededLabel, topicsOf } from "./labels.ts";
+import { dateLabel, delayLabel, historyLabel, homeLabel, instantLabel, neededLabel, topicsOf } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { NoteLinks } from "./NoteLinks.tsx";
 import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
@@ -47,52 +47,61 @@ function Placement({ task }: { task: Task }) {
   const home = homeLabel(task);
   const active = task.status === "open" || task.status === "waiting";
   const status = {
-    open: `To do in ${home}${task.inNow ? ", and in Next" : ""}`,
-    waiting: `Waiting in ${home}`,
-    done: `Completed${task.completedOn ? ` ${dateLabel(task.completedOn, today)}` : ", with no date recorded"}, in ${home}`,
-    archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was in ${home}`,
+    open: "To do in",
+    waiting: "Waiting in",
+    done: `Completed${task.completedOn ? ` ${dateLabel(task.completedOn, today)}` : ", with no date recorded"}, in`,
+    archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was in`,
   }[task.status];
   const needed = active ? neededLabel(task, today) : null;
   // An archived topic is in no list.
   const listed = task.home.kind !== "topic" || topicsOf(board).some(({ id }) => id === task.home.topicId);
   return (
-    <>
+    <div>
       {task.status === "archived" && <h3>{task.text}</h3>}
-      <p>{status}</p>
-      {needed && <p className={needed.urgent ? "urgent" : undefined}>{needed.text}</p>}
-      {active && task.atRisk && <p className="urgent">At risk: the waits before it end after its date</p>}
-      {task.status === "archived" && (
-        <p className="muted">Restoring it does not bring back waits between tasks that were dropped when it was removed.</p>
-      )}
-      <div className="choices">
-        {task.status !== "archived" && listed && (
+      <p>
+        {status}{" "}
+        {task.status !== "archived" && listed ? (
           <button
             type="button"
+            className="link"
+            aria-label={`Show in ${home}`}
             onClick={() => {
               open(null);
               showHome(task.home);
             }}
           >
-            Show in {home}
+            {home}
           </button>
+        ) : (
+          home
         )}
+        {task.status === "open" && task.home.kind !== "now" && task.inNow && ", and in Next"}
         {active && (
-          <button type="button" onClick={() => open({ kind: "menu", task, list: null, start: "move" })}>
+          <button type="button" className="link beside" onClick={() => open({ kind: "menu", task, list: null, start: "move" })}>
             Move
           </button>
         )}
-        {task.status === "done" && (
-          <ActionButton type="button" onClick={() => void on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
-            Reopen
-          </ActionButton>
-        )}
-        {task.status === "archived" && (
-          <ActionButton type="button" onClick={() => void on(task, { type: "restore" }, `Restore “${task.text}”`)}>
-            Restore
-          </ActionButton>
-        )}
-      </div>
-    </>
+      </p>
+      {needed && <p className={needed.urgent ? "urgent" : undefined}>{needed.text}</p>}
+      {active && task.atRisk && <p className="urgent">At risk: the waits before it end after its date</p>}
+      {task.status === "archived" && (
+        <p className="muted">Restoring it does not bring back waits between tasks that were dropped when it was removed.</p>
+      )}
+      {(task.status === "done" || task.status === "archived") && (
+        <div className="choices">
+          {task.status === "done" && (
+            <ActionButton type="button" onClick={() => void on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
+              Reopen
+            </ActionButton>
+          )}
+          {task.status === "archived" && (
+            <ActionButton type="button" onClick={() => void on(task, { type: "restore" }, `Restore “${task.text}”`)}>
+              Restore
+            </ActionButton>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -231,20 +240,25 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
   return (
     <li>
       <span className={blocker.satisfied ? "met" : ""}>
-        {blockerLabel(blocker, board.settings.timeZone)}
+        {blocker.asks && "Did "}
+        <button type="button" className="link" aria-label={`Open “${text}”`} onClick={() => open({ kind: "task", taskId: prereqId })}>
+          {text}
+        </button>
+        {blocker.asks
+          ? " come through?"
+          : blocker.asksAt
+            ? ` is done. Horizon asks ${instantLabel(blocker.asksAt, board.settings.timeZone)}`
+            : savedDelay.n > 0 && `, then a wait of ${delayLabel(savedDelay)}`}
         {blocker.satisfied && " (done)"}
       </span>
       {active && (
         <>
           <div className="choices">
-            <button type="button" onClick={() => open({ kind: "task", taskId: prereqId })}>
-              Open “{text}”
-            </button>
             <button type="button" onClick={() => setDelay(delay ? null : { base: task, value: savedDelay })}>
-              Change wait
+              Change
             </button>
             <ActionButton type="button" onClick={() => void unlink(task, blocker)}>
-              Stop waiting
+              Unlink
             </ActionButton>
           </div>
           {blocker.asksAt && (
@@ -279,7 +293,7 @@ function FollowUps({ task }: { task: Task }) {
       <ul>
         {waiting.map((other) => (
           <li key={other.id}>
-            <button type="button" className="text" onClick={() => open({ kind: "task", taskId: other.id })}>
+            <button type="button" className="link" onClick={() => open({ kind: "task", taskId: other.id })}>
               {other.text}
             </button>
           </li>

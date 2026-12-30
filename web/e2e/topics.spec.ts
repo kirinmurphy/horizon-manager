@@ -1,4 +1,4 @@
-import { card, closeTopic, details, drag, expect, list, menu, openTopic, queue, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, list, menu, openTopic, waiting, tab, test } from "./horizon.ts";
 
 test("a topic is made on the phone, filled, and shown in its list", async ({ phone }) => {
   const page = await phone();
@@ -14,19 +14,18 @@ test("a topic is made on the phone, filled, and shown in its list", async ({ pho
   }
   await expect(list(page, "Home office", "To do")).toHaveText([/Measure the room/, /Choose a lamp/]);
   await closeTopic(page, "Home office");
-  await expect(list(page, "Soon", "To do")).toHaveText([/Home office\s*2 ready/]);
+  await expect(list(page, "Soon", "To do")).toHaveText([/^\s*Home office\s*⋯\s*⠿\s*$/]);
 });
 
-test("a topic's row says how many tasks are ready", async ({ horizon, desktop }) => {
+test("a topic's row gives its name, and the topic its waiting tasks", async ({ horizon, desktop }) => {
   const { home, tasks } = await horizon.topic("Trip", "eventually", "Book the train", "Pack the bags");
   const [book = ""] = tasks;
   await horizon.act({ type: "create", text: "Print the tickets", home, prereqId: book, deadline: "2027-03-20" });
   const page = await desktop();
   await tab(page, "Eventually").click();
-  await expect(list(page, "Eventually", "To do")).toHaveText([/^\s*Trip\s*2 ready\s*⋯\s*⠿\s*$/]);
+  await expect(list(page, "Eventually", "To do")).toHaveText([/^\s*Trip\s*⋯\s*⠿\s*$/]);
   await openTopic(page, "Eventually", "Trip");
-  // The tasks behind another are shown without asking.
-  await expect(card(page, "Trip").getByRole("list", { name: "Waiting for Book the train" }).getByRole("listitem")).toHaveText([/Print the tickets/]);
+  await expect(list(page, "Trip", "Waiting")).toHaveText([/Print the tickets.*Waits for Book the train/]);
 });
 
 test("a topic's task is put in Next, completed in either place, and undone", async ({ horizon, phone }) => {
@@ -90,7 +89,7 @@ test("tasks are dragged into a topic, and a topic to the other list", async ({ h
   const rows = list(page, "Soon", "To do");
   const row = (text: string) => rows.filter({ hasText: text });
   await drag(page, row("Alpha"), row("Garden"), 0.5);
-  await expect(rows).toHaveText([/Errands/, /Garden\s*1 ready/]);
+  await expect(rows).toHaveText([/Errands/, /Garden/]);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(rows).toHaveText([/Errands/, /Garden/, /Alpha/]);
 
@@ -437,7 +436,7 @@ test("a task waiting for a removed topic's task is offered only tasks that stay"
   await question.getByRole("button", { name: "Continue" }).click();
   await expect(list(page, "Soon", "To do")).toHaveText([/Garden/]);
   await openTopic(page, "Soon", "Garden");
-  await expect(await queue(page, "Garden", "Call the neighbor")).toHaveText([/Water the plants/]);
+  await expect(await waiting(page, "Garden")).toHaveText([/Water the plants/]);
 });
 
 test("deleting an archived topic asks first and keeps its completed tasks", async ({ horizon, desktop }) => {
@@ -484,7 +483,7 @@ test("a note changed on another device is shown before saving over it", async ({
   expect((await horizon.task(id)).task.note).toBe("Use the side door");
 });
 
-test("a row shows what its note links to", async ({ horizon, desktop }) => {
+test("a row counts the links in its note, and opens them", async ({ horizon, desktop }) => {
   await horizon.act({
     type: "create",
     text: "Visit the museum",
@@ -494,17 +493,16 @@ test("a row shows what its note links to", async ({ horizon, desktop }) => {
   await horizon.act({ type: "create", text: "Choose a lamp", home: { kind: "now" }, note: "Warm light" });
   const page = await desktop();
   const rows = list(page, "Next", "To do");
-  await expect(rows.first().getByRole("link")).toHaveCount(3);
-  for (const kind of ["Google Maps", "YouTube", "Instagram"]) {
-    const link = rows.getByRole("link", { name: `${kind} for Visit the museum` });
-    await expect(link).toHaveAttribute("target", "_blank");
-    await expect(link).toHaveAttribute("rel", /noopener.*noreferrer/);
-  }
   await rows.getByRole("button", { name: "Note on Choose a lamp" }).click();
   await expect(page.getByRole("dialog", { name: "Task" }).getByLabel("Note")).toHaveValue("Warm light");
   await page.getByRole("button", { name: "Close" }).click();
-  const dialog = await details(page, "Visit the museum");
-  await expect(dialog.getByRole("list", { name: "Links in the note" }).getByRole("link")).toHaveCount(4);
+  await rows.getByRole("button", { name: "4 links in the note on Visit the museum" }).click();
+  const links = page.getByRole("dialog", { name: "Task" }).getByRole("list", { name: "Links in the note" }).getByRole("link");
+  await expect(links).toHaveText([/Google Maps/, /YouTube/, /Instagram/, /example.com/]);
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener.*noreferrer/);
+  }
 });
 
 test("a topic open on one device closes when another archives it", async ({ horizon, desktop }) => {
@@ -517,7 +515,7 @@ test("a topic open on one device closes when another archives it", async ({ hori
   await expect(list(page, "Soon", "To do")).toHaveText([/Alpha/]);
 });
 
-test("tasks sit under the one they wait for, even if that one waits too", async ({ horizon, phone }) => {
+test("waiting tasks are in the order they can be done", async ({ horizon, phone }) => {
   const { tasks } = await horizon.topic("Trip", "soon", "Pack the bags", "Book the train", "Choose the dates");
   const [pack = "", book = "", choose = ""] = tasks;
   await horizon.act({ type: "link", taskId: pack, prereqId: book, rev: await horizon.rev(pack) });
@@ -526,8 +524,11 @@ test("tasks sit under the one they wait for, even if that one waits too", async 
   await horizon.act({ type: "link", taskId: choose, prereqId: calendar, rev: await horizon.rev(choose) });
   const page = await phone();
   await openTopic(page, "Soon", "Trip");
-  await expect(list(page, "Trip", "Waiting").first()).toContainText("Waits for Ask for the calendar");
-  await expect(await queue(page, "Trip", "Choose the dates")).toHaveText([/Book the train/, /Pack the bags/]);
+  await expect(list(page, "Trip", "Waiting")).toHaveText([
+    /Choose the dates.*Waits for Ask for the calendar/,
+    /Book the train.*Waits for Choose the dates/,
+    /Pack the bags.*Waits for Book the train/,
+  ]);
   await expect(card(page, "Trip").getByRole("button", { name: "Actions for Pack the bags" })).toHaveCount(1);
 });
 
@@ -538,5 +539,5 @@ test("a follow-up joins the topic of the task before it", async ({ horizon, desk
   await menu(page, "Measure the room", "Add a follow-up task…");
   await page.getByLabel("Follow-up task").fill("Order the desk");
   await page.getByRole("button", { name: "Add follow-up" }).click();
-  await expect(await queue(page, "Home office", "Measure the room")).toHaveText([/Order the desk/]);
+  await expect(await waiting(page, "Home office")).toHaveText([/Order the desk/]);
 });

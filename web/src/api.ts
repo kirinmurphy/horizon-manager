@@ -49,7 +49,13 @@ export interface Task {
   /** The instant of a deadline that has a time. */
   dueAt?: string;
   /** An earlier date than the deadline, worked out from a task that waits for this one. */
-  needed?: { date: string; forId: string; forText: string };
+  needed?: {
+    date: string;
+    forId: string;
+    forText: string;
+    /** The wait set between the two, when the date leaves just that. */
+    waitDays?: number;
+  };
   /** It was waiting and no longer is. */
   ready?: boolean;
   /** It waits, and its date can no longer be met. */
@@ -70,7 +76,6 @@ export interface TopicRow {
   list: TopicList;
   archived?: boolean;
   toDo: number;
-  canStart: number;
   done: number;
   nextDate?: string;
 }

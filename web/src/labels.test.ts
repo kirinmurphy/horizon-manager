@@ -31,9 +31,11 @@ test("a task in Next from a topic is in both", () => {
 test("a waiting line names the prerequisite and its delay", () => {
   const link = { linkId: "l", prereqId: "p", text: "Measure the office", satisfied: false } as const;
   expect(blockerLabel(link, "UTC")).toBe("Waits for Measure the office");
-  expect(blockerLabel({ ...link, delay: { kind: "days", n: 1 } }, "UTC")).toBe(
-    "Waits for Measure the office, then the next day",
-  );
+  const after = (kind: "days" | "hours", n: number) => blockerLabel({ ...link, delay: { kind, n } }, "UTC");
+  expect(after("days", 1)).toBe("Can start 1 day after Measure the office");
+  expect(after("days", 10)).toBe("Can start 10 days after Measure the office");
+  expect(after("days", 14)).toBe("Can start 2 weeks after Measure the office");
+  expect(after("hours", 24)).toBe("Can start 24 hours after Measure the office");
 });
 
 const task: Task = { id: "1", rev: 1, text: "Send the form", home: { kind: "now" }, circled: false, status: "open" };
@@ -50,7 +52,8 @@ test("a deadline reads as time from now", () => {
   expect(due("2027-03-05")?.text).toBe("Due Friday");
   expect(due("2027-03-09")?.text).toBe("Due Tuesday");
   expect(due("2027-03-10")?.text).toBe("Due Mar 10");
-  expect(due("2028-01-02")?.text).toBe("Due Jan 2, 2028");
+  expect(due("2028-01-02")?.text).toBe("Due Jan 2");
+  expect(due("2028-03-10")?.text).toBe("Due Mar 10, 2028");
 });
 
 test("a deadline with a time counts down once it is near", () => {
@@ -76,6 +79,8 @@ test("a worked-out date names the task it comes from, with a short form that doe
   const needed = (date: string) => neededLabel({ ...task, needed: { date, forId: "2", forText: "Book flights" } }, today);
   expect(neededLabel({ ...task, deadline: today }, today)).toBeNull();
   expect(needed("2027-03-05")).toEqual({ text: "Due Friday for Book flights", short: "Due Friday", urgent: false });
+  const waited = { ...task, needed: { date: "2027-03-10", forId: "2", forText: "Book flights", waitDays: 14 } };
+  expect(neededLabel(waited, today)?.text).toBe("Due Mar 10, 2 weeks before Book flights");
   expect(needed(today)).toEqual({ text: "Due today for Book flights", short: "Due today", urgent: false });
   expect(needed("2027-03-02")).toEqual({ text: "Overdue since yesterday for Book flights", short: "Overdue since yesterday", urgent: true });
 });

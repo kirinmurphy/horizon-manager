@@ -483,7 +483,7 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 
 ## Not tested
 
-- [ ] Horizon installs on the desktop. Open http://localhost:8790 in Chrome and choose Install in the address bar, or in Safari choose File, then Add to Dock. Open it from its new icon. Expected: it opens in its own window without browser controls or a login, and shows the same tasks as the browser. Needs a person: it adds an app to the owner's own browser and Mac.
+- [x] Horizon installs on the desktop. Open http://localhost:8790 in Chrome and choose Install in the address bar, or in Safari choose File, then Add to Dock. Open it from its new icon. Expected: it opens in its own window without browser controls or a login, and shows the same tasks as the browser. Needs a person: it adds an app to the owner's own browser and Mac. — Confirmed by the user 2026-12-29: "yes, it opens in its own window with the same tasks". The app was installed earlier; the owner opened it from its icon with 0929396 running.
 - [ ] Horizon comes back after the Mac restarts. Restart the Mac, log in and open http://localhost:8790. Expected: it opens with the same tasks, without starting anything by hand. Needs a person: restarting the Mac closes the owner's work, and only they can log in.
 - [ ] The planner is comfortable to use through a real day. The owner keeps real tasks in it, so judge from actual use. Expected: adding, checking off, dragging and reordering feel quick, text is easy to read in light and dark, and nothing needed daily is hard to find. Needs a person: it is a human judgment of feel.
 

@@ -1,6 +1,6 @@
 ---
 id: 1y5gy448
-next_action: Run /plan-execute to build the script that updates the installed Horizon after a merge, starting by measuring how macOS stops and restarts a throwaway login item.
+next_action: Finish the validation loop on the open pull request, read CI, then submit the plan for review with /plan-execute.
 blocked_by: []
 depends_on: []
 related: [6259697e, p7r4m2qd]
@@ -183,16 +183,16 @@ The script prints step names, commits, counts and file locations. It never print
 
 ## Implementation plan
 
-- [ ] On the Mac, with a throwaway login item, measure how long `launchd` takes to force-stop a program that ignores a stop request, whether `bootstrap` can fail right after `bootout`, and whether `launchd` delays a start after several crashes. Adjust the limits or add a bounded retry, keeping the longest run under 9 minutes.
-- [ ] Add `scripts/update-installed.mjs` with the ordered checks, `--check` and a lock that works on macOS and Linux and does not stay stuck after a stopped run.
-- [ ] Add the build in a temporary clone, the commit check on the new program, and the backup.
-- [ ] Add the state file and the swap.
-- [ ] Add going back, including the data, `--retry` and `--clear-interrupted`.
-- [ ] Add the time limits and stop-request handling.
-- [ ] Add `scripts/update-installed.test.mjs` with the cases under Validation, and run it with `node --test` as one more parallel job in `scripts/check.sh`. Extend the pattern in that script's `report` function so the job's summary line shows its test count.
-- [ ] Add the two real `launchctl` cases to that test file. They run only on a Mac with `HORIZON_TEST_REAL_LAUNCHD=1`, refuse the name `local.horizon`, and remove their login item afterward.
-- [ ] Add `.roborepo/post-merge.json`.
-- [ ] Update the README.
+- [x] On the Mac, with a throwaway login item, measure how long `launchd` takes to force-stop a program that ignores a stop request, whether `bootstrap` can fail right after `bootout`, and whether `launchd` delays a start after several crashes. Adjust the limits or add a bounded retry, keeping the longest run under 9 minutes.
+- [x] Add `scripts/update-installed.mjs` with the ordered checks, `--check` and a lock that works on macOS and Linux and does not stay stuck after a stopped run.
+- [x] Add the build in a temporary clone, the commit check on the new program, and the backup.
+- [x] Add the state file and the swap.
+- [x] Add going back, including the data, `--retry` and `--clear-interrupted`.
+- [x] Add the time limits and stop-request handling.
+- [x] Add `scripts/update-installed.test.mjs` with the cases under Validation, and run it with `node --test` as one more parallel job in `scripts/check.sh`. Extend the pattern in that script's `report` function so the job's summary line shows its test count.
+- [x] Add the two real `launchctl` cases to that test file. They run only on a Mac with `HORIZON_TEST_REAL_LAUNCHD=1`, refuse the name `local.horizon`, and remove their login item afterward.
+- [x] Add `.roborepo/post-merge.json`.
+- [x] Update the README.
 
 ## Validation
 
@@ -259,3 +259,24 @@ CI runs on Linux, so tests put small stand-ins for `launchctl`, `plutil` and `np
 ## Open questions
 
 None.
+
+## Decision Log
+
+Measured on the Mac on 2026-12-29 with a throwaway login item:
+
+| Question | Result | Effect |
+| --- | --- | --- |
+| How long before `launchd` force-stops a program that ignores a stop request? | 5.0 seconds by default. A login item with `ExitTimeOut` of 30 waited 30.0 | The 45-second limit stays |
+| Can `bootstrap` fail right after `bootout`? | Yes, with error 5, in all 13 tries made before the old process had ended, clearing within 150 ms. Never in 12 tries made after it had ended | The script waits for the process, and also tries again within the start limit |
+| Is a start delayed after several crashes? | `launchd` leaves 10 seconds between restarts. Unloading and loading again clears that: the next start took 46 ms | The 45-second limit stays |
+
+The longest run stays at 8 minutes 15 seconds.
+
+| Decision | Alternatives | Why |
+| --- | --- | --- |
+| Hold the lock as an open SQLite transaction on a file beside the program | A file holding a process number; a lock folder | Node has no file lock of its own. The system drops this one however the process ends, so it never sticks |
+| Give up on a new program once it has stopped by itself twice | Always wait the full 45 seconds | It cuts the outage from 45 seconds to about 10, and a third try gives the same result |
+| Refuse when the login item's program is not a Horizon build, names a second program, has no fixed port, or would not start by itself | Follow the login item as written | Otherwise the script could overwrite a wrapper script, or stop Horizon and be unable to start it |
+| Require the new backup to be in the login item's data directory before stopping Horizon | Trust the login item | It proves that the database about to be copied is the one in use |
+| Put the data back when the schema differs at all, not only when it is newer | Only when newer | The previous program expects exactly the schema it left |
+| Build with `-trimpath` | A plain build | The temporary folder's name stays out of the program, and builds reuse the cache |

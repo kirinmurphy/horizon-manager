@@ -287,7 +287,8 @@ async function startHorizon(horizon) {
   while (Date.now() < until) {
     const status = await loginItemStatus(horizon, until);
     if (!status) break;
-    if (status.loaded) firstRun ??= status.runs;
+    // launchd can list the item just before its first run, as 0 runs.
+    if (status.loaded) firstRun ??= Math.max(1, status.runs);
     if (!status.loaded) {
       // launchd refuses this for a moment after a stop, so it is tried again.
       const loaded = await run("launchctl", ["bootstrap", horizon.domain, horizon.plist], { until });
@@ -568,7 +569,9 @@ async function replaceProgram(horizon, state, earlierState) {
     if (!before) throw new Error("the copy of the database could not be checked");
     return before;
   } catch (error) {
-    await rm(horizon.staged, { force: true });
+    // The database copy is unfinished or unchecked, so it must not be offered for
+    // recovery. The database itself is untouched. Restarting matters more than either.
+    for (const path of [horizon.staged, state.kept.before]) await rm(path, { recursive: true, force: true }).catch(() => {});
     try {
       await startHorizon(horizon);
     } catch (again) {

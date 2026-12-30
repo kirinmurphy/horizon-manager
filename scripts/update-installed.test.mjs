@@ -119,6 +119,8 @@ async function main() {
       if (child) return;
       const leave = flag("leave-helper");
       if (leave) fs.writeFileSync(leave, "");
+      const unreadable = flag("make-unreadable");
+      if (unreadable) fs.chmodSync(unreadable, 0);
       fs.rmSync(statusFile);
       process.exit();
     }, 20);
@@ -368,16 +370,20 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
   });
   scenario("names every kept file when Horizon will not start again before anything was replaced", async (horizon) => {
     const commit = horizon.merge("works");
-    horizon.flag("leave-helper", join(horizon.data, "planner.db-wal"));
+    const database = join(horizon.data, "planner.db");
+    horizon.flag("make-unreadable", database);
     horizon.flag("refuse-bootstrap");
     const { tail } = await horizon.fails(/before anything was replaced[\s\S]*Horizon is not running/);
+    // The copy never finished, so it must not be offered for recovery.
+    assert.deepEqual(horizon.copies("before"), []);
+    assert.ok(!tail.includes("before-update-"), tail);
     const { status, kept } = horizon.state();
     assert.equal(status, "in progress");
     const files = Object.values(kept).filter(existsSync);
     assert.equal(files.length, 2);
     for (const path of files) assert.ok(tail.includes(path), `${path} is not in:\n${tail}`);
-    assert.ok(existsSync(join(horizon.data, "planner.db")));
-    horizon.unflag("leave-helper");
+    chmodSync(database, 0o600);
+    horizon.unflag("make-unreadable");
     horizon.unflag("refuse-bootstrap");
 
     await horizon.fails(/was cut off/);

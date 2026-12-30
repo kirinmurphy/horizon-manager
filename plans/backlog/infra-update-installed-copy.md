@@ -49,7 +49,7 @@ This plan adds a script that updates the installed copy safely, and lists it as 
 | --- | --- |
 | It reads the list from `origin/main` | Merging the file is what turns updates on |
 | It runs on every close, without asking | The script must be safe to repeat |
-| It requires a clean primary checkout with `main` checked out at `origin/main` | The script repeats the checks it needs, because it can also be run by hand |
+| It requires `main` checked out at `origin/main` in the primary checkout, with no edits to tracked files | The script repeats these checks, because it can also be run by hand |
 | It stops a command after 10 minutes, with 5 seconds between the stop request and a forced stop | An update must never be partway through when the limit arrives |
 | A failure is reported and does not undo the merge | A nonzero exit is how the owner learns of a problem |
 
@@ -60,83 +60,102 @@ A full build in a worktree on 2026-12-29 took about 25 seconds with an empty Go 
 | Piece | Where |
 | --- | --- |
 | `GET /api/health`, `GET /api/data` (task and history counts), `POST /api/backups` | `internal/httpapi/server.go` |
-| A backup of kind `migration`, made at startup just before a database upgrade | `prepare` in `internal/store/store.go` |
-| Refusal to open a database newer than the program | `checkIdentity` in `internal/store/schema.go` |
-| `horizon restore --backup <file> --to <directory>`, which checks a backup and recovers it into an unused directory | `cmd/horizon/main.go` |
+| Refusal to open a database newer than the program, so going back after an upgrade needs the earlier data too | `checkIdentity` in `internal/store/schema.go` |
 | The commit a program was built from, read with `go version -m` | Stamped by `go build` |
 
 ## Proposed design
 
 ### A normal update
 
-Everything that can fail without risk happens first, while the installed copy keeps running.
+Everything slow, or likely to fail, happens first, while the installed copy keeps running. Horizon is then down only for the swap.
 
 ```mermaid
 flowchart TD
   A[Closing command runs the script] -->|checks| B{Anything to update?}
   B -->|No| Z[Say so and succeed]
-  B -->|Yes| C[Build web app and program in a temporary folder]
-  C -->|asks the running copy for| D[Backup]
-  D -->|then reads| E[Task and history counts]
-  E -->|then swaps| F[Keep old program, install new one, restart]
+  B -->|Yes| C[Build in a temporary clone]
+  C -->|asks the running copy for| D[Backup, then counts]
+  D -->|then| E[Stop Horizon and copy its database]
+  E -->|then| F[Install the new program and start it]
   F -->|waits for| G{Healthy, with nothing lost?}
-  G -->|Yes| H[Report the new commit]
+  G -->|Yes| H[Delete the copy and report the new commit]
   G -->|No| I[Go back and report failure]
 ```
 
-### When there is nothing to do
+The script is `scripts/update-installed.mjs`, listed as `["node", "scripts/update-installed.mjs"]`. It reads the program path, port and data directory from the login item, falling back to the program's defaults, so it always updates what is actually installed. `HORIZON_UPDATE_LABEL` names another login item for tests; the default is `local.horizon`.
 
-The script succeeds and changes nothing when any of these holds:
+### Checks, in order
 
-- There is no `~/Library/LaunchAgents/local.horizon.plist`, so Horizon is not installed as a login item.
-- The installed program's `vcs.revision` is the current commit.
-- No file that goes into the program differs between those two commits: `cmd/`, `internal/`, `web/`, `go.mod` and `go.sum`, leaving out Go test files, `web/e2e/` and web test files.
+| Check | Result |
+| --- | --- |
+| No `~/Library/LaunchAgents/<login item>.plist` | Succeed: Horizon is not installed as a login item |
+| Another update is running | Refuse |
+| An earlier update was cut off partway | Refuse, and name the previous program, the backup and the database copy |
+| Not the primary checkout, not on `main`, or `main` differs from `origin/main` | Refuse. Only merged code may be installed |
+| A tracked file has edits, or an untracked file sits in a folder that goes into the program | Refuse |
+| Horizon does not answer | Refuse. No backup is possible, and the owner may have stopped it on purpose |
+| The installed program's `vcs.revision` is the current commit | Succeed: up to date |
+| Nothing that goes into the program differs between those commits | Succeed: up to date |
+| This commit already failed to install | Refuse, unless run with `--retry` |
 
-An installed commit that Git does not know counts as something to update.
+A refusal exits nonzero, changes nothing and says what to do. An installed commit that Git does not know counts as something to update.
 
-### When it refuses
+What goes into the program is `cmd/`, `internal/`, `web/`, `go.mod` and `go.sum`, leaving out Go test files, `web/e2e/` and web test files.
 
-The script exits nonzero before building, and says what to do, in these cases:
+### Build and backup
 
-- It is not in the primary checkout on `main`.
-- A tracked file has edits, or an untracked file sits in a folder that goes into the program.
-- Another update is running.
-- The login item exists but Horizon does not answer. The script cannot take a backup, and the owner may have stopped it on purpose.
+1. Clone the repository locally into a temporary folder at the current commit. The primary checkout's `node_modules` and `web/dist` stay as they are.
+2. Run `npm ci`, build the web app, then build `cmd/horizon`.
+3. Require the new program to report the current commit with `vcs.modified=false`. Without that stamp, every close would reinstall it.
+4. Request a backup through `POST /api/backups`, and stop if it fails.
 
 ### The swap
 
-The script reads the program path, port and data directory from the login item, falling back to the program's defaults, so it always updates what is actually installed.
+A small state file beside the installed program records the target commit, the backup and the copies. It is written before the first step below and removed after success, so a run that is cut off cannot go unnoticed.
 
-1. Copy the current program to `horizon.previous` beside it.
-2. Place the new program beside it too, then rename it into place. A rename avoids overwriting a running program.
-3. Restart with `launchctl kickstart -k gui/$(id -u)/local.horizon`.
-4. Wait up to 60 seconds for the old process to be gone and `/api/health` to answer.
-5. Compare `/api/data` with the counts read just before the restart. Fewer tasks or history entries is a failure. More is accepted, because the service records elapsed time and the owner may be adding tasks.
+1. Read the task and history counts.
+2. Stop the login item with `launchctl bootout`, and wait until its process is gone. This also prevents macOS from restarting it during the swap.
+3. Require that no `planner.db-wal` or `planner.db-shm` file remains, then copy `planner.db` to `before-update-<time>/` in the data directory, readable only by the owner.
+4. Keep the current program as `horizon.previous`, and rename the new one into place.
+5. Start the login item with `launchctl bootstrap`, and wait for `/api/health`.
+6. Compare the counts. Fewer tasks or history entries is a failure. More is accepted, because the service records elapsed time and the owner may be adding tasks.
+7. Delete `before-update-<time>/`.
 
-The swap starts only within 5 minutes of the script starting. Together with bounded waits, this keeps the swap and any return inside the runner's 10 minutes. A stop request during the swap triggers going back.
+If step 2 or 3 fails, nothing has been replaced: the script starts the login item again and reports failure.
 
 ### Going back
 
-The database version (`PRAGMA user_version`, read with `sqlite3` while the service is stopped) decides which path applies.
+1. Stop the login item and wait until its process is gone.
+2. Copy the current database and its helper files to `failed-update-<time>/`, readable only by the owner. Compare that copy's schema version with the one in `before-update-<time>/`.
+3. If the database was upgraded, or the counts went down, put the earlier database back. Copy it into the data directory under a temporary name, remove the helper files, then rename it over `planner.db`. The database file is never missing, because Horizon would create an empty one in its place.
+4. Put the previous program back, start the login item, and check health and counts again.
+5. Delete `before-update-<time>/`, record the failed commit in the state file, and exit nonzero.
 
-| Database after the failure | What the script does | What is kept |
+| Database after the failure | Data the owner sees | Set aside |
 | --- | --- | --- |
-| Not upgraded | Puts the previous program back and restarts it | Everything, including edits made since the backup |
-| Upgraded | Also restores the data, as below | Everything up to the moment the new program started. The upgraded database is set aside |
+| Same schema, nothing lost | The current database, including any edit made since the restart | Nothing. The copy is deleted |
+| Upgraded, or fewer records | Exactly what Horizon held when it was stopped | The newer database, in `failed-update-<time>/` |
 
-Restoring the data:
+When the new program never answered, there are no new counts to compare, so the counts are read from the previous program in step 4. If they are lower, the script stops Horizon and performs step 3 once.
 
-1. Stop the login item with `launchctl bootout`, so it cannot restart during the change.
-2. Use the previous program's `restore` command to recover the `migration` backup into a new temporary directory. This checks the backup before anything is replaced. That backup is made after the old program stopped, so it includes edits made after the script's own backup. The script's own backup is used only if no newer `migration` backup exists.
-3. Copy the upgraded database and its helper files to `failed-update-<time>/` in the data directory, readable only by the owner.
-4. Remove the helper files, then rename the recovered database over `planner.db`. The database file is never missing, because Horizon would create an empty one in its place.
-5. Put the previous program back, start the login item and check health and counts again.
+If going back fails, the script stops, changes nothing more, and leaves the state file in place. It names the previous program, the backup and both database copies.
 
-If going back fails too, the script stops, changes nothing more, and prints where the previous program, the backup and the set-aside database are.
+### Time limits and stop requests
+
+| Stage | Limit |
+| --- | --- |
+| Checks, build and backup | 4 minutes in total. The swap does not start after that |
+| Stopping Horizon, each time | 15 seconds |
+| Starting and checking Horizon, each time | 45 seconds |
+| Copying files, each step | 15 seconds |
+
+Even with the extra restore under "Going back", the longest run is under 9 minutes, inside the runner's 10. Before the swap, a stop request ends the script and its child commands. During the swap or while going back, the script ignores stop requests and a closed output pipe, and finishes within these limits. Only a forced stop or a power loss can cut it off, and the state file covers those.
 
 ### Output and `--check`
 
-The script prints step names, commits, counts and file locations. It never prints or logs task content or a response body. `--check` reports what an update would do and changes nothing: no build, backup, install or restart.
+The script prints step names, commits, counts and file locations. It never prints or logs task content or a response body. The outcome and every kept file fit in the last 10 lines, which is all the runner keeps.
+
+`--check` reports what an update would do and changes nothing: no build, backup, install or restart.
 
 ### Decisions
 
@@ -144,66 +163,74 @@ The script prints step names, commits, counts and file locations. It never print
 | --- | --- | --- |
 | User decision, 2026-12-29: merging the pull request allows the first update of the real copy | A one-time command that turns updates on | It is simpler and leaves no setting to keep |
 | User decision, 2026-12-29: restore the data automatically after a failed upgrade | Stop and print recovery commands | Horizon is running again without the owner's help |
-| A shell script, with `node` reading JSON | A Go or Node program | It mostly runs other commands, matches `scripts/check.sh`, and Node is already needed for the build |
-| Run `npm ci` before every build | Detect whether packages changed | It takes seconds and cannot be wrong |
+| Restore the data in the same way when records are missing without an upgrade | Put back only the program | The previous program would otherwise run on the damaged database |
+| Copy the database while Horizon is stopped, and return to that copy | Recover from a backup made by the running service | It holds every edit up to the stop, and gives one way back for every failure |
+| Stop and start the login item | `launchctl kickstart -k` | A safe copy needs Horizon stopped |
+| A Node script | A shell script like `scripts/check.sh` | It needs time limits on child commands, stop-request handling and JSON. The build already needs Node |
+| Do not retry a failed commit | Try again at every close | Each try would restart Horizon twice for the same result |
 
 ## Implementation plan
 
-- [ ] Add `scripts/update-installed.sh` with the checks, `--check`, the nothing-to-do cases and a lock that a stopped run cannot leave stuck.
-- [ ] Add the build into a temporary folder, the backup and the counts, all before the swap.
-- [ ] Add the swap, the health and count check, and going back without a database upgrade.
-- [ ] Add going back with a database upgrade.
-- [ ] Add the stop-request handling and the 5-minute limit on starting a swap.
-- [ ] Add `scripts/update_installed_test.go` covering the cases under Validation. `go test ./...` in `scripts/check.sh` then runs it in CI.
-- [ ] Add `.roborepo/post-merge.json` listing `scripts/update-installed.sh`.
+- [ ] Add `scripts/update-installed.mjs` with the ordered checks, `--check` and a lock that works on macOS and Linux and does not stay stuck after a stopped run.
+- [ ] Add the build in a temporary clone, the commit check on the new program, and the backup.
+- [ ] Add the state file and the swap.
+- [ ] Add going back, including the data, and `--retry`.
+- [ ] Add the time limits and stop-request handling.
+- [ ] Add `scripts/update-installed.test.mjs` with the cases under Validation, and run it as one more parallel job in `scripts/check.sh`.
+- [ ] Add `.roborepo/post-merge.json`.
 - [ ] Update the README.
 
 ## Validation
 
-Tests run the real script against real Horizon programs built from a throwaway clone. Each uses its own home folder, data directory, made-up tasks, login item name and port from 8796 to 8799. They never contact port 8790 or read the owner's data directory.
+Tests run the script from the working tree against real Horizon programs built from a throwaway clone. Each uses its own home folder, data directory, made-up tasks, login item name and port from 8796 to 8799. They never contact port 8790 or read the owner's data directory.
 
-CI runs on Linux, so tests put small stand-ins for `launchctl`, `plutil` and `npm` first on `PATH`. The `launchctl` stand-in starts and stops the real program and restarts it after a crash, as the login item does.
+CI runs on Linux, so tests put small stand-ins for `launchctl`, `plutil` and `npm` first on `PATH`. The `launchctl` stand-in starts and stops the real program and restarts it after a crash, as the login item does. Tests share the machine's Go caches and build each program variant once, to stay well inside CI's 15-minute job limit.
 
 | Case | Expected result |
 | --- | --- |
-| Normal update | The new commit is running, tasks and history are intact, a new backup exists |
+| Normal update | The new commit is running, tasks and history are intact, a new backup exists, and no database copy is left |
 | Run again | Succeeds, and the process was not restarted |
 | Not installed, or only docs or tests changed | Succeeds and changes nothing |
-| Wrong branch, a worktree, a dirty tree, or Horizon not answering | Refuses with the reason; nothing built |
+| Wrong branch, a worktree, unmerged commits, edits, or Horizon not answering | Refuses with the reason; nothing built |
 | Build fails | Fails; the old process was never restarted |
 | Backup fails | Fails; the old process was never restarted |
 | New program will not start | The previous program is running with the same tasks |
-| New program upgrades the database, then will not serve | The previous program is running with the same tasks, including one added after the script's backup; the upgraded database is set aside |
-| New program comes up with fewer tasks | Goes back |
-| Going back fails | Fails and names every kept file; `planner.db` still exists |
-| Stop request during the swap | The previous program is running |
+| New program upgrades the database, then will not serve | The previous program is running with the same tasks, including one added after the backup; the upgraded database is set aside |
+| New program deletes tasks without an upgrade, whether or not it then serves | The previous program is running and the tasks are back |
+| Run again after a failed update | Refuses without a restart; `--retry` tries again |
+| Going back fails | Fails and names every kept file; `planner.db` still exists; the next run refuses |
+| Forced stop during the swap | The next run refuses and names every kept file |
+| Stop request during the swap | The swap finishes and Horizon is running |
 | `--check` with an update waiting | Reports it; no file, process or backup changed |
 | Any run | Output contains none of the made-up task text |
 
 - [ ] `scripts/check.sh` and both GitHub checks pass.
 - [ ] `roborepo` accepts `.roborepo/post-merge.json`: its `validatePostMergeFile` reports no errors.
-- [ ] On the Mac, one normal update and one failed upgrade pass against the real `launchctl`, using a throwaway login item name, home folder and port. The throwaway login item is removed afterward.
+- [ ] On the Mac, one normal update and one failed upgrade pass against the real `launchctl`, using a throwaway login item name, home folder and port. The check refuses to run with the name `local.horizon`, and removes its login item afterward.
 
 ## Post-merge checks
 
-- [ ] The first real update works. Before closing, run `scripts/update-installed.sh --check` in the primary checkout and note the counts it reports. Then run `/plan-close`, which runs the script. Expected: the post-merge step succeeds, `go version -m ~/.local/bin/horizon` shows the merged commit or one with no program changes since, and task and history counts are not lower. Needs the merge: the closing command reads its list from `origin/main`.
+- [ ] The first real update works. Run `roborepo delivery update-main`, then `node scripts/update-installed.mjs --check` in the primary checkout, and note the counts it reports. Then run `/plan-close`, which runs the script. Expected: the post-merge step succeeds, `go version -m ~/.local/bin/horizon` shows the current `main` commit or one with no program changes since, and task and history counts are not lower. Needs the merge: the closing command reads its list from `origin/main`.
 - [ ] Horizon looks right to the owner after that update. Open `http://localhost:8790`. Expected: the same tasks as before. Needs the merge: the installed copy is updated only after landing. Needs a person: only the owner can recognize their real tasks.
 
 ## Documentation impact
 
-| Document | Change |
+| Section of `README.md` | Change |
 | --- | --- |
-| `README.md`, "Start it at login" | The "Use a new build" row names `scripts/update-installed.sh`, says closing a merged change runs it, and mentions `--check` |
-| `README.md`, "Back up and recover" | Says that a failed update can leave `failed-update-<time>/` in the data directory, that it holds private data, and that the owner can delete it once Horizon looks right |
+| "Start it at login" | The "Use a new build" row names `scripts/update-installed.mjs`, says closing a merged change runs it, and mentions `--check` |
+| "Back up and recover" | Says what `failed-update-<time>/` is, and that the owner can delete it once Horizon looks right |
+| "Privacy" | Adds that folder to the places where a permanently deleted task can remain. Horizon does not remove it |
+| "Develop v1" | Adds the new tests to the table of checks |
 
 ## Risks
 
 | Risk | Response |
 | --- | --- |
-| Going back damages real data | The backup is checked before use, the upgraded database is kept, and `planner.db` is replaced in one step |
-| The computer stops during a swap | The previous program and the backup stay on disk. The next run finds Horizon not answering and names both |
+| Going back damages real data | The newer database is always copied before `planner.db` is replaced, in one rename |
+| The owner deletes a task in the seconds between the count and the stop, or right after the restart | It can look like lost data and trigger going back, which brings that task back. The newer database is set aside |
+| A page left open during a failed update saves over a restored task | Possible only for an edit made on the new version before going back. The failure message says to reload open pages |
 | A new build works but has a defect the checks cannot see | Not covered. `horizon.previous` and the backup allow a return by hand |
-| Closing takes longer | About 25 seconds for a full build, and nothing when the program did not change |
+| Closing takes longer | About 25 seconds plus a short restart when the program changed. Otherwise only the checks run |
 
 ## Open questions
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type Affected, type CardRef, type Command, type Resolution, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
-import { blockerLabel, cardDates, cardKey, cardLabel, dateLabel, monthDay } from "./labels.ts";
+import { blockerLabel, cardDates, cardKey, cardLabel, dateLabel, delayLabel, monthDay } from "./labels.ts";
 import { TaskPicker } from "./pickers.tsx";
 import { useLoaded, usePlanner, type Question } from "./usePlanner.ts";
 
@@ -142,6 +142,8 @@ function DependentsQuestion({ question }: { question: Question }) {
   );
 }
 
+const conflictTitle = ({ outdated }: Question) => (outdated ? "You changed this since" : "Changed on another device");
+
 /** Puts the newest version next to the change that was refused. */
 function TaskConflict({ question }: { question: Question }) {
   const { board } = usePlanner();
@@ -158,7 +160,7 @@ function TaskConflict({ question }: { question: Question }) {
   };
 
   return (
-    <Dialog title="Changed on another device" onClose={() => question.answer(null)}>
+    <Dialog title={conflictTitle(question)} onClose={() => question.answer(null)}>
       <p>Nothing of yours was saved. Check the latest version, then decide.</p>
       {missing && <p>{missing}</p>}
       {value && !missing && (
@@ -215,7 +217,10 @@ function LatestTask({ task }: { task: Task }) {
       {task.blockers
         ?.filter((blocker) => !blocker.satisfied)
         .map((blocker) => (
-          <dd key={blocker.linkId ?? blocker.conditionId}>{blockerLabel(blocker, board.settings.timeZone)}</dd>
+          <dd key={blocker.linkId ?? blocker.conditionId}>
+            {blockerLabel(blocker, board.settings.timeZone)}
+            {blocker.checkin && `, check in ${dateLabel(blocker.checkin, today)}`}
+          </dd>
         ))}
     </dl>
   );
@@ -230,6 +235,8 @@ function Draft({ command, today }: { command: Command; today: string }) {
     ["Deadline", command.deadline && `${dateLabel(command.deadline, today)} ${command.deadlineTime ?? ""}`],
     ["Deadline time", command.deadline === undefined ? command.deadlineTime : undefined],
     ["Card", command.card && cardLabel(command.card, today)],
+    ["Check in", command.checkin && dateLabel(command.checkin, today)],
+    ["Wait", command.delay && delayLabel(command.delay)],
   ];
   return (
     <dl>
@@ -251,7 +258,7 @@ function PersonConflict({ question }: { question: Question }) {
   const { personId } = question.command;
   const latest = value && [...value.birthdays, ...value.contacts].find((person) => person.id === personId);
   return (
-    <Dialog title="Changed on another device" onClose={() => question.answer(null)}>
+    <Dialog title={conflictTitle(question)} onClose={() => question.answer(null)}>
       <p>Nothing of yours was saved. Check the latest version, then decide.</p>
       <h3>Latest version</h3>
       <p>

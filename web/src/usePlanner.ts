@@ -26,6 +26,8 @@ export interface Question {
   refusal: Refusal;
   label: string;
   command: Command;
+  /** Whether the owner saved a newer change to the same task or person on this page. */
+  outdated: boolean;
   answer: (next: Command | null) => void;
 }
 
@@ -94,6 +96,8 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
   const lastAction = useRef<Promise<unknown>>(Promise.resolve());
   /** Maps a record and revision to the revision this page's own change gave it. */
   const ownChanges = useRef(new Map<string, number>());
+  /** Maps a record to when the owner made the newest saved change to it on this page. */
+  const newestSaved = useRef(new Map<string, number>());
 
   const refresh = useCallback(async () => {
     const turn = ++requested.current;
@@ -163,7 +167,11 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
     async (item: Unsaved, retried: boolean): Promise<Outcome> => {
       const { label, made, onSaved } = item;
       let id = item.id;
-      let command = latestOwn(item.command);
+      const subject = item.command.taskId ?? item.command.personId ?? "";
+      // Retrying a change after a newer one was saved keeps its old revision, so
+      // that the service refuses it and the owner decides which of the two stays.
+      const outdated = (newestSaved.current.get(subject) ?? 0) > made;
+      let command = outdated ? item.command : latestOwn(item.command);
       for (;;) {
         try {
           const ack = await api.act(id, command);
@@ -171,6 +179,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
             ownChanges.current.set(`${record}:${from}`, to);
           }
           forget(id);
+          newestSaved.current.set(subject, Math.max(made, newestSaved.current.get(subject) ?? 0));
           const saved = command;
           setUnsaved((items) =>
             items.flatMap((other) => {
@@ -202,7 +211,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
           }
           const refused = command;
           const next = await new Promise<Command | null>((answer) =>
-            setQuestion({ id: item.id, refusal: error, label, command: refused, answer }),
+            setQuestion({ id: item.id, refusal: error, label, command: refused, outdated, answer }),
           );
           setQuestion(null);
           forget(id);

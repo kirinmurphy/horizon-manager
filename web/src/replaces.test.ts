@@ -19,10 +19,12 @@ test("an edit of something else leaves an older one as it is", () => {
   expect(leftToSave(date, { ...date, conditionId: "d" })).toBe(date);
 });
 
-test("a newer deadline or time replaces both of an older edit", () => {
-  const older = { ...edit, text: "Old", deadline: "2027-03-20", deadlineTime: "17:00" };
-  expect(leftToSave(older, { ...edit, deadline: "2027-03-22" })).toEqual({ ...edit, text: "Old" });
-  expect(leftToSave(older, { ...edit, deadlineTime: "09:00" })).toEqual({ ...edit, text: "Old" });
+test("a value that was not changed again stays listed", () => {
+  const older = { ...edit, deadline: "2027-03-20" };
+  expect(leftToSave(older, { ...edit, deadlineTime: "09:00" })).toEqual(older);
+  // A birthday is sent whole, so a newer one does not say what the owner changed.
+  const birthday = { type: "save_birthday", personId: "r", rev: 1, name: "Robin", month: 5, day: 6 };
+  expect(leftToSave(birthday, { ...birthday, name: "Robin B.", day: 4 })).toBe(birthday);
 });
 
 test("a newer check-in date or wait replaces an older one", () => {

@@ -140,8 +140,9 @@ Horizon catches up after the Mac has been asleep or off.
 | --- | --- | --- |
 | “Horizon can’t be reached” | Horizon is not running. On another device, the Mac may also be asleep, off, or not on Tailscale | [Start Horizon](#run-horizon-v1) or wake the Mac, then choose Reconnect |
 | “Saving…” | The service has not answered yet | Wait. After 15 seconds the change is listed as not saved |
-| “Not saved yet” | A change was never confirmed | Keep the page open and choose Retry. It is never saved twice, and never retried for you. If Horizon refuses it, it stays listed with the reason until you discard it. Anything you have since saved a newer version of is left out of the retry |
+| “Not saved yet” | A change was never confirmed | Keep the page open and choose Retry. It is never saved twice, and never retried for you. If Horizon refuses it, it stays listed with the reason until you discard it |
 | “Changed on another device” | Someone saved a newer version first | Compare the two, then apply yours or keep the latest |
+| “You changed this since” | You retried a change, but saved a newer one to the same task or person after making it | Compare the two, then apply the older one or keep the latest |
 
 Closing the page loses unsaved changes. Working offline is not supported yet.
 

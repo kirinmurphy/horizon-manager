@@ -3,9 +3,9 @@ import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, cardLabel, dateLabel, historyLabel, instantLabel } from "./labels.ts";
+import { blockerLabel, cardLabel, dateLabel, delayLabel, historyLabel, instantLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
-import { DelayFields } from "./pickers.tsx";
+import { DelayFields, NO_DELAY } from "./pickers.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTaskActions } from "./useTaskActions.ts";
@@ -211,8 +211,6 @@ function Waiting({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
   );
 }
 
-const NO_DELAY: Delay = { kind: "days", n: 0 };
-
 function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Blocker; openDrafts: OpenDrafts }) {
   const { board } = usePlanner();
   const { open } = useNavigation();
@@ -221,11 +219,13 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
   // is never overwritten unseen.
   const [delay, setDelay] = useState<{ base: Task; value: Delay } | null>(null);
   const [checkin, setCheckin] = useState<{ base: Task; value: string } | null>(null);
+  const active = task.status === "open" || task.status === "waiting";
   const savedDelay = blocker.delay ?? NO_DELAY;
   const savedCheckin = blocker.checkin ?? "";
-  const drafting =
-    (delay !== null && (delay.value.kind !== savedDelay.kind || delay.value.n !== savedDelay.n)) ||
-    (checkin !== null && checkin.value !== savedCheckin);
+  // A draft counts only while its field shows and says something else than what is saved.
+  const delayDrafted = blocker.kind === "task" && delay !== null && delayLabel(delay.value) !== delayLabel(savedDelay);
+  const checkinDrafted = blocker.kind === "external" && !blocker.satisfied && checkin !== null && checkin.value !== savedCheckin;
+  const drafting = active && (delayDrafted || checkinDrafted);
   useEffect(() => {
     if (!drafting) return;
     openDrafts.current++;
@@ -233,7 +233,6 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
       openDrafts.current--;
     };
   }, [drafting, openDrafts]);
-  const active = task.status === "open" || task.status === "waiting";
   const { linkId, conditionId, text } = blocker;
   return (
     <li>

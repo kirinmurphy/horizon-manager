@@ -338,6 +338,11 @@ const breakNextChange = (page: Page) => page.route("**/api/actions", (route) => 
 
 const unsavedList = (page: Page) => page.getByRole("list", { name: "Unsaved changes" });
 
+const retry = (page: Page) => unsavedList(page).getByRole("button", { name: "Retry" }).click();
+
+/** Asks which of the owner's own two changes stays. */
+const outdated = (page: Page) => page.getByRole("dialog", { name: "You changed this since" });
+
 /** Leaves two unsaved edits of Alpha behind: its text and project, then its text alone. */
 async function editTwice(page: Page, secondFails: boolean) {
   const first = await details(page, "Alpha");
@@ -358,7 +363,12 @@ test("retrying an edit does not bring back wording that was replaced since", asy
   const page = await desktop();
   await editTwice(page, false);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await unsavedList(page).getByRole("button", { name: "Retry" }).click();
+  await retry(page);
+  // Only what was not replaced is still offered.
+  await expect(outdated(page)).toContainText("Alpha, new wording");
+  await expect(outdated(page)).toContainText("Office");
+  await expect(outdated(page)).not.toContainText("old wording");
+  await outdated(page).getByRole("button", { name: "Apply my change" }).click();
   await expect(unsavedList(page)).toHaveCount(0);
   expect((await horizon.task(id)).task).toMatchObject({ text: "Alpha, new wording", project: "Office" });
 });
@@ -387,7 +397,8 @@ test("retrying a contact's reminder keeps a newer name", async ({ horizon, deskt
   await contacts.getByRole("listitem").getByLabel("Name").fill("Kim B. Example");
   await contacts.getByRole("listitem").getByRole("button", { name: "Save" }).click();
   await expect(contacts.getByRole("button", { name: "Edit Kim B. Example" })).toBeVisible();
-  await unsavedList(page).getByRole("button", { name: "Retry" }).click();
+  await retry(page);
+  await outdated(page).getByRole("button", { name: "Apply my change" }).click();
   await expect(unsavedList(page)).toHaveCount(0);
   const { contacts: saved } = await horizon.get<People>("/api/people");
   expect(saved).toMatchObject([{ name: "Kim B. Example", flagged: true }]);
@@ -417,6 +428,9 @@ test("a wait or date that was not changed does not keep the task open", async ({
   await page.getByRole("button", { name: "waiting for Alpha" }).click();
   const dialog = await details(page, "Bravo");
   await dialog.getByRole("button", { name: "Change wait" }).click();
+  const unit = dialog.getByRole("group", { name: "Once that is done, wait" }).getByRole("combobox");
+  await unit.selectOption("hours");
+  await unit.selectOption("days");
   await dialog.getByLabel("Check in on").fill("2027-03-12");
   await dialog.getByLabel("Check in on").fill("");
   await dialog.getByRole("textbox", { name: "Task" }).fill("Bravo, reworded");
@@ -443,4 +457,95 @@ test("a saved task shows its new text while it loads again", async ({ horizon, d
   release();
   await expect(dialog.getByLabel("Check in on")).toHaveValue("2027-03-12");
   await expect(text).toHaveValue("Alpha, reworded");
+});
+
+test("a date typed for something that arrived since does not keep the task open", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  await horizon.act({ type: "add_condition", taskId: id, rev: (await horizon.task(id)).task.rev, text: "the estimate" });
+  const page = await desktop();
+  await openWaiting(page, "Today");
+  const dialog = await details(page, "Alpha");
+  await dialog.getByLabel("Check in on").fill("2027-03-12");
+  await dialog.getByRole("button", { name: "Got the estimate" }).click();
+  await expect(dialog.getByLabel("Check in on")).toHaveCount(0);
+  await dialog.getByRole("textbox", { name: "Task" }).fill("Alpha, reworded");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a conflict over a check-in date shows both dates", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addToday("Alpha");
+  await horizon.act({ type: "add_condition", taskId: id, rev: (await horizon.task(id)).task.rev, text: "the estimate" });
+  const page = await desktop();
+  await openWaiting(page, "Today");
+  const dialog = await details(page, "Alpha");
+  await dialog.getByLabel("Check in on").fill("2027-03-12");
+  const { task } = await horizon.task(id);
+  await horizon.act({ type: "set_checkin", taskId: id, rev: task.rev, conditionId: task.blockers?.[0]?.conditionId, checkin: "2027-03-20" });
+  await dialog.getByRole("button", { name: "Save date" }).click();
+  await expect(conflictOn(page)).toContainText("Mar 20");
+  await expect(conflictOn(page)).toContainText("Mar 12");
+});
+
+test("retrying a deadline asks when a move changed it since", async ({ horizon, desktop }) => {
+  const { cards, planningDate } = await horizon.board();
+  const id = await horizon.act({ type: "create", text: "Alpha", card: cards[0].card, deadline: planningDate });
+  const page = await desktop();
+  const dialog = await details(page, "Alpha");
+  await dialog.getByLabel("Deadline").fill("2027-03-15");
+  await breakNextChange(page);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(unsavedList(page)).toBeVisible();
+  await menu(page, "Alpha", "Tomorrow");
+  const question = page.getByRole("dialog", { name: "That is after the deadline" });
+  await question.getByLabel("New deadline").fill("2027-03-25");
+  await question.getByRole("button", { name: "Change deadline" }).click();
+  await expect(question).toHaveCount(0);
+  await retry(page);
+  await expect(outdated(page)).toContainText("Mar 25");
+  await expect(outdated(page)).toContainText("Mar 15");
+  await outdated(page).getByRole("button", { name: "Keep the latest version" }).click();
+  await expect(unsavedList(page)).toHaveCount(0);
+  expect((await horizon.task(id)).task.deadline).toBe("2027-03-25");
+});
+
+test("retrying a move asks when the deadline it carries was changed since", async ({ horizon, desktop }) => {
+  const { cards, planningDate } = await horizon.board();
+  const id = await horizon.act({ type: "create", text: "Alpha", card: cards[0].card, deadline: planningDate });
+  const page = await desktop();
+  await menu(page, "Alpha", "Tomorrow");
+  const question = page.getByRole("dialog", { name: "That is after the deadline" });
+  await question.getByLabel("New deadline").fill("2027-03-25");
+  await breakNextChange(page);
+  await question.getByRole("button", { name: "Change deadline" }).click();
+  await expect(unsavedList(page)).toBeVisible();
+  const dialog = await details(page, "Alpha");
+  await dialog.getByLabel("Deadline").fill("2027-03-28");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await retry(page);
+  await expect(outdated(page)).toContainText("Mar 28");
+  await expect(outdated(page)).toContainText("Mar 25");
+  expect((await horizon.task(id)).task.deadline).toBe("2027-03-28");
+});
+
+test("an unsaved birthday stays listed after another change to it", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "save_birthday", name: "Robin Example", month: 5, day: 4 });
+  const page = await desktop();
+  await page.getByRole("button", { name: "People" }).click();
+  const birthdays = page.getByRole("region", { name: "Birthdays" });
+  const edit = birthdays.getByRole("button", { name: "Edit Robin Example’s birthday" });
+  const form = birthdays.getByRole("listitem").filter({ has: page.getByLabel("Name") });
+  await edit.click();
+  await form.getByLabel("Day").fill("6");
+  await breakNextChange(page);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(unsavedList(page)).toBeVisible();
+  await edit.click();
+  await form.getByLabel("Name").fill("Robin B. Example");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(birthdays).toContainText("Robin B. Example");
+  await retry(page);
+  await expect(outdated(page)).toContainText("Robin B. Example, May 4");
+  await expect(outdated(page)).toContainText("May 6");
 });

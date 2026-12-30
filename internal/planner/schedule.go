@@ -84,6 +84,7 @@ func (s *schedule) near(t *Task) bool {
 	return on != "" && s.p.today.DaysUntil(on) <= s.p.State.Settings.DueSoonDays
 }
 
+// dueSoon reports whether a task can be started and its date is close.
 func (s *schedule) dueSoon(t *Task) bool { return t.Open() && !s.p.blocked[t.ID] && s.near(t) }
 
 // atRisk reports whether the waits before a task no longer fit before its date.

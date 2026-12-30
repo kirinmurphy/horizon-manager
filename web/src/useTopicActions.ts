@@ -7,10 +7,10 @@ import { usePlanner } from "./usePlanner.ts";
 export function useTopicActions() {
   const { board, act, notify } = usePlanner();
 
-  /** The topic after this one, which Undo puts it before again. */
+  /** The task or topic after this one, which Undo puts it before again. */
   const nextTo = (topic: TopicRow) => {
-    const topics = board.lists.find(({ home }) => home.kind === topic.list)?.topics ?? [];
-    return topics[topics.findIndex(({ id }) => id === topic.id) + 1]?.id;
+    const order = board.lists.find(({ home }) => home.kind === topic.list)?.order ?? [];
+    return order[order.indexOf(topic.id) + 1];
   };
 
   const move = (topic: TopicRow, list: TopicList, beforeId?: string) =>
@@ -32,7 +32,7 @@ export function useTopicActions() {
 
     place: (topic: TopicRow, list: ListView, { beforeId }: Place) =>
       act(
-        { type: "reorder_topic", topicId: topic.id, listRev: list.topicsRev, beforeId: beforeId ?? undefined },
+        { type: "reorder_topic", topicId: topic.id, listRev: list.rev, beforeId: beforeId ?? undefined },
         `Reorder “${topic.name}” in ${LIST_NAMES[topic.list]}`,
       ),
 

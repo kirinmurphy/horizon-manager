@@ -162,12 +162,12 @@ func TestNowKeepsItsOwnOrder(t *testing.T) {
 	r.move(a, inNow)
 	r.move(b, inNow)
 	r.do(planner.Command{Type: "reorder", TaskID: b, Home: &inNow, BeforeID: single, ListRev: r.list(inNow).Rev})
-	equal(t, "now", ids(r.list(inNow).Open), []string{b, single, a})
+	equal(t, "now", ids(r.list(inNow).Open), []string{b, single, dated, a})
 	equal(t, "topic", ids(r.list(topic).Open), []string{a, b})
-	r.refused(planner.CodeInvalid, planner.Command{Type: "reorder", TaskID: dated, Home: &inNow, ListRev: r.list(inNow).Rev})
-	// The dated task returns to the place it had among the others.
-	r.on(dated, planner.Command{Type: "edit", Deadline: ptr("")})
-	equal(t, "without its deadline", ids(r.list(inNow).Open), []string{b, dated, single, a})
+	// Only what lives elsewhere and is here for its date has no place to change.
+	visitor := r.add(inSoon, "Visitor", due("2027-03-04"))
+	equal(t, "after now's own", ids(r.list(inNow).DueSoon), []string{visitor})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "reorder", TaskID: visitor, Home: &inNow, ListRev: r.list(inNow).Rev})
 }
 
 // ---- close deadlines ----
@@ -183,11 +183,11 @@ func TestCloseDeadlinesShowInNowWithoutMoving(t *testing.T) {
 	equal(t, "eight days ahead", ids(r.list(inNow).DueSoon), []string{})
 	equal(t, "your list", ids(r.list(inNow).Open), []string{call})
 	r.at("2027-03-04 00:00")
-	equal(t, "seven days ahead", ids(r.list(inNow).DueSoon), []string{call, form})
+	equal(t, "seven days ahead", ids(r.list(inNow).DueSoon), []string{form})
 	r.at("2027-03-13 09:00")
 	v := r.list(inNow)
-	equal(t, "by date, overdue too", ids(v.DueSoon), []string{call, form, bill})
-	equal(t, "shown once", len(v.Open), 0)
+	equal(t, "by date, overdue too", ids(v.DueSoon), []string{form, bill})
+	equal(t, "shown once", ids(v.Open), []string{call})
 	equal(t, "count", v.Count, 3)
 	r.wantHome(bill, inSoon)
 	r.wantHome(form, topic)
@@ -198,7 +198,7 @@ func TestCloseDeadlinesShowInNowWithoutMoving(t *testing.T) {
 	equal(t, "done at home", ids(r.list(inSoon).Completed), []string{bill})
 	r.do(planner.Command{Type: "settings", Settings: &planner.SettingsChange{DueSoonDays: ptr(0)}})
 	r.on(form, planner.Command{Type: "edit", Deadline: ptr("2027-03-14")})
-	equal(t, "a shorter notice", ids(r.list(inNow).DueSoon), []string{call})
+	equal(t, "a shorter notice", ids(r.list(inNow).DueSoon), []string{})
 }
 
 func TestFinishedWorkStaysInNowAsTheTaskAfterItIsFinished(t *testing.T) {
@@ -257,7 +257,7 @@ func TestTopicsMoveAndReorder(t *testing.T) {
 		}
 		return out
 	}
-	stale := r.list(inSoon).TopicsRev
+	stale := r.list(inSoon).Rev
 	r.do(planner.Command{Type: "reorder_topic", TopicID: c.TopicID, BeforeID: a.TopicID, ListRev: stale})
 	equal(t, "order", names(inSoon), []string{"C", "A", "B"})
 	r.refused(planner.CodeConflict, planner.Command{Type: "reorder_topic", TopicID: b.TopicID, BeforeID: a.TopicID, ListRev: stale})
@@ -279,6 +279,37 @@ func TestTopicsMoveAndReorder(t *testing.T) {
 	r.onTopic(a, planner.Command{Type: "save_topic", Name: ptr("Renamed")})
 	r.refused(planner.CodeConflict, planner.Command{Type: "save_topic", TopicID: a.TopicID, Rev: &seen, Name: ptr("Stale")})
 	equal(t, "task's topic", r.task(task).Topic, "Renamed")
+}
+
+func TestTopicsAndTasksShareOneOrder(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	order := func() []string { return r.list(inSoon).Order }
+	first := r.add(inSoon, "First")
+	trip := r.newTopic("Trip", planner.Soon)
+	second := r.add(inSoon, "Second")
+	shed := r.newTopic("Shed", planner.Soon)
+	equal(t, "as they were added", order(), []string{first, trip.TopicID, second, shed.TopicID})
+
+	stale := r.list(inSoon).Rev
+	r.do(planner.Command{Type: "reorder_topic", TopicID: shed.TopicID, BeforeID: second, ListRev: stale})
+	equal(t, "a topic between tasks", order(), []string{first, trip.TopicID, shed.TopicID, second})
+	r.refused(planner.CodeConflict, planner.Command{Type: "reorder", TaskID: second, Home: &inSoon, BeforeID: first, ListRev: stale})
+	r.do(planner.Command{Type: "reorder", TaskID: second, Home: &inSoon, BeforeID: shed.TopicID, ListRev: r.list(inSoon).Rev})
+	equal(t, "a task between topics", order(), []string{first, trip.TopicID, second, shed.TopicID})
+	r.restart()
+	equal(t, "kept", order(), []string{first, trip.TopicID, second, shed.TopicID})
+
+	// Highlighted tasks go above topics too, and return to their place.
+	r.on(second, planner.Command{Type: "mark", Circled: ptr(true)})
+	equal(t, "highlighted", order(), []string{second, first, trip.TopicID, shed.TopicID})
+	r.on(second, planner.Command{Type: "mark", Circled: ptr(false)})
+
+	moved := r.move(second, inEventually).ID
+	r.do(planner.Command{Type: "undo_move", TaskID: second, Rev: ptr(r.task(second).Rev), UndoActionID: moved})
+	equal(t, "a move undone", order(), []string{first, trip.TopicID, second, shed.TopicID})
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Eventually})
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Soon, BeforeID: second})
+	equal(t, "a topic back before a task", order(), []string{first, trip.TopicID, second, shed.TopicID})
 }
 
 func TestArchivingATopicAsksAboutOpenTasks(t *testing.T) {

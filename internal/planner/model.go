@@ -87,9 +87,10 @@ func (t *Task) ShownInNow() bool { return t.Home.Kind == Now || t.InNow }
 
 // Topic groups the tasks of one goal, and is a row in Soon or Eventually.
 type Topic struct {
-	ID       string
-	Name     string
-	List     HomeKind // Soon or Eventually
+	ID   string
+	Name string
+	List HomeKind // Soon or Eventually
+	// Position is in one sequence with those of the tasks whose home is the list.
 	Position int
 	Archived bool
 	Rev      int64

@@ -1,5 +1,11 @@
 import type { ListView, Task, TopicRow } from "./api.ts";
 
+/** One line of a list's order: a task, or a topic. */
+export type Row = { id: string; task: Task; topic?: undefined } | { id: string; topic: TopicRow; task?: undefined };
+
+type Ordered = Pick<ListView, "order" | "open" | "topics">;
+type IsHighlighted = (task: Task) => boolean;
+
 /** A place in a list's order. */
 export interface Place {
   /** The task or topic to go before, or null to go last. */
@@ -8,63 +14,55 @@ export interface Place {
   circled?: boolean;
 }
 
-/** A list's open tasks in the order they are shown. The clock can highlight one
- * before the service sends the new order. */
-export function inShownOrder(tasks: Task[], isHighlighted: (task: Task) => boolean): Task[] {
-  return [...tasks].sort((a, b) => Number(isHighlighted(b)) - Number(isHighlighted(a)));
+export function taskRow(task: Task): Row {
+  return { id: task.id, task };
 }
 
-/** Where dropping a task beside another puts it, or null when it cannot go
- * there, such as beside a row of another list. Highlighted work always stays above the rest, so crossing that line
- * changes the highlight, which a close deadline does not allow. */
-export function dropPlace(
-  task: Task,
-  list: Pick<ListView, "open">,
-  nextTo: string,
-  side: "before" | "after",
-  isHighlighted: (task: Task) => boolean,
-): Place | null {
-  const shown = inShownOrder(list.open, isHighlighted);
-  const others = shown.filter((other) => other.id !== task.id);
+/** A list's open tasks and topics, in the order the service gave them. */
+export function rowsOf(list: Ordered): Row[] {
+  const rows = new Map<string, Row>([
+    ...list.open.map((task) => [task.id, taskRow(task)] as const),
+    ...list.topics.map((topic) => [topic.id, { id: topic.id, topic }] as const),
+  ]);
+  return list.order.flatMap((id) => rows.get(id) ?? []);
+}
+
+/** Rows in the order they are shown, highlighted tasks first. The clock can
+ * highlight one before the service sends the new order. */
+export function inShownOrder(rows: Row[], isHighlighted: IsHighlighted): Row[] {
+  const lit = (row: Row) => Number(row.task !== undefined && isHighlighted(row.task));
+  return [...rows].sort((a, b) => lit(b) - lit(a));
+}
+
+/** Where dropping a row beside another puts it, or null when it cannot go there,
+ * such as beside a row of another list. Highlighted tasks always stay above the
+ * rest, so crossing that line changes the highlight. A close deadline does not
+ * allow that, and a topic has none. */
+export function dropPlace(id: string, list: Ordered, nextTo: string, side: "before" | "after", isHighlighted: IsHighlighted): Place | null {
+  const lit = ({ task }: Row) => task !== undefined && isHighlighted(task);
+  const shown = inShownOrder(rowsOf(list), isHighlighted);
+  const from = shown.findIndex((other) => other.id === id);
+  const moved = shown[from];
+  const others = shown.filter((other) => other.id !== id);
   const beside = others.findIndex((other) => other.id === nextTo);
-  if (beside < 0) return null;
+  if (!moved || beside < 0) return null;
   const at = beside + (side === "after" ? 1 : 0);
-  if (at === shown.findIndex((other) => other.id === task.id)) return null;
+  if (at === from) return null;
   const beforeId = others[at]?.id ?? null;
-  const above = others.filter(isHighlighted).length;
-  const circled = at === above ? isHighlighted(task) : at < above;
-  if (circled === isHighlighted(task)) return { beforeId };
-  return isHighlighted({ ...task, circled }) === circled ? { beforeId, circled } : null;
+  const above = others.filter(lit).length;
+  const circled = at === above ? lit(moved) : at < above;
+  if (circled === lit(moved)) return { beforeId };
+  return moved.task && isHighlighted({ ...moved.task, circled }) === circled ? { beforeId, circled } : null;
 }
 
-/** Where a one-step move would put a task, or undefined when it cannot go
- * further. Highlighted work always stays above the rest. */
-export function stepTarget(
-  task: Task,
-  list: Pick<ListView, "open">,
-  by: -1 | 1,
-  isHighlighted: (task: Task) => boolean,
-): Place | undefined {
-  const shown = inShownOrder(list.open, isHighlighted);
-  const neighbor = shown[shown.findIndex((other) => other.id === task.id) + by];
-  if (!neighbor || isHighlighted(neighbor) !== isHighlighted(task)) return undefined;
-  return stepIn(shown, task.id, by);
-}
-
-/** Where dropping a topic beside another puts it, or null when it is
- * there or the other is not in this list. */
-export function dropTopicPlace(topic: TopicRow, topics: TopicRow[], nextTo: string, side: "before" | "after"): Place | null {
-  const others = topics.filter((other) => other.id !== topic.id);
-  const beside = others.findIndex((other) => other.id === nextTo);
-  if (beside < 0) return null;
-  const at = beside + (side === "after" ? 1 : 0);
-  return at === topics.findIndex((other) => other.id === topic.id) ? null : { beforeId: others[at]?.id ?? null };
-}
-
-/** One step up or down in an order, or undefined at its end. */
-export function stepIn(shown: { id: string }[], id: string, by: -1 | 1): Place | undefined {
+/** Where a one-step move would put a row, or undefined when it cannot go
+ * further. Highlighted tasks always stay above the rest. */
+export function stepTarget(id: string, list: Ordered, by: -1 | 1, isHighlighted: IsHighlighted): Place | undefined {
+  const lit = ({ task }: Row) => task !== undefined && isHighlighted(task);
+  const shown = inShownOrder(rowsOf(list), isHighlighted);
   const at = shown.findIndex((other) => other.id === id);
+  const moved = shown[at];
   const neighbor = shown[at + by];
-  if (at < 0 || !neighbor) return undefined;
+  if (!moved || !neighbor || lit(neighbor) !== lit(moved)) return undefined;
   return { beforeId: by === -1 ? neighbor.id : (shown[at + 2]?.id ?? null) };
 }

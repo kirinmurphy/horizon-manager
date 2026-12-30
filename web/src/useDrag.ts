@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Home, ListView, Task, TopicList, TopicRow } from "./api.ts";
 import { isIn, parseHome } from "./labels.ts";
-import { dropPlace, dropTopicPlace, type Place } from "./order.ts";
+import { dropPlace, type Place, type Row } from "./order.ts";
 
 const START_PX = 6;
 const SCROLL_EDGE_PX = 70;
@@ -10,7 +10,10 @@ const CARRIED_PX = 340;
 const MARGIN_PX = 8;
 
 /** What is dragged, and the list or topic it is dragged from. */
-export type Dragged = { kind: "task"; task: Task; list: ListView } | { kind: "topic"; topic: TopicRow; list: ListView };
+export interface Dragged {
+  row: Row;
+  list: ListView;
+}
 
 export type DropTarget =
   | { kind: "order"; nextTo: string; side: "before" | "after"; place: Place }
@@ -33,9 +36,9 @@ interface Drops {
   onTopicList: (topic: TopicRow, list: TopicList) => void;
 }
 
-/** Dragging with a mouse, pen or finger. Task rows carry data-task-id, and
- * data-ordered when their place can change. Topic rows carry data-topic-id. What
- * a task or topic can be dropped into carries data-drop-key. */
+/** Dragging with a mouse, pen or finger. Task rows carry data-task-id, topic rows
+ * data-topic-id, and both data-ordered when their place can change. What a task or
+ * topic can be dropped into carries data-drop-key. */
 export function useDrag(drops: Drops) {
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const latest = useRef(drops);
@@ -59,7 +62,10 @@ export function useDrag(drops: Drops) {
     if (event.button !== 0 || !event.isPrimary) return;
     const { pointerId, clientX, clientY, pointerType } = event;
     let current: Dragging | null = null;
-    const row = (event.target as HTMLElement).closest("[data-task-id], [data-topic-id]")?.getBoundingClientRect();
+    const pressed = event.target as HTMLElement;
+    const row = pressed.closest("[data-task-id], [data-topic-id]")?.getBoundingClientRect();
+    // An open topic scrolls by itself, over a page that must stay where it is.
+    const scroller = pressed.closest("dialog") ?? window;
     const width = Math.min(row?.width ?? CARRIED_PX, CARRIED_PX);
     // Where in the copy the pointer holds it.
     const hold = { x: Math.min(clientX - (row?.left ?? clientX), width), y: clientY - (row?.top ?? clientY) };
@@ -72,8 +78,8 @@ export function useDrag(drops: Drops) {
       const right = window.innerWidth - width - MARGIN_PX;
       at.current = { x: Math.max(MARGIN_PX, Math.min(e.clientX - hold.x, right)), y: e.clientY - hold.y };
       follow();
-      if (e.clientY < SCROLL_EDGE_PX) window.scrollBy(0, -12);
-      if (e.clientY > window.innerHeight - SCROLL_EDGE_PX) window.scrollBy(0, 12);
+      if (e.clientY < SCROLL_EDGE_PX) scroller.scrollBy(0, -12);
+      if (e.clientY > window.innerHeight - SCROLL_EDGE_PX) scroller.scrollBy(0, 12);
       const target = targetAt(e.clientX, e.clientY, dragged, pointerType === "mouse", latest.current.isHighlighted);
       if (current && JSON.stringify(current.target) === JSON.stringify(target)) return;
       current = { dragged, target, width };
@@ -93,7 +99,11 @@ export function useDrag(drops: Drops) {
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (current) window.addEventListener("pointerup", swallowClick, { capture: true, once: true });
+      if (current) {
+        // Only the drag ends, not the dialog it is in.
+        e.preventDefault();
+        window.addEventListener("pointerup", swallowClick, { capture: true, once: true });
+      }
       finish();
     };
 
@@ -113,34 +123,31 @@ export function useDrag(drops: Drops) {
   return { dragging, start, carriedRef };
 }
 
-function targetAt(x: number, y: number, dragged: Dragged, canLink: boolean, isHighlighted: Drops["isHighlighted"]): DropTarget | null {
+function targetAt(x: number, y: number, { row, list }: Dragged, canLink: boolean, isHighlighted: Drops["isHighlighted"]): DropTarget | null {
   const element = document.elementFromPoint(x, y);
+  const over = element?.closest<HTMLElement>("[data-task-id], [data-topic-id]");
+  const { taskId, topicId, ordered } = over?.dataset ?? {};
+  const overId = taskId ?? topicId;
+  if (overId === row.id) return null;
   const key = element?.closest<HTMLElement>("[data-drop-key]")?.dataset.dropKey;
-  if (dragged.kind === "topic") {
-    const { topic, list } = dragged;
-    const row = element?.closest<HTMLElement>("[data-topic-id]");
-    const rowId = row?.dataset.topicId;
-    if (rowId === topic.id) return null;
-    if (row && rowId) {
-      const side = depthIn(row, y) < 0.5 ? "before" : "after";
-      const place = dropTopicPlace(topic, list.topics, rowId, side);
-      return place && { kind: "order", nextTo: rowId, side, place };
-    }
-    return (key === "soon" || key === "eventually") && key !== topic.list ? { kind: "home", key } : null;
+  const into: DropTarget | null = key && canGoInto(row, key) ? { kind: "home", key } : null;
+  if (!over || !overId) return into;
+
+  // The middle of a row takes a task in, or makes it wait. Beside the row is a place in the order.
+  const depth = depthIn(over, y);
+  if (row.task && depth > 0.25 && depth < 0.75) {
+    if (topicId) return into;
+    if (canLink) return { kind: "link", taskId: overId };
   }
-  const { task, list } = dragged;
-  const row = element?.closest<HTMLElement>("[data-task-id]");
-  const rowId = row?.dataset.taskId;
-  if (rowId === task.id) return null;
-  if (row && rowId) {
-    const depth = depthIn(row, y);
-    if (canLink && depth > 0.25 && depth < 0.75) return { kind: "link", taskId: rowId };
-    if (row.dataset.ordered === undefined || !list.open.some((other) => other.id === task.id)) return null;
-    const side = depth < 0.5 ? "before" : "after";
-    const place = dropPlace(task, list, rowId, side, isHighlighted);
-    return place && { kind: "order", nextTo: rowId, side, place };
-  }
-  return key && !isIn(task, parseHome(key)) ? { kind: "home", key } : null;
+  if (ordered === undefined || !list.order.includes(row.id)) return into;
+  const side = depth < 0.5 ? "before" : "after";
+  const place = dropPlace(row.id, list, overId, side, isHighlighted);
+  return place && { kind: "order", nextTo: overId, side, place };
+}
+
+function canGoInto(row: Row, key: string): boolean {
+  if (row.task) return !isIn(row.task, parseHome(key));
+  return (key === "soon" || key === "eventually") && key !== row.topic.list;
 }
 
 /** How far down a row a point is, from 0 to 1. */
@@ -149,18 +156,16 @@ function depthIn(row: HTMLElement, y: number): number {
   return (y - box.top) / box.height;
 }
 
-function drop({ dragged, target }: Dragging, drops: Drops) {
+function drop({ dragged: { row, list }, target }: Dragging, drops: Drops) {
   if (!target) return;
-  if (dragged.kind === "topic") {
-    const { topic, list } = dragged;
-    if (target.kind === "order") drops.onTopicOrder(topic, list, target.place);
-    else if (target.kind === "home") drops.onTopicList(topic, target.key as TopicList);
+  if (row.topic) {
+    if (target.kind === "order") drops.onTopicOrder(row.topic, list, target.place);
+    else if (target.kind === "home") drops.onTopicList(row.topic, target.key as TopicList);
     return;
   }
-  const { task, list } = dragged;
-  if (target.kind === "order") drops.onOrder(task, list, target.place);
-  else if (target.kind === "link") drops.onLink(task, target.taskId);
-  else drops.onHome(task, parseHome(target.key));
+  if (target.kind === "order") drops.onOrder(row.task, list, target.place);
+  else if (target.kind === "link") drops.onLink(row.task, target.taskId);
+  else drops.onHome(row.task, parseHome(target.key));
 }
 
 /** Ending a mouse drag on the row it began on also clicks it. */

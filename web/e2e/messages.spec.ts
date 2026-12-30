@@ -1,4 +1,4 @@
-import { card, details, expect, list, menu, openTopic, openWaiting, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, expect, list, menu, openTopic, openWaiting, tab, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
@@ -21,7 +21,7 @@ test("typed text stays with its list while another is open", async ({ horizon, d
   await page.getByLabel("Add a task to Soon").fill("Pack a bag");
   await openTopic(page, "Soon", "Office");
   await expect(page.getByLabel("Add a task to Office")).toHaveValue("");
-  await page.getByRole("button", { name: "‹ Soon" }).click();
+  await closeTopic(page, "Office");
   await expect(page.getByLabel("Add a task to Soon")).toHaveValue("Pack a bag");
 });
 

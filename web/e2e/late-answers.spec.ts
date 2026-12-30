@@ -531,12 +531,12 @@ test("moving a task twice in a topic is not mistaken for another device's change
   await board;
   await alpha.press("Alt+ArrowDown");
   await expect(rows).toHaveText([/Bravo/, /Alpha/, /Charlie/]);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(conflictOn(page)).toHaveCount(0);
   await expect(async () => {
     await alpha.press("Alt+ArrowDown");
     await expect(rows).toHaveText([/Bravo/, /Charlie/, /Alpha/], { timeout: 1000 });
   }).toPass();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(conflictOn(page)).toHaveCount(0);
 });
 
 test("a task typed for a topic that another device archived is not lost", async ({ horizon, desktop }) => {
@@ -566,6 +566,7 @@ test("a topic created late does not open over what the owner went on to", async 
   await tab(page, "Now").click();
   release();
   await expect(page.locator(".topic").filter({ hasText: "Trip" })).toHaveCount(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(card(page, "Now")).toBeVisible();
 });
 

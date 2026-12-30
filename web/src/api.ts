@@ -82,11 +82,12 @@ export interface ListView {
   rev: string;
   /** Its open tasks, with those in its topics. */
   count: number;
-  /** In Now: tasks from anywhere whose date is close. */
-  dueSoon: Task[];
-  topics: TopicRow[];
-  topicsRev?: string;
+  /** The IDs of `open` and `topics`, which share one order. */
+  order: string[];
   open: Task[];
+  topics: TopicRow[];
+  /** In Now: tasks that live elsewhere and are there for their date. */
+  dueSoon: Task[];
   waiting: Task[];
   /** What was done here today. */
   completed: Task[];

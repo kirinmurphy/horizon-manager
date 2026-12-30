@@ -1,42 +1,19 @@
 import { useRef, useState, type FormEvent, type PointerEvent } from "react";
-import { api, type ListView, type TopicList, type TopicRow } from "./api.ts";
+import type { ListView, Task, TopicList, TopicRow } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { dayLabel, homeKey, LIST_NAMES } from "./labels.ts";
+import { dayLabel, homeKey, isHighlighted, LIST_NAMES } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
-import { stepIn } from "./order.ts";
-import { TaskLists } from "./TaskLists.tsx";
-import { TaskRow } from "./TaskRow.tsx";
-import { useLoaded, usePlanner } from "./usePlanner.ts";
+import { stepTarget } from "./order.ts";
+import { usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTopicActions } from "./useTopicActions.ts";
 
-/** The topics of Soon or Eventually, above their single tasks. */
-export function TopicRows({ list, onOpen }: { list: ListView; onOpen: (id: string) => void }) {
-  const { open } = useNavigation();
-  return (
-    <>
-      <div className="heading">
-        {list.topics.length > 0 && <h3>Topics</h3>}
-        <button type="button" className="quiet" onClick={() => open({ kind: "new-topic", list: list.home.kind as TopicList })}>
-          New topic
-        </button>
-      </div>
-      {list.topics.length > 0 && (
-        <ul className="tasks" aria-label="Topics">
-          {list.topics.map((topic) => (
-            <TopicLine key={topic.id} topic={topic} list={list} onOpen={onOpen} />
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-function TopicLine({ topic, list, onOpen }: { topic: TopicRow; list: ListView; onOpen: (id: string) => void }) {
+/** A topic among the tasks of its list. */
+export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) {
   const { board, busy } = usePlanner();
-  const { open, drag, startDrag } = useNavigation();
+  const { open, drag, startDrag, showTopic } = useNavigation();
   const { archive } = useTopicActions();
   const row = useKeptFocus<HTMLLIElement>(topic.id);
   const key = homeKey({ kind: "topic", topicId: topic.id });
@@ -51,13 +28,14 @@ function TopicLine({ topic, list, onOpen }: { topic: TopicRow; list: ListView; o
   const onPointerDown = (event: PointerEvent) => {
     const pressed = event.target as HTMLElement;
     const control = pressed.closest(".more, .archive") !== null;
-    if (!busy && (pressed.closest(".grip") || (event.pointerType === "mouse" && !control))) startDrag(event, { kind: "topic", topic, list });
+    if (!busy && (pressed.closest(".grip") || (event.pointerType === "mouse" && !control))) startDrag(event, { row: { id: topic.id, topic }, list });
   };
   return (
     <li ref={row} data-row={topic.id}>
-      <div className={classes.filter(Boolean).join(" ")} data-topic-id={topic.id} data-drop-key={key} onPointerDown={onPointerDown}>
+      <div className={classes.filter(Boolean).join(" ")} data-topic-id={topic.id} data-ordered="" data-drop-key={key} onPointerDown={onPointerDown}>
+        <Ring done={topic.done} all={topic.done + topic.toDo} />
         <div className="body">
-          <button type="button" className="text" onClick={() => onOpen(topic.id)}>
+          <button type="button" className="text" onClick={() => showTopic(topic.list, topic.id)}>
             {topic.name}
           </button>
           <small>{summaryOf(topic, board.planningDate)}</small>
@@ -78,8 +56,20 @@ function TopicLine({ topic, list, onOpen }: { topic: TopicRow; list: ListView; o
   );
 }
 
+/** How much of a topic is done, as a ring that closes when all of it is. */
+function Ring({ done, all }: { done: number; all: number }) {
+  return (
+    <span className="check">
+      <svg className="ring" viewBox="0 0 24 24" role="img" aria-label={`${done} of ${all} done`}>
+        <circle cx="12" cy="12" r="9.5" />
+        {done > 0 && <circle className="part" cx="12" cy="12" r="9.5" pathLength="100" strokeDasharray={`${(100 * done) / all} 100`} />}
+      </svg>
+    </span>
+  );
+}
+
 /** Whether every task of a topic is done, so that it can be put away. */
-function isFinished(topic: TopicRow): boolean {
+export function isFinished(topic: TopicRow): boolean {
   return topic.toDo === 0 && topic.done > 0;
 }
 
@@ -91,60 +81,15 @@ function summaryOf(topic: TopicRow, today: string): string {
     .join(" · ");
 }
 
-/** An open topic, inside the tab of its list. */
-export function TopicContent({ topic, onBack }: { topic: TopicRow; onBack: () => void }) {
-  const { board } = usePlanner();
-  const { open } = useNavigation();
-  const { archive } = useTopicActions();
-  const { value: view } = useLoaded(() => api.topic(topic.id), topic.id, true);
-  return (
-    <>
-      <header>
-        <div className="title">
-          <h2>{topic.name}</h2>
-          <p className="muted">{summaryOf(topic, board.planningDate)}</p>
-        </div>
-        <nav aria-label="Topic">
-          <button type="button" className="quiet" onClick={onBack}>
-            ‹ {LIST_NAMES[topic.list]}
-          </button>
-          <button type="button" className="more quiet" aria-label={`Actions for ${topic.name}`} onClick={() => open({ kind: "topic", topic })}>
-            ⋯
-          </button>
-        </nav>
-      </header>
-      {isFinished(topic) && (
-        <p className="offer">
-          Everything here is done.{" "}
-          <ActionButton type="button" onClick={() => void archive(topic)}>
-            Archive topic
-          </ActionButton>
-        </p>
-      )}
-      {!view && <p className="muted">Loading…</p>}
-      {view && <TaskLists list={view} />}
-      {view && view.earlier.length > 0 && (
-        <details className="earlier">
-          <summary>Completed earlier ({view.earlier.length})</summary>
-          <ul className="tasks" aria-label="Completed earlier">
-            {view.earlier.map((task) => (
-              <TaskRow key={task.id} task={task} list={view} />
-            ))}
-          </ul>
-        </details>
-      )}
-    </>
-  );
-}
-
 /** Everything a topic can do without precise gestures. */
 export function TopicMenu({ topic }: { topic: TopicRow }) {
-  const { board } = usePlanner();
+  const { board, now } = usePlanner();
   const { open } = useNavigation();
   const actions = useTopicActions();
   const list = board.lists.find(({ home }) => home.kind === topic.list);
-  const up = list && stepIn(list.topics, topic.id, -1);
-  const down = list && stepIn(list.topics, topic.id, 1);
+  const lit = (task: Task) => isHighlighted(task, now, board.settings.timeZone);
+  const up = list && stepTarget(topic.id, list, -1, lit);
+  const down = list && stepTarget(topic.id, list, 1, lit);
   const other: TopicList = topic.list === "soon" ? "eventually" : "soon";
   const run = (action: () => Promise<unknown>) => () => {
     open(null);

@@ -1,9 +1,6 @@
 package planner
 
-import (
-	"slices"
-	"sort"
-)
+import "slices"
 
 func (p *Planner) topicAt(c Command) (*Topic, error) {
 	t := p.State.Topics[c.TopicID]
@@ -33,37 +30,10 @@ func (p *Planner) newTopic(name *string, list HomeKind) (*Topic, error) {
 	if err := checkTopicList(list); err != nil {
 		return nil, err
 	}
-	t := &Topic{ID: p.newID(), Name: cleaned, List: list, Position: p.endOfTopics(list)}
+	t := &Topic{ID: p.newID(), Name: cleaned, List: list, Position: p.endOf(Home{Kind: list})}
 	p.State.Topics[t.ID] = t
 	p.recordTopic(t, "topic_created", Event{To: string(list)})
 	return t, nil
-}
-
-func (p *Planner) endOfTopics(list HomeKind) int {
-	end := 0
-	for _, t := range p.State.Topics {
-		if t.List == list {
-			end = max(end, t.Position+1)
-		}
-	}
-	return end
-}
-
-// topicsIn lists the topics in use in a list, in the owner's order.
-func (p *Planner) topicsIn(list HomeKind) []*Topic {
-	var out []*Topic
-	for _, t := range p.State.Topics {
-		if t.List == list && !t.Archived {
-			out = append(out, t)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Position != out[j].Position {
-			return out[i].Position < out[j].Position
-		}
-		return out[i].ID < out[j].ID
-	})
-	return out
 }
 
 func (p *Planner) saveTopic(c Command) (string, error) {
@@ -107,17 +77,14 @@ func (p *Planner) moveTopic(c Command) (string, error) {
 	return t.ID, nil
 }
 
-// placeTopic puts a topic before another in a list, or last when that one is no
-// longer there.
+// placeTopic puts a topic before a task or another topic of a list, or last when
+// that one is no longer there.
 func (p *Planner) placeTopic(t *Topic, list HomeKind, beforeID string) {
-	t.List, t.Position = list, p.endOfTopics(list)
-	topics := p.topicsIn(list)
-	order, err := moveBefore(topics, len(topics)-1, beforeID, func(t *Topic) string { return t.ID })
-	if err != nil {
-		return
-	}
-	for i, o := range order {
-		o.Position = i
+	h := Home{Kind: list}
+	t.List, t.Position = list, p.endOf(h)
+	if beforeID != "" {
+		// A refusal leaves it at the end.
+		_ = p.putBefore(h, t.ID, beforeID)
 	}
 }
 
@@ -126,23 +93,12 @@ func (p *Planner) reorderTopic(c Command) (string, error) {
 	if t == nil || t.Archived {
 		return "", refuse(CodeNotFound, "That topic is no longer in use.")
 	}
-	if c.ListRev == "" {
-		return "", refuse(CodeInvalid, "The order you saw is required.")
-	}
-	if c.ListRev != p.TopicsRev(t.List) {
-		return "", refuse(CodeConflict, "This list changed on another device since you opened it.")
-	}
-	topics := p.topicsIn(t.List)
-	from := 0
-	for topics[from] != t {
-		from++
-	}
-	order, err := moveBefore(topics, from, c.BeforeID, func(t *Topic) string { return t.ID })
-	if err != nil {
+	h := Home{Kind: t.List}
+	if err := p.checkOrder(h, c.ListRev); err != nil {
 		return "", err
 	}
-	for i, o := range order {
-		o.Position = i
+	if err := p.putBefore(h, t.ID, c.BeforeID); err != nil {
+		return "", err
 	}
 	return t.ID, nil
 }

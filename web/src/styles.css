@@ -7,6 +7,7 @@
   --ink: light-dark(#1c2632, #e3eaf2);
   --faint: light-dark(#526071, #a3b1c0);
   --rule: light-dark(#d5dee7, #33404d);
+  --left: light-dark(#1c2632, #6b7c8f);
   --edge: light-dark(#b9c6d3, #45566a);
   --field: light-dark(#78879a, #7d8ea1);
   --accent: light-dark(#1b6e45, #7ed3a3);
@@ -440,29 +441,8 @@ dialog .toast {
   color: var(--hue);
 }
 
-.card nav {
-  display: flex;
-  align-items: center;
+.card > header button {
   flex: none;
-}
-
-.card nav button {
-  min-width: var(--tap);
-}
-
-/* A section's name, beside what adds to it. */
-.heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.heading h3 {
-  margin: 0;
-}
-
-.heading button {
-  margin-inline: auto -0.8rem;
 }
 
 .offer {
@@ -640,6 +620,21 @@ dialog .toast {
   cursor: pointer;
 }
 
+/* It takes the place of a task's checkbox. */
+.ring {
+  width: 1.55rem;
+  height: 1.55rem;
+  cursor: auto;
+  rotate: -90deg;
+  fill: none;
+  stroke: var(--left);
+  stroke-width: 3.5;
+}
+
+.ring .part {
+  stroke: var(--now);
+}
+
 .highlighted {
   background: var(--highlight);
   box-shadow: inset 4px 0 var(--accent);
@@ -680,7 +675,7 @@ label.done .body,
   touch-action: none;
 }
 
-body:has(> #root > .carried) * {
+body:has(.carried) * {
   cursor: grabbing;
 }
 
@@ -757,6 +752,58 @@ summary {
 .waiting > summary,
 .earlier > summary {
   color: var(--faint);
+}
+
+.attention .reminder {
+  margin-block: -0.35rem;
+}
+
+.reminder > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.35rem;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.reminder > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reminder > summary::before {
+  content: "›";
+  flex: none;
+  width: 0.6rem;
+  color: var(--accent);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.reminder[open] > summary::before {
+  rotate: 90deg;
+}
+
+.reminder > summary span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder > summary small {
+  flex: none;
+  max-width: 50%;
+}
+
+.reminder[open] {
+  padding-bottom: 0.35rem;
+}
+
+.reminder[open] > summary span {
+  white-space: normal;
 }
 
 .attention:not(:has(li)) {
@@ -872,6 +919,20 @@ dialog > header {
 /* A long title would squeeze it until its word breaks. */
 dialog > header button {
   flex: none;
+}
+
+/* Adding to an open topic stays in reach as its tasks scroll. */
+dialog:has(> .capture) {
+  padding-bottom: 0;
+}
+
+dialog .capture {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -1rem;
+  padding: 0.6rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  border: 0;
+  background: var(--card);
 }
 
 /* The whole text of a long task is in its details. */

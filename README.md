@@ -92,7 +92,7 @@ them: at the bottom on a phone, at the top on a desktop. A task stays where you 
 | --- | --- | --- |
 | Add | Type at the bottom of the list | Type at the bottom of the list |
 | Complete | Tap the checkbox | Click it, or press Space on it |
-| Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, or press Alt+↑ and Alt+↓ on it |
+| Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, use the ⋯ menu, or press Alt+↑ and Alt+↓ on a task |
 | Highlight a high-priority task | ⋯ menu | ⋯ menu, or press `c` on the task |
 | Move | ⋯ menu, or drag the handle to a tab or a topic | ⋯ menu, or drag the row to a tab or a topic |
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
@@ -101,33 +101,38 @@ them: at the bottom on a phone, at the top on a desktop. A task stays where you 
 Pressing `m` on a task opens its menu. Completing, moving and removing all offer Undo. Highlighted tasks go first:
 dragging a task in among them highlights it, and dragging it out removes the highlight.
 
-Each list ends with what you completed there today. Settings holds everything completed earlier, by date, and the
+Each list is one flat list: highlighted tasks, then the rest in your order, then a folded line for tasks that wait on
+something else, and what you completed there today. Settings holds everything completed earlier, by date, and the
 tasks you removed, which you can restore.
 
-**Topics** gather the tasks of one goal, such as a trip. A topic is a row in Soon or Eventually that says how many
-tasks are left, how many can start, and its next date. Open it to see its tasks. You can also put one of them in
-Now: it is still one task, shown in both places. When everything in a topic is done, it offers to archive itself.
-Drag a topic to put it in order or in the other list, or use its ⋯ menu. Archiving a topic with open tasks asks
-whether to keep or remove them. Settings lists archived topics, to restore or delete.
+**Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Soon or Eventually, in the
+same order, so you can put it before or after any task that is not highlighted. Where a task has its checkbox, a topic
+has a ring that turns green as its tasks are done, and closes when all of them are. The row also says how many tasks
+are left, how many can start, and the next date.
 
-**Deadlines** do not move a task. From seven days ahead, a task you can start also shows under **Due soon** in
-Now, with the list or topic it lives in. Tasks show the time that is left, such as “Due in 6h” or “Due Friday”. A task
-that is overdue, due today or due within 12 hours is highlighted by itself. Point at the text, or open the task,
-for the exact deadline.
+Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list with their ⋯ menu. You
+can also put one of them in Now: it is still one task, shown in both places. When everything in a topic is done, it
+offers to archive itself. Drag a topic to put it in order or in the other list, or use its ⋯ menu. Archiving a topic
+with open tasks asks whether to keep or remove them. Settings lists archived topics, to restore or delete.
+
+**Deadlines** do not move a task. From seven days ahead, a task you can start also shows in Now, with the list or topic
+it lives in. It comes after Now's own tasks, by date, and cannot be reordered there. Tasks show the time that is left,
+such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by itself,
+so it goes first. Point at the text, or open the task, for the exact deadline.
 
 **Waiting.** A task can wait for other tasks, for something outside Horizon, or both. It cannot be in Now until its
 turn comes, and its menu says what is in the way. If a task in Now starts to wait, it goes back to its topic, or to
 Soon. A task that others wait for shows how many; press that to list them.
 
 - **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
-  while 24 hours means exactly that. When the time is up, Now asks whether it came through. **Yes** frees the next
-  task, and **More time** asks again on a day you choose. Nothing is freed until you say so. A link with no wait
+  while 24 hours means exactly that. When the time is up, Now asks whether it came through, in one line that opens to
+  show the answers. **Yes** frees the next task, and **More time** asks again on a day you choose. Nothing is freed until you say so. A link with no wait
   frees the next task at once, and it shows **Ready**.
 - **Outside Horizon.** For something like an estimate, you say when it arrives. An optional check-in date only
-  reminds you to ask.
+  reminds you to ask, with a line in Now such as “Any news on the estimate?”.
 - **Needed by.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
   three days, or the wait if that is longer, between one and the next. It shows as “Needed by Friday for Order the
-  desk”, and counts for Due soon like a deadline.
+  desk”, and brings a task into Now like a deadline.
 - **At risk** means that the waits still ahead of a task end after its date. A wait in hours counts as whole days
   here and for Needed by, so an hour counts as a day until it starts.
 
@@ -141,8 +146,8 @@ other years.
 **People** holds contacts. One you mark with Remind me stays in Now until you check it off. Clear the checkbox to undo
 it that day.
 
-Reminders appear only inside Horizon. Settings has the number of days for Due soon, between waiting tasks, and before
-yearly dates.
+Reminders appear only inside Horizon. Settings has how many days ahead a deadline shows in Now, the days between waiting
+tasks, and the notice for yearly dates.
 
 **Days** start at midnight in the planning time zone, on every device, even when your phone is elsewhere.
 

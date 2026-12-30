@@ -42,25 +42,37 @@ function Group<T>({ title, items, children }: { title: string; items: T[]; child
   );
 }
 
-function AskItem({ ask: { task, linkId, prereqText } }: { ask: Ask }) {
+/** One thing to answer: a single line that opens to show its choices. */
+function Reminder({ title, reason, urgent, children }: { title: string; reason: string; urgent?: boolean; children: ReactNode }) {
   const item = useKeptFocus<HTMLLIElement>();
   return (
     <li ref={item}>
-      <p>Did “{prereqText}” come through?</p>
+      <details className="reminder">
+        <summary>
+          <span>{title}</span> <small className={urgent ? "urgent" : undefined}>{reason}</small>
+        </summary>
+        {children}
+      </details>
+    </li>
+  );
+}
+
+function AskItem({ ask: { task, linkId, prereqText } }: { ask: Ask }) {
+  return (
+    <Reminder title={`Did “${prereqText}” come through?`} reason="Wait is over">
       <TaskLink task={task} before="Then you can start" />
       <DateNote task={task} />
       <WaitAnswer task={task} linkId={linkId} prereqText={prereqText} yes="Yes" />
-    </li>
+    </Reminder>
   );
 }
 
 function HeldItem({ held: { task, blockers } }: { held: Held }) {
   const { board } = usePlanner();
-  const item = useKeptFocus<HTMLLIElement>();
+  const date = dateNote(task, board.planningDate);
   return (
-    <li ref={item}>
-      <TaskLink task={task} />
-      <DateNote task={task} />
+    <Reminder title={task.text} reason={date?.text ?? "Waiting"} urgent={date?.urgent}>
+      <TaskLink task={task} before="Open" />
       {blockers.map((blocker) => (
         <div key={blocker.linkId ?? blocker.conditionId}>
           <span className="meta">{blockerLabel(blocker, board.settings.timeZone)}</span>
@@ -73,20 +85,18 @@ function HeldItem({ held: { task, blockers } }: { held: Held }) {
           )}
         </div>
       ))}
-    </li>
+    </Reminder>
   );
 }
 
 function CheckinItem({ checkin }: { checkin: Checkin }) {
   const { board } = usePlanner();
   const { on } = useTaskActions();
-  const item = useKeptFocus<HTMLLIElement>();
   const { task, conditionId, text } = checkin;
   const again = nextFriday(board.planningDate);
   const setCheckin = (date: string, label: string) => void on(task, { type: "set_checkin", conditionId, checkin: date }, label);
   return (
-    <li ref={item}>
-      <p>Any news on {text}?</p>
+    <Reminder title={`Any news on ${text}?`} reason="Check in">
       <TaskLink task={task} before="Needed for" />
       <DateNote task={task} />
       <div className="choices">
@@ -98,7 +108,7 @@ function CheckinItem({ checkin }: { checkin: Checkin }) {
           Stop asking
         </ActionButton>
       </div>
-    </li>
+    </Reminder>
   );
 }
 
@@ -204,19 +214,18 @@ function CheckedItem({
 }
 
 /** When a waiting task must be done, if it has a date. */
-function DateNote({ task }: { task: Task }) {
-  const { board } = usePlanner();
-  const today = board.planningDate;
+function dateNote(task: Task, today: string): { text: string; urgent: boolean } | null {
   const date = task.needed?.date ?? task.deadline;
   if (!date) return null;
   // Only a date the owner set is called a deadline.
   const by = task.needed ? `Needed by ${dayLabel(date, today)} for ${task.needed.forText}` : `Due ${dayLabel(date, today)}`;
-  return (
-    <span className={date < today || task.atRisk ? "meta urgent" : "meta"}>
-      {by}
-      {task.atRisk && ", at risk"}
-    </span>
-  );
+  return { text: task.atRisk ? `${by}, at risk` : by, urgent: date < today || task.atRisk === true };
+}
+
+function DateNote({ task }: { task: Task }) {
+  const { board } = usePlanner();
+  const note = dateNote(task, board.planningDate);
+  return note && <span className={note.urgent ? "meta urgent" : "meta"}>{note.text}</span>;
 }
 
 function TaskLink({ task, before }: { task: Task; before?: string }) {

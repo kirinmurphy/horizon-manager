@@ -72,18 +72,19 @@ type Needed struct {
 	ForText string `json:"forText"`
 }
 
-// ListView is what one list or topic shows. Only Now has DueSoon, whose tasks
-// may live anywhere, and only Soon and Eventually have Topics.
+// ListView is what one list or topic shows. Only Now has DueSoon: tasks that live
+// elsewhere and are there for their date. Only Soon and Eventually have Topics.
 type ListView struct {
 	Home Home   `json:"home"`
 	Rev  string `json:"rev"`
 	// Count is the open tasks the list stands for, with those in its topics.
-	Count     int        `json:"count"`
-	DueSoon   []TaskView `json:"dueSoon"`
-	Topics    []TopicRow `json:"topics"`
-	TopicsRev string     `json:"topicsRev,omitempty"`
-	Open      []TaskView `json:"open"`
-	Waiting   []TaskView `json:"waiting"`
+	Count int `json:"count"`
+	// Order has the IDs of Open and Topics, which share one order.
+	Order   []string   `json:"order"`
+	Open    []TaskView `json:"open"`
+	Topics  []TopicRow `json:"topics"`
+	DueSoon []TaskView `json:"dueSoon"`
+	Waiting []TaskView `json:"waiting"`
 	// Completed holds what was done here today.
 	Completed []TaskView `json:"completed"`
 }
@@ -158,30 +159,17 @@ type Board struct {
 	Attention    Attention  `json:"attention"`
 }
 
-// ListRev identifies the visible order of a list's tasks. It changes whenever a
-// task joins, leaves or moves, whoever caused it.
+// ListRev identifies the visible order of a list. It changes whenever a task or
+// topic joins, leaves or moves, whoever caused it.
 func (p *Planner) ListRev(h Home) string {
 	var order []string
-	for _, t := range p.actionable(h) {
+	for _, r := range p.shownRows(h) {
 		mark := ""
-		if t.Circled {
+		if r.task != nil && r.task.Circled {
 			mark = "*"
 		}
-		order = append(order, t.ID+mark)
+		order = append(order, r.id()+mark)
 	}
-	return orderRev(order)
-}
-
-// TopicsRev identifies the order of the topics in a list.
-func (p *Planner) TopicsRev(list HomeKind) string {
-	var order []string
-	for _, t := range p.topicsIn(list) {
-		order = append(order, t.ID)
-	}
-	return orderRev(order)
-}
-
-func orderRev(order []string) string {
 	sum := sha256.Sum256([]byte(strings.Join(order, "\n")))
 	return hex.EncodeToString(sum[:8])
 }
@@ -240,10 +228,17 @@ func (p *Planner) linkView(l *Link) Blocker {
 }
 
 func (p *Planner) ListView(h Home) ListView {
-	v := ListView{Home: h, Rev: p.ListRev(h), DueSoon: []TaskView{}, Topics: []TopicRow{},
-		Open: []TaskView{}, Waiting: []TaskView{}, Completed: []TaskView{}}
-	for _, t := range p.actionable(h) {
-		v.Open = append(v.Open, p.rowView(t))
+	v := ListView{Home: h, Rev: p.ListRev(h), Order: []string{}, Open: []TaskView{}, Topics: []TopicRow{},
+		DueSoon: []TaskView{}, Waiting: []TaskView{}, Completed: []TaskView{}}
+	for _, r := range p.shownRows(h) {
+		v.Order = append(v.Order, r.id())
+		if r.topic != nil {
+			topic := p.topicRow(r.topic)
+			v.Topics = append(v.Topics, topic)
+			v.Count += topic.ToDo
+		} else {
+			v.Open = append(v.Open, p.rowView(r.task))
+		}
 	}
 	for _, t := range p.listed(h) {
 		if t.Open() && p.blocked[t.ID] {
@@ -253,17 +248,9 @@ func (p *Planner) ListView(h Home) ListView {
 	for _, t := range p.completed(func(t *Task) bool { return p.finishedHere(t, h) }) {
 		v.Completed = append(v.Completed, p.rowView(t))
 	}
-	switch h.Kind {
-	case Now:
+	if h.Kind == Now {
 		for _, t := range p.dueSoon() {
 			v.DueSoon = append(v.DueSoon, p.rowView(t))
-		}
-	case Soon, Eventually:
-		v.TopicsRev = p.TopicsRev(h.Kind)
-		for _, t := range p.topicsIn(h.Kind) {
-			row := p.topicRow(t)
-			v.Topics = append(v.Topics, row)
-			v.Count += row.ToDo
 		}
 	}
 	v.Count += len(v.DueSoon) + len(v.Open) + len(v.Waiting)
@@ -271,7 +258,7 @@ func (p *Planner) ListView(h Home) ListView {
 }
 
 // finishedHere reports whether a list shows a task among those done today. Now
-// also shows what it had under Due soon.
+// also shows what it had for its date.
 func (p *Planner) finishedHere(t *Task, h Home) bool {
 	return t.CompletedOn == p.today && (inList(t, h) || h.Kind == Now && p.schedule().near(t))
 }
@@ -288,13 +275,14 @@ func (p *Planner) completed(keep func(*Task) bool) []*Task {
 	return out
 }
 
-// dueSoon lists the tasks from anywhere that can be started and whose date is
-// close, by date.
+// dueSoon lists the tasks that Now shows only for their date: they can be started,
+// the date is close, and the owner did not put them there. Highlighted ones come
+// first, each group by date.
 func (p *Planner) dueSoon() []*Task {
 	dates := p.schedule()
 	var out []*Task
 	for _, t := range p.sortedTasks() {
-		if dates.dueSoon(t) {
+		if dates.dueSoon(t) && !t.ShownInNow() {
 			out = append(out, t)
 		}
 	}
@@ -306,7 +294,12 @@ func (p *Planner) dueSoon() []*Task {
 		}
 		return string(n.on) + " 24:00"
 	}
-	sort.SliceStable(out, func(i, j int) bool { return key(out[i]) < key(out[j]) })
+	sort.SliceStable(out, func(i, j int) bool {
+		if a, b := p.highlighted(out[i]), p.highlighted(out[j]); a != b {
+			return a
+		}
+		return key(out[i]) < key(out[j])
+	})
 	return out
 }
 

@@ -55,7 +55,7 @@ ALTER TABLE events RENAME COLUMN to_card TO to_home;
 	if err != nil {
 		return err
 	}
-	c := &conversion{tx: tx, now: now.UTC().Round(0), rev: seq}
+	c := &conversion{tx: tx, now: now.UTC().Round(0), rev: seq, ends: map[string]int{}}
 	for _, convert := range []func() error{c.settings, c.tasks, c.birthdays} {
 		if err := convert(); err != nil {
 			return err
@@ -85,7 +85,12 @@ type conversion struct {
 	rev int64
 	// today is the latest day that the older version processed.
 	today planner.Date
+	// ends holds the next free place in each list and topic.
+	ends map[string]int
 }
+
+// place takes the next free place in a list or topic.
+func (c *conversion) place(home string) int { c.ends[home]++; return c.ends[home] - 1 }
 
 func (c *conversion) nextRev() int64 { c.rev++; return c.rev }
 
@@ -232,9 +237,10 @@ func (c *conversion) topics(tasks []*cardTask) ([]*projectTopic, error) {
 			topic.list = "soon"
 		}
 	}
-	for i, topic := range topics {
+	// A list's topics go above its tasks, in the one order they share.
+	for _, topic := range topics {
 		if _, err := c.tx.Exec("INSERT INTO topics (id, name, list, position, archived, rev) VALUES (?,?,?,?,?,?)",
-			topic.id, topic.name, topic.list, i, !topic.open, c.nextRev()); err != nil {
+			topic.id, topic.name, topic.list, c.place(topic.list), !topic.open, c.nextRev()); err != nil {
 			return nil, err
 		}
 	}
@@ -250,8 +256,6 @@ func (c *conversion) tasks() error {
 	if err != nil {
 		return err
 	}
-	ends := map[string]int{}
-	place := func(home string) int { ends[home]++; return ends[home] - 1 }
 	for _, t := range tasks {
 		list := t.list
 		if t.open && t.waiting && list == "now" {
@@ -267,13 +271,13 @@ func (c *conversion) tasks() error {
 		if topic := topicNamed(topics, t.project); topic != nil {
 			home, kind, topicID = "topic:"+topic.id, "topic", topic.id
 			if t.open && list == "now" {
-				inNow, nowPosition = true, place("now")
+				inNow, nowPosition = true, c.place("now")
 				data["inNow"] = true
 			}
 		}
 		if _, err := c.tx.Exec(`UPDATE tasks SET home_kind=?, topic_id=?, position=?, in_now=?, now_position=?,
 			deadline=?, before_move='', rev=? WHERE id=?`,
-			kind, topicID, place(home), inNow, nowPosition, t.deadline, c.nextRev(), t.id); err != nil {
+			kind, topicID, c.place(home), inNow, nowPosition, t.deadline, c.nextRev(), t.id); err != nil {
 			return err
 		}
 		raw, err := json.Marshal(data)

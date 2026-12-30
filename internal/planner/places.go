@@ -1,9 +1,6 @@
 package planner
 
-import (
-	"sort"
-	"time"
-)
+import "time"
 
 // inList reports whether a task is shown in a list or topic: it lives there, or
 // it is a topic's task that is also in Now.
@@ -22,29 +19,12 @@ func positionIn(t *Task, h Home) *int {
 // listed returns every task shown in a list, in the owner's order.
 func (p *Planner) listed(h Home) []*Task {
 	var out []*Task
-	for _, t := range p.State.Tasks {
-		if inList(t, h) {
-			out = append(out, t)
+	for _, r := range p.rows(h) {
+		if r.task != nil {
+			out = append(out, r.task)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		a, b := *positionIn(out[i], h), *positionIn(out[j], h)
-		if a != b {
-			return a < b
-		}
-		return out[i].ID < out[j].ID
-	})
 	return out
-}
-
-func (p *Planner) endOf(h Home) int {
-	end := 0
-	for _, t := range p.State.Tasks {
-		if inList(t, h) {
-			end = max(end, *positionIn(t, h)+1)
-		}
-	}
-	return end
 }
 
 // place makes h the home of a task, at the end. It drops the mark that shows a
@@ -217,15 +197,6 @@ func (p *Planner) undoMove(c Command) (string, error) {
 	return t.ID, nil
 }
 
-// makeRoom moves the tasks from a position onwards one place down.
-func (p *Planner) makeRoom(except *Task, h Home, position int) {
-	for _, o := range p.State.Tasks {
-		if at := positionIn(o, h); o != except && inList(o, h) && *at >= position {
-			*at++
-		}
-	}
-}
-
 func (p *Planner) reorder(c Command) (string, error) {
 	t := p.State.Tasks[c.TaskID]
 	if t == nil || !t.Open() {
@@ -235,78 +206,17 @@ func (p *Planner) reorder(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if c.ListRev == "" {
-		return "", refuse(CodeInvalid, "The order you saw is required.")
+	if err := p.checkOrder(h, c.ListRev); err != nil {
+		return "", err
 	}
-	if c.ListRev != p.ListRev(h) {
-		return "", refuse(CodeConflict, "This list changed on another device since you opened it.")
-	}
-	shown := p.actionable(h)
-	from := indexOf(shown, t.ID)
-	if from < 0 {
-		return "", refuse(CodeInvalid, "That task has no place of its own to change in this list.")
-	}
-	order, err := moveBefore(shown, from, c.BeforeID, func(t *Task) string { return t.ID })
-	if err != nil {
+	place := func() int { return indexOf(p.shownRows(h), t.ID) + 1 }
+	from := place()
+	if err := p.putBefore(h, t.ID, c.BeforeID); err != nil {
 		return "", err
 	}
 	p.setCircled(t, c.Circled)
-	// The tasks the owner sees swap places among themselves. Every other task of
-	// the list keeps its own: waiting, finished, or shown under Due soon.
-	next := 0
-	for i, o := range p.listed(h) {
-		if indexOf(shown, o.ID) >= 0 {
-			o = order[next]
-			next++
-		}
-		*positionIn(o, h) = i
-	}
-	p.record(t.ID, "reordered", Owner, Event{Data: map[string]any{
-		"from": from + 1, "to": indexOf(p.actionable(h), t.ID) + 1}})
+	p.record(t.ID, "reordered", Owner, Event{Data: map[string]any{"from": from, "to": place()}})
 	return t.ID, nil
-}
-
-// moveBefore returns the order with one item put before another, or last.
-func moveBefore[T any](order []T, from int, beforeID string, id func(T) string) ([]T, error) {
-	item := order[from]
-	rest := append(append([]T{}, order[:from]...), order[from+1:]...)
-	to := len(rest)
-	if beforeID != "" {
-		to = -1
-		for i, o := range rest {
-			if id(o) == beforeID {
-				to = i
-			}
-		}
-		if to < 0 {
-			return nil, refuse(CodeInvalid, "Drop it next to something in the same list.")
-		}
-	}
-	return append(append(append([]T{}, rest[:to]...), item), rest[to:]...), nil
-}
-
-func indexOf(tasks []*Task, id string) int {
-	for i, t := range tasks {
-		if t.ID == id {
-			return i
-		}
-	}
-	return -1
-}
-
-// actionable lists the open, unblocked tasks of a list in display order:
-// highlighted work first, each group in the owner's order. Now leaves out what
-// it shows under Due soon.
-func (p *Planner) actionable(h Home) []*Task {
-	dates := p.schedule()
-	var out []*Task
-	for _, t := range p.listed(h) {
-		if t.Open() && !p.blocked[t.ID] && !(h.Kind == Now && dates.dueSoon(t)) {
-			out = append(out, t)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return p.highlighted(out[i]) && !p.highlighted(out[j]) })
-	return out
 }
 
 // nearDeadline is how long before a timed deadline a task is highlighted.

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openTopic, tab, test, type Horizon } from "./horizon.ts";
+import { card, details, expect, list, menu, openReminders, openTopic, tab, test, type Horizon } from "./horizon.ts";
 
 test("the app can be installed and opens on its own", async ({ horizon }) => {
   const page = await (await fetch(horizon.url)).text();
@@ -79,6 +79,7 @@ async function* screens(page: Page, topic: string) {
   for (const name of ["Now", "Soon", "Eventually", "Annually"] as const) {
     await tab(page, name).click();
     await expect(card(page, name)).toBeVisible();
+    if (name === "Now") await openReminders(page, "Check in");
     yield name;
   }
   await openTopic(page, "Soon", topic);
@@ -90,8 +91,10 @@ test("long content fits the phone", async ({ horizon, phone }) => {
   const topic = await fill(horizon);
   const page = await phone();
   for await (const screen of screens(page, topic)) {
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow, screen).toBe(0);
+    const overflow = await page.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll("dialog")].map((part) => part.scrollWidth - part.clientWidth),
+    );
+    expect(Math.max(...overflow), screen).toBe(0);
   }
 });
 

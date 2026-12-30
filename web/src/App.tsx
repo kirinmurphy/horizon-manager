@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, type Board, type Home, type ListKind, type ListView } from "./api.ts";
+import { api, type Board, type Home, type ListKind } from "./api.ts";
 import { AnnualPanel } from "./AnnualPanel.tsx";
 import { Attention, remindersDone } from "./Attention.tsx";
 import { Data } from "./Data.tsx";
@@ -14,9 +14,10 @@ import { People } from "./People.tsx";
 import { QuestionDialog } from "./Questions.tsx";
 import { TaskDetails } from "./TaskDetails.tsx";
 import { LinkForm, TaskMenu } from "./TaskMenu.tsx";
+import { TopicPopup } from "./TopicPopup.tsx";
 import { NewTopic, TopicMenu } from "./Topics.tsx";
 import { PlannerProvider, useLoaded, usePlanner, usePlannerState } from "./usePlanner.ts";
-import { useDrag, type Dragged } from "./useDrag.ts";
+import { useDrag } from "./useDrag.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 import { useTopicActions } from "./useTopicActions.ts";
 
@@ -55,8 +56,8 @@ function Planner({ board }: { board: Board }) {
   const actions = useTaskActions();
   const topicActions = useTopicActions();
   const [active, setActive] = useState<Tab>("now");
-  /** The topic open in each list. A topic that has left the list is not shown there. */
-  const [opened, setOpened] = useState<Partial<Record<Tab, string | null>>>({});
+  const [topicId, setTopicId] = useState<string | null>(null);
+  const topic = topicsOf(board).find(({ id }) => id === topicId) ?? null;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const showing = useRef<Overlay | null>(null);
   const open = useCallback((next: Overlay | null) => {
@@ -93,34 +94,59 @@ function Planner({ board }: { board: Board }) {
   }, []);
   const top = layers.at(-1);
 
-  const show = (tab: Tab, topicId: string | null) => {
-    setOpened((all) => ({ ...all, [tab]: topicId }));
+  // A topic that goes away while it is open, such as to the archive, must not open
+  // by itself when it returns.
+  const wasShown = useRef<string | null>(null);
+  const shownId = topic?.id ?? null;
+  useEffect(() => {
+    const left = wasShown.current;
+    wasShown.current = shownId;
+    if (left && !shownId) setTopicId((id) => (id === left ? null : id));
+  }, [shownId]);
+
+  const show = (tab: Tab) => {
+    setTopicId(null);
     setActive(tab);
     window.scrollTo({ top: 0 });
   };
-
-  const showHome = (home: Home) => {
-    if (home.kind !== "topic") return show(home.kind, null);
-    const topic = topicsOf(board).find(({ id }) => id === home.topicId);
-    if (topic) show(topic.list, topic.id);
+  const showTopic = (list: Tab, id: string) => {
+    if (list !== active) show(list);
+    setTopicId(id);
   };
 
-  // Kept here because a topic's box leaves its list as the topic closes or moves.
+  const showHome = (home: Home) => {
+    if (home.kind !== "topic") return show(home.kind);
+    const next = topicsOf(board).find(({ id }) => id === home.topicId);
+    if (next) showTopic(next.list, next.id);
+  };
+
+  // Kept here because a topic's box goes away as the topic closes.
   const [typed, setTyped] = useState<Record<string, string>>({});
-  const openTopicIn = (list: ListView) => list.topics.find(({ id }) => id === opened[list.home.kind as ListKind]) ?? null;
-  const shown = board.lists.find(({ home }) => home.kind === active);
-  useFocusOnShown(active, (shown && openTopicIn(shown)?.id) ?? null);
+  const drafts = { all: typed, set: setTyped };
+  useFocusOnShown(active);
 
   const dropKey = dragging?.target?.kind === "home" ? dragging.target.key : null;
   const navigation: Navigation = {
     open,
     opener,
     showHome,
-    showTopic: show,
-    drag: dragging && { id: idOf(dragging.dragged), target: dragging.target },
+    showTopic,
+    drag: dragging && { id: dragging.dragged.row.id, target: dragging.target },
     startDrag: start,
     addLayer,
   };
+
+  const row = dragging?.dragged.row;
+  const carried = dragging && row && (
+    <div
+      ref={carriedRef}
+      className={["carried", row.task && isHighlighted(row.task, now, zone) && "highlighted", dropKey && "over-home"].filter(Boolean).join(" ")}
+      style={{ width: dragging.width }}
+      aria-hidden="true"
+    >
+      <span>{row.task ? row.task.text : row.topic.name}</span>
+    </div>
+  );
 
   return (
     <NavigationProvider value={navigation}>
@@ -145,8 +171,7 @@ function Planner({ board }: { board: Board }) {
               className={dropKey === tab ? "drop-here" : undefined}
               data-kind={tab}
               data-drop-key={tab === "annually" ? undefined : tab}
-              // Tapping the open tab again returns from a topic to its list.
-              onClick={() => show(tab, tab === active ? null : (opened[tab] ?? null))}
+              onClick={() => show(tab)}
             >
               {TABS[tab]} {count > 0 && <small aria-label={`${count} to do`}>{count}</small>}
             </button>
@@ -160,12 +185,9 @@ function Planner({ board }: { board: Board }) {
             <ListPanel
               key={kind}
               list={list}
-              topic={openTopicIn(list)}
               active={kind === active}
-              onTopic={(id) => show(kind, id)}
               alsoDone={kind === "now" ? remindersDone(board.attention) : []}
-              typed={typed}
-              setTyped={setTyped}
+              typed={drafts}
             >
               {kind === "now" && <Attention attention={board.attention} />}
             </ListPanel>
@@ -173,28 +195,12 @@ function Planner({ board }: { board: Board }) {
         })}
         <AnnualPanel active={active === "annually"} />
       </main>
-      {dragging && (
-        <div
-          ref={carriedRef}
-          className={["carried", isLit(dragging.dragged, now, zone) && "highlighted", dropKey && "over-home"].filter(Boolean).join(" ")}
-          style={{ width: dragging.width }}
-          aria-hidden="true"
-        >
-          <span>{dragging.dragged.kind === "task" ? dragging.dragged.task.text : dragging.dragged.topic.name}</span>
-        </div>
-      )}
+      {top ? createPortal(carried, top) : carried}
+      {topic && <TopicPopup key={topic.id} topic={topic} typed={drafts} onClose={() => setTopicId(null)} />}
       {overlay && <OverlayDialog overlay={overlay} onClose={() => open(null)} />}
       {question && <QuestionDialog question={question} />}
     </NavigationProvider>
   );
-}
-
-function idOf(dragged: Dragged): string {
-  return dragged.kind === "task" ? dragged.task.id : dragged.topic.id;
-}
-
-function isLit(dragged: Dragged, now: number, zone: string): boolean {
-  return dragged.kind === "task" && isHighlighted(dragged.task, now, zone);
 }
 
 function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => void }) {

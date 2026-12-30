@@ -365,6 +365,12 @@ func (m *mapper) topicHome(name string, list planner.HomeKind, active bool) plan
 func (m *mapper) orderTasks() {
 	slices.SortStableFunc(m.placed, func(a, b placedTask) int { return a.rank - b.rank })
 	ends := map[planner.Home]int{}
+	// A list's topics go above its tasks, in the one order they share. They were
+	// numbered as they were found.
+	for _, t := range m.state.Topics {
+		h := planner.Home{Kind: t.List}
+		ends[h] = max(ends[h], t.Position+1)
+	}
 	for _, t := range m.placed {
 		t.Position = ends[t.Home]
 		ends[t.Home]++

@@ -21,7 +21,7 @@ export interface Navigation {
   opener: () => (overlay: Overlay | null) => void;
   /** Brings a list or a topic in use on screen. */
   showHome: (home: Home) => void;
-  /** Brings a topic on screen that may be too new for the board at hand. */
+  /** Opens a topic over its list. It may be too new for the board at hand. */
   showTopic: (list: TopicList, id: string) => void;
   /** What is being dragged, by the ID of its task or topic. */
   drag: { id: string; target: DropTarget | null } | null;

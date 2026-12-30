@@ -147,9 +147,9 @@ export const test = base.extend<{
   },
 });
 
-/** The list or open topic with this name. */
+/** The list with this name, or the popup of the open topic. */
 export function card(page: Page, name: string): Locator {
-  return page.getByRole("region", { name, exact: true });
+  return page.getByRole("region", { name, exact: true }).or(page.getByRole("dialog", { name, exact: true }));
 }
 
 /** The tab of a list. */
@@ -157,7 +157,7 @@ export function tab(page: Page, name: string | RegExp): Locator {
   return page.getByRole("navigation", { name: "Lists", exact: true }).getByRole("button", { name });
 }
 
-type Part = "Due soon" | "To do" | "Waiting" | "Completed" | "Completed earlier" | "Topics" | "Yearly dates";
+type Part = "To do" | "Waiting" | "Completed" | "Completed earlier" | "Yearly dates";
 
 /** The rows in one part of a list or topic, in order. */
 export function list(page: Page, cardName: string, name: Part): Locator {
@@ -167,7 +167,8 @@ export function list(page: Page, cardName: string, name: Part): Locator {
 export async function menu(page: Page, task: string, ...path: string[]) {
   // Now and a topic can both show a task.
   await page.getByRole("button", { name: `Actions for ${task}` }).filter({ visible: true }).first().click();
-  for (const name of path) await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
+  // The menu is over the topic it was opened from.
+  for (const name of path) await page.getByRole("dialog").last().getByRole("button", { name, exact: true }).click();
 }
 
 export async function details(page: Page, task: string): Promise<Locator> {
@@ -192,11 +193,25 @@ export function reminders(page: Page, group: "Did it come through?" | "Check in"
   return card(page, "Now").getByRole("region", { name: group });
 }
 
+/** Opens the folded lines of one group of reminders, to show what can be answered. */
+export async function openReminders(page: Page, group: Parameters<typeof reminders>[1]) {
+  // Browsers give the line of a details element no role to find it by.
+  const lines = reminders(page, group).locator("details:not([open]) > summary");
+  await expect(lines.first()).toBeVisible();
+  while ((await lines.count()) > 0) await lines.first().click();
+}
+
 /** Opens a topic from its list. */
 export async function openTopic(page: Page, listName: "Soon" | "Eventually", topic: string) {
   await tab(page, listName).click();
-  await list(page, listName, "Topics").getByRole("button", { name: topic, exact: true }).click();
+  await list(page, listName, "To do").getByRole("button", { name: topic, exact: true }).click();
   await expect(card(page, topic)).toBeVisible();
+}
+
+/** Closes an open topic, which covers the tabs. */
+export async function closeTopic(page: Page, topic: string) {
+  await card(page, topic).getByRole("button", { name: "Close" }).click();
+  await expect(card(page, topic)).toHaveCount(0);
 }
 
 /** Opens the queue of tasks behind one, and returns its rows. */

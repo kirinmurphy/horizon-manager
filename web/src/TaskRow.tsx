@@ -4,7 +4,7 @@ import { useKeptFocus } from "./focus.ts";
 import { blockerLabel, dueOf, homeKey, homeLabel, isHighlighted, neededLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { NoteMarks } from "./NoteLinks.tsx";
-import { stepTarget } from "./order.ts";
+import { stepTarget, taskRow } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
@@ -39,7 +39,7 @@ export function TaskRow({
 
   const lit = (other: Task) => isHighlighted(other, now, zone);
   const step = (by: -1 | 1) => {
-    const target = stepTarget(task, list, by, lit);
+    const target = stepTarget(task.id, list, by, lit);
     // An order is only known once every earlier change is saved.
     if (target && !busy) void actions.place(task, list, target);
   };
@@ -61,7 +61,7 @@ export function TaskRow({
     const pressed = event.target as HTMLElement;
     const handle = pressed.closest(".grip") !== null;
     const control = pressed.closest("input, .more, .queue-toggle, .note-mark") !== null;
-    if (active && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { kind: "task", task, list });
+    if (active && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
   };
 
   const target = drag?.target;
@@ -79,7 +79,7 @@ export function TaskRow({
       <div
         className={classes.filter(Boolean).join(" ")}
         data-task-id={active ? task.id : undefined}
-        data-ordered={list.open.some((other) => other.id === task.id) ? "" : undefined}
+        data-ordered={list.order.includes(task.id) ? "" : undefined}
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
       >

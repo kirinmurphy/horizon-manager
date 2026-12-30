@@ -41,17 +41,15 @@ export function rowControls(taskId: string, within: ParentNode = document): Cand
   return [...within.querySelectorAll(`[data-row="${CSS.escape(taskId)}"]`)].map((row) => row.querySelector<HTMLElement>("input, button"));
 }
 
-/** When a list or an open topic takes another's place on screen, focus that was
- * lost moves to the row of the topic just left, else to the new heading. */
-export function useFocusOnShown(tab: string, topicId: string | null) {
-  const before = useRef({ tab, topicId });
+/** When a list takes another's place on screen, focus that was lost moves to the
+ * new heading. */
+export function useFocusOnShown(tab: string) {
+  const before = useRef(tab);
   useEffect(() => {
-    const left = before.current;
-    before.current = { tab, topicId };
-    if (left.tab === tab && left.topicId === topicId) return;
-    const row = left.tab === tab && !topicId && left.topicId ? rowControls(left.topicId) : [];
-    restoreFocus(() => [...row, document.querySelector<HTMLElement>(".card.active h2")]);
-  }, [tab, topicId]);
+    if (before.current === tab) return;
+    before.current = tab;
+    restoreFocus(() => [document.querySelector<HTMLElement>(".card.active h2")]);
+  }, [tab]);
 }
 
 /** When this element goes away with focus inside, focus moves to `taskId`'s row,

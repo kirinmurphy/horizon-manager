@@ -39,8 +39,8 @@ function Actions({ task, list, onStep }: { task: Task; list: ListView | null; on
   const { board, now } = usePlanner();
   const actions = useTaskActions();
   const lit = (other: Task) => isHighlighted(other, now, board.settings.timeZone);
-  const up = list && stepTarget(task, list, -1, lit);
-  const down = list && stepTarget(task, list, 1, lit);
+  const up = list && stepTarget(task.id, list, -1, lit);
+  const down = list && stepTarget(task.id, list, 1, lit);
   const run = (action: () => Promise<unknown>) => () => {
     open(null);
     void action();
@@ -54,7 +54,7 @@ function Actions({ task, list, onStep }: { task: Task; list: ListView | null; on
       <button type="button" onClick={run(() => actions.highlight(task))}>
         {task.circled ? "Remove highlight" : "Highlight"}
       </button>
-      {list?.open.some((other) => other.id === task.id) && (
+      {list?.order.includes(task.id) && (
         <div className="pair">
           <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, list, up))}>
             Move up

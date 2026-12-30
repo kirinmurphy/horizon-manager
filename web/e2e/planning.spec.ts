@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { card, details, drag, expect, handle, list, menu, openTopic, openWaiting, queue, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, handle, list, menu, openTopic, openWaiting, queue, tab, test } from "./horizon.ts";
 
 test("dragging with a mouse reorders, links and moves", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha", "Bravo", "Charlie");
@@ -258,14 +258,18 @@ test("a topic's tasks can be ordered and linked by dragging", async ({ horizon, 
 test("a waiting task cannot be put in Now, and says why", async ({ horizon, desktop }) => {
   const { home, tasks } = await horizon.topic("Home office", "soon", "Measure the office");
   const [measure = ""] = tasks;
-  const desk = await horizon.act({ type: "create", text: "Order a desk", home, prereqId: measure });
+  await horizon.act({ type: "create", text: "Order a desk", home, prereqId: measure });
+  const shelves = await horizon.act({ type: "create", text: "Order shelves", home: { kind: "soon" }, prereqId: measure });
   const page = await desktop();
   await openTopic(page, "Soon", "Home office");
   await menu(page, "Order a desk");
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Put in Now" })).toBeDisabled();
-  await expect(page.getByRole("dialog")).toContainText("It cannot go in Now yet. Waits for Measure the office");
-  await page.getByRole("button", { name: "Close" }).click();
-  await drag(page, card(page, "Home office").getByText("Order a desk"), tab(page, "Now"), 0.5);
-  await expect(page.getByRole("status")).toContainText("Move “Order a desk” to Now");
-  expect((await horizon.task(desk)).task.inNow ?? false).toBe(false);
+  const actions = page.getByRole("dialog", { name: "Order a desk" });
+  await expect(actions.getByRole("button", { name: "Put in Now" })).toBeDisabled();
+  await expect(actions).toContainText("It cannot go in Now yet. Waits for Measure the office");
+  await actions.getByRole("button", { name: "Close" }).click();
+  await closeTopic(page, "Home office");
+  await openWaiting(page, "Soon");
+  await drag(page, list(page, "Soon", "Waiting"), tab(page, "Now"), 0.5);
+  await expect(page.getByRole("status")).toContainText("Move “Order shelves” to Now");
+  expect((await horizon.task(shelves)).task.home).toEqual({ kind: "soon" });
 });

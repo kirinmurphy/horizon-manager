@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { api, type Affected, type Command, type Resolution, type Task } from "./api.ts";
+import { api, type Affected, type Command, type ListView, type Resolution, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { blockerLabel, dateLabel, delayLabel, homeLabel, homeName, LIST_NAMES, monthDay } from "./labels.ts";
+import { rowsOf } from "./order.ts";
 import { TaskPicker } from "./pickers.tsx";
 import { useLoaded, usePlanner, type Question } from "./usePlanner.ts";
 
@@ -187,12 +188,18 @@ function OrderConflict({ question }: { question: Question }) {
   const list = topicId ? topic.value : board.lists.find(({ home }) => home.kind === command.home?.kind);
   return (
     <Conflict question={question} ready={Boolean(list)} missing={topic.missing} onApply={() => list && question.answer({ ...command, listRev: list.rev })}>
-      <ol>
-        {list?.open.map((task) => (
-          <li key={task.id}>{task.text}</li>
-        ))}
-      </ol>
+      {list && <CurrentOrder list={list} />}
     </Conflict>
+  );
+}
+
+function CurrentOrder({ list }: { list: ListView }) {
+  return (
+    <ol>
+      {rowsOf(list).map(({ id, task, topic }) => (
+        <li key={id}>{task ? task.text : topic.name}</li>
+      ))}
+    </ol>
   );
 }
 
@@ -209,20 +216,14 @@ function TopicConflict({ question }: { question: Question }) {
       question={question}
       ready={Boolean(topic)}
       missing={missing}
-      onApply={() => topic && question.answer(reorders ? { ...command, listRev: list?.topicsRev } : { ...command, rev: topic.rev })}
+      onApply={() => topic && question.answer(reorders ? { ...command, listRev: list?.rev } : { ...command, rev: topic.rev })}
     >
       {topic && (
         <p>
           {topic.name}, {topic.archived ? "archived" : `in ${LIST_NAMES[topic.list]}`}
         </p>
       )}
-      {reorders && (
-        <ol>
-          {list?.topics.map((other) => (
-            <li key={other.id}>{other.name}</li>
-          ))}
-        </ol>
-      )}
+      {reorders && list && <CurrentOrder list={list} />}
     </Conflict>
   );
 }

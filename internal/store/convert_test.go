@@ -139,12 +139,14 @@ func TestProjectsBecomeTopics(t *testing.T) {
 		cardRow{id: "waits", project: "Émile", card: "week:2027-03-01", position: 1}.insert(),
 		waitRow("w", "waits", "later", 0, ""),
 		cardRow{id: "maybe", project: "Chess", card: "someday"}.insert(),
+		cardRow{id: "apart", card: "someday", position: -1}.insert(),
 		cardRow{id: "wasnow", project: "Chess", card: "day:2027-02-20", done: true}.insert(),
 		cardRow{id: "over", project: "Finished", card: "week:2027-02-01", done: true}.insert())
 	r.open()
 	b := r.board()
 	soon, eventually := b.Lists[1].Topics, b.Lists[2].Topics
 	equal(t, "topics", []any{len(soon), soon[0].Name, len(eventually), eventually[0].Name}, []any{1, "ÉMILE", 1, "Chess"})
+	equal(t, "topics above tasks", b.Lists[2].Order, []string{eventually[0].ID, "apart"})
 	topic := inTopic(soon[0].ID)
 	for _, id := range []string{"later", "today", "old", "week", "waits"} {
 		r.wantHome(id, topic)

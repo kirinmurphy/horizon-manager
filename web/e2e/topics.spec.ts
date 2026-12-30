@@ -1,4 +1,4 @@
-import { card, details, drag, expect, list, menu, openTopic, queue, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, list, menu, openTopic, queue, tab, test } from "./horizon.ts";
 
 test("a topic is made on the phone, filled, and shown in its list", async ({ phone }) => {
   const page = await phone();
@@ -13,8 +13,8 @@ test("a topic is made on the phone, filled, and shown in its list", async ({ pho
     await page.keyboard.press("Enter");
   }
   await expect(list(page, "Home office", "To do")).toHaveText([/Measure the room/, /Choose a lamp/]);
-  await page.getByRole("button", { name: "‹ Soon" }).tap();
-  await expect(list(page, "Soon", "Topics")).toHaveText([/Home office\s*2 to do · 2 can start/]);
+  await closeTopic(page, "Home office");
+  await expect(list(page, "Soon", "To do")).toHaveText([/Home office\s*2 to do · 2 can start/]);
   await expect(tab(page, "Soon 2 to do")).toBeVisible();
 });
 
@@ -25,7 +25,7 @@ test("a topic's row says how much can start, and its next date", async ({ horizo
   const page = await desktop();
   await tab(page, "Eventually").click();
   // The date passes back to what has to come first.
-  await expect(list(page, "Eventually", "Topics")).toHaveText([/3 to do · 2 can start · next date Mar 17/]);
+  await expect(list(page, "Eventually", "To do")).toHaveText([/3 to do · 2 can start · next date Mar 17/]);
   await openTopic(page, "Eventually", "Trip");
   // The tasks behind another are shown without asking.
   await expect(card(page, "Trip").getByRole("list", { name: "Waiting for Book the train" }).getByRole("listitem")).toHaveText([/Print the tickets/]);
@@ -42,20 +42,23 @@ test("a topic's task is put in Now, completed in either place, and undone", asyn
   await expect(rows.first()).not.toContainText("In Now");
   await menu(page, "Measure the room", "Put in Now");
   await expect(rows.first()).toContainText("In Now");
+  await closeTopic(page, "Home office");
 
   await tab(page, "Now").tap();
   await expect(list(page, "Now", "To do")).toHaveText([/Measure the room\s*Home office/]);
   await page.getByRole("checkbox", { name: "Complete Measure the room" }).filter({ visible: true }).tap();
   await expect(list(page, "Now", "Completed")).toHaveText([/Measure the room/]);
-  await tab(page, "Soon").tap();
+  await openTopic(page, "Soon", "Home office");
   await expect(list(page, "Home office", "Completed")).toHaveText([/Measure the room/]);
   await page.getByRole("checkbox", { name: "Reopen Measure the room" }).filter({ visible: true }).tap();
+  await expect(rows).toHaveCount(2);
+  await closeTopic(page, "Home office");
   await tab(page, "Now").tap();
   await expect(list(page, "Now", "To do")).toHaveText([/Measure the room/]);
 
   await menu(page, "Measure the room", "Take out of Now");
   await expect(list(page, "Now", "To do")).toHaveCount(0);
-  await tab(page, "Soon").tap();
+  await openTopic(page, "Soon", "Home office");
   await expect(rows).toHaveCount(2);
 });
 
@@ -80,25 +83,131 @@ test("a task in Now can go to a topic and stay in Now, or leave it", async ({ ho
   expect((await horizon.task(charlie)).task.topic).toBe("Garden");
 });
 
-test("tasks are dragged into a topic, and topics are dragged into order and to the other list", async ({ horizon, desktop }) => {
+test("tasks are dragged into a topic, and a topic to the other list", async ({ horizon, desktop }) => {
   await horizon.topic("Errands", "soon");
   await horizon.topic("Garden", "soon");
   await horizon.add({ kind: "soon" }, "Alpha");
   const page = await desktop();
   await tab(page, "Soon").click();
-  const topics = list(page, "Soon", "Topics");
-  await drag(page, list(page, "Soon", "To do").filter({ hasText: "Alpha" }), topics.filter({ hasText: "Garden" }), 0.5);
-  await expect(topics).toHaveText([/Errands/, /Garden\s*1 to do/]);
-  await expect(list(page, "Soon", "To do")).toHaveCount(0);
+  const rows = list(page, "Soon", "To do");
+  const row = (text: string) => rows.filter({ hasText: text });
+  await drag(page, row("Alpha"), row("Garden"), 0.5);
+  await expect(rows).toHaveText([/Errands/, /Garden\s*1 to do/]);
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Alpha/]);
+  await expect(rows).toHaveText([/Errands/, /Garden/, /Alpha/]);
 
-  await drag(page, topics.filter({ hasText: "Garden" }), topics.filter({ hasText: "Errands" }), 0.1);
-  await expect(topics).toHaveText([/Garden/, /Errands/]);
-  await drag(page, topics.filter({ hasText: "Garden" }), tab(page, "Eventually"), 0.5);
-  await expect(topics).toHaveText([/Errands/]);
+  await drag(page, row("Garden"), tab(page, "Eventually"), 0.5);
+  await expect(rows).toHaveText([/Errands/, /Alpha/]);
   await tab(page, "Eventually").click();
-  await expect(list(page, "Eventually", "Topics")).toHaveText([/Garden/]);
+  await expect(list(page, "Eventually", "To do")).toHaveText([/Garden/]);
+});
+
+test("topics and tasks are put in one order", async ({ horizon, desktop }) => {
+  await horizon.topic("Errands", "soon");
+  await horizon.topic("Garden", "soon");
+  await horizon.add({ kind: "soon" }, "Alpha", "Bravo");
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  const rows = list(page, "Soon", "To do");
+  const row = (text: string) => rows.filter({ hasText: text });
+  await drag(page, row("Bravo"), row("Garden"), 0.1);
+  await expect(rows).toHaveText([/Errands/, /Bravo/, /Garden/, /Alpha/]);
+  await drag(page, row("Errands"), row("Alpha"), 0.9);
+  await expect(rows).toHaveText([/Bravo/, /Garden/, /Alpha/, /Errands/]);
+  await drag(page, row("Garden"), row("Bravo"), 0.4);
+  await expect(rows).toHaveText([/Garden/, /Bravo/, /Alpha/, /Errands/]);
+
+  // The menus and the keyboard step over both kinds.
+  await menu(page, "Garden", "Move down");
+  await expect(rows).toHaveText([/Bravo/, /Garden/, /Alpha/, /Errands/]);
+  await page.getByRole("button", { name: "Alpha", exact: true }).press("Alt+ArrowUp");
+  await expect(rows).toHaveText([/Bravo/, /Alpha/, /Garden/, /Errands/]);
+  await page.reload();
+  await tab(page, "Soon").click();
+  await expect(rows).toHaveText([/Bravo/, /Alpha/, /Garden/, /Errands/]);
+
+  // A highlighted task goes above topics, which cannot be highlighted.
+  await menu(page, "Alpha", "Highlight");
+  await expect(rows).toHaveText([/Alpha/, /Bravo/, /Garden/, /Errands/]);
+  await drag(page, row("Garden"), row("Alpha"), 0.1);
+  await expect(rows).toHaveText([/Alpha/, /Bravo/, /Garden/, /Errands/]);
+});
+
+test("a topic's ring closes as its tasks are done", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "soon", "Book the train", "Pack the bags");
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  const row = list(page, "Soon", "To do");
+  const share = row.locator(".ring .part");
+  await expect(row.getByRole("img", { name: "0 of 2 done" })).toBeVisible();
+  await expect(share).toHaveCount(0);
+  await expect(row.getByRole("checkbox")).toHaveCount(0);
+  for (const [task, name, part] of [
+    ["Book the train", "1 of 2 done", "50 100"],
+    ["Pack the bags", "2 of 2 done", "100 100"],
+  ] as const) {
+    await openTopic(page, "Soon", "Trip");
+    await page.getByRole("checkbox", { name: `Complete ${task}` }).click();
+    await expect(page.getByRole("checkbox", { name: `Reopen ${task}` })).toBeVisible();
+    await closeTopic(page, "Trip");
+    await expect(row.getByRole("img", { name })).toBeVisible();
+    await expect(share).toHaveAttribute("stroke-dasharray", part);
+  }
+});
+
+test("dialogs opened from a topic return to it", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "soon", "Book the train", "Pack the bags");
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  const topic = card(page, "Trip");
+  const book = topic.getByRole("button", { name: "Book the train", exact: true });
+  await book.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Task" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(book).toBeFocused();
+  await menu(page, "Book the train", "Highlight");
+  await expect(topic.getByText("(high priority)")).toHaveCount(1);
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a long topic scrolls while the box that adds to it stays in reach", async ({ horizon, phone, desktop }) => {
+  const names = Array.from({ length: 30 }, (_, i) => `Errand ${i + 1}`);
+  await horizon.topic("Trip", "soon", ...names);
+  for (const page of [await phone(), await desktop()]) {
+    await openTopic(page, "Soon", "Trip");
+    const last = list(page, "Trip", "To do").last();
+    await expect(page.getByLabel("Add a task to Trip")).toBeInViewport({ ratio: 1 });
+    await expect(last).not.toBeInViewport();
+    await card(page, "Trip").evaluate((popup) => popup.scrollTo(0, popup.scrollHeight));
+    const row = await last.boundingBox();
+    const box = await page.locator("dialog .capture").boundingBox();
+    const popup = await card(page, "Trip").boundingBox();
+    if (!row || !box || !popup) throw new Error("not shown");
+    expect(row.y + row.height).toBeLessThanOrEqual(box.y + 0.5);
+    expect(box.y + box.height).toBeCloseTo(popup.y + popup.height, 0);
+  }
+});
+
+test("Escape ends a drag in a topic, and leaves the topic open", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "soon", "Alpha", "Bravo");
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  const rows = list(page, "Trip", "To do");
+  const [from, to] = [await rows.nth(1).boundingBox(), await rows.nth(0).boundingBox()];
+  if (!from || !to) throw new Error("nothing to drag");
+  await page.mouse.move(from.x + 80, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 80, to.y + 3, { steps: 3 });
+  // The moving copy is above the popup, not behind it.
+  await expect(card(page, "Trip").locator(".carried")).toHaveText("Bravo");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".carried")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(rows).toHaveText([/Alpha/, /Bravo/]);
 });
 
 test("a topic's menu renames, moves and orders it", async ({ horizon, phone }) => {
@@ -106,7 +215,7 @@ test("a topic's menu renames, moves and orders it", async ({ horizon, phone }) =
   await horizon.topic("Garden", "soon");
   const page = await phone();
   await tab(page, "Soon").tap();
-  const topics = list(page, "Soon", "Topics");
+  const topics = list(page, "Soon", "To do");
   await menu(page, "Garden", "Move up");
   await expect(topics).toHaveText([/Garden/, /Errands/]);
   await menu(page, "Garden");
@@ -128,7 +237,7 @@ test("undoing a topic's move or archiving puts it back in its place", async ({ h
   await horizon.topic("Trip", "soon");
   const page = await desktop();
   await tab(page, "Soon").click();
-  const topics = list(page, "Soon", "Topics");
+  const topics = list(page, "Soon", "To do");
   await menu(page, "Garden", "Move to Eventually");
   await expect(topics).toHaveText([/Errands/, /Trip/]);
   await page.getByRole("button", { name: "Undo" }).click();
@@ -156,27 +265,31 @@ test("archiving offers no Undo when another device added a task that was kept", 
 test("the keyboard keeps its place as topics open and go away", async ({ horizon, desktop }) => {
   const page = await desktop();
   await tab(page, "Soon").click();
-  await page.getByRole("button", { name: "New topic" }).press("Enter");
+  const soon = card(page, "Soon");
+  await soon.getByRole("button", { name: "New topic" }).press("Enter");
   await page.getByRole("dialog").getByLabel("Name").fill("Trip");
   await page.keyboard.press("Enter");
-  await expect(card(page, "Trip").getByRole("heading", { name: "Trip" })).toBeFocused();
+  await expect(card(page, "Trip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(soon.getByRole("button", { name: "New topic" })).toBeFocused();
 
-  await card(page, "Trip").getByRole("button", { name: "Actions for Trip" }).press("Enter");
+  await soon.getByRole("button", { name: "Actions for Trip" }).press("Enter");
   await page.getByRole("button", { name: "Move to Eventually" }).press("Enter");
-  await expect(card(page, "Soon").getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
+  await expect(soon.getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
 
   const { tasks } = await horizon.topic("Bicycle", "soon", "Collect it");
   const [collect = ""] = tasks;
   await horizon.act({ type: "complete", taskId: collect, rev: await horizon.rev(collect) });
   await page.reload();
   await tab(page, "Soon").click();
-  await card(page, "Soon").getByRole("button", { name: "Bicycle", exact: true }).press("Enter");
-  await expect(card(page, "Bicycle").getByRole("heading", { name: "Bicycle" })).toBeFocused();
-  await page.getByRole("button", { name: "‹ Soon" }).press("Enter");
-  await expect(card(page, "Soon").getByRole("button", { name: "Bicycle", exact: true })).toBeFocused();
+  const bicycle = soon.getByRole("button", { name: "Bicycle", exact: true });
+  await bicycle.press("Enter");
+  await expect(card(page, "Bicycle")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bicycle).toBeFocused();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Archive topic" }).press("Enter");
-  await expect(card(page, "Soon").getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
+  await expect(soon.getByRole("heading", { name: "Soon", exact: true })).toBeFocused();
 });
 
 test("the keyboard follows a task to its list", async ({ horizon, desktop }) => {
@@ -194,18 +307,19 @@ test("a finished topic is archived with one press, and restored from Settings", 
   await page.getByRole("checkbox", { name: "Complete Collect it" }).click();
   await expect(card(page, "Bicycle")).toContainText("Everything here is done.");
   await card(page, "Bicycle").getByRole("button", { name: "Archive topic" }).click();
-  await expect(card(page, "Soon")).toBeVisible();
-  await expect(list(page, "Soon", "Topics")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(list(page, "Soon", "To do")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("dialog").getByText("Archived topics").click();
   await page.getByRole("button", { name: "Restore Bicycle" }).click();
   await expect(page.getByRole("button", { name: "Restore Bicycle" })).toHaveCount(0);
   await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "‹ Soon" }).click();
-  await list(page, "Soon", "Topics").getByRole("button", { name: "Archive Bicycle" }).click();
+  // It was open when it was archived, but does not open by itself.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await list(page, "Soon", "To do").getByRole("button", { name: "Archive Bicycle" }).click();
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
-  await expect(list(page, "Soon", "Topics")).toHaveText([/Bicycle\s*All done/]);
+  await expect(list(page, "Soon", "To do")).toHaveText([/Bicycle\s*All done/]);
 });
 
 test("archiving a topic with open tasks asks where they go", async ({ horizon, desktop }) => {
@@ -217,14 +331,13 @@ test("archiving a topic with open tasks asks where they go", async ({ horizon, d
   await menu(page, "Trip", "Archive…");
   await expect(question).toContainText("2 tasks are not done");
   await question.getByRole("button", { name: "Cancel" }).click();
-  await expect(list(page, "Soon", "Topics")).toHaveCount(2);
+  await expect(list(page, "Soon", "To do")).toHaveCount(2);
   await menu(page, "Trip", "Archive…");
   await question.getByRole("button", { name: "Keep them" }).click();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Book the train/, /Pack the bags/]);
+  await expect(list(page, "Soon", "To do")).toHaveText([/Garden/, /Book the train/, /Pack the bags/]);
   await menu(page, "Garden", "Archive…");
   await question.getByRole("button", { name: "Remove it" }).click();
-  await expect(list(page, "Soon", "Topics")).toHaveCount(0);
-  await expect(list(page, "Soon", "To do")).toHaveCount(2);
+  await expect(list(page, "Soon", "To do")).toHaveText([/Book the train/, /Pack the bags/]);
 });
 
 test("archiving never removes a task that was not in the question", async ({ horizon, desktop }) => {
@@ -239,7 +352,7 @@ test("archiving never removes a task that was not in the question", async ({ hor
   await expect(question).toContainText("2 tasks are not done");
   expect((await horizon.task(added)).task.status).toBe("open");
   await question.getByRole("button", { name: "Remove them" }).click();
-  await expect(list(page, "Soon", "Topics")).toHaveCount(0);
+  await expect(list(page, "Soon", "To do")).toHaveCount(0);
   for (const id of [...tasks, added]) expect((await horizon.task(id)).task.status).toBe("archived");
 });
 
@@ -248,6 +361,7 @@ test("what is typed for a topic is still there after the topic moves", async ({ 
   const page = await desktop();
   await openTopic(page, "Soon", "Trip");
   await page.getByLabel("Add a task to Trip").fill("Pack the bags");
+  await closeTopic(page, "Trip");
   await menu(page, "Trip", "Move to Eventually");
   await openTopic(page, "Eventually", "Trip");
   await expect(page.getByLabel("Add a task to Trip")).toHaveValue("Pack the bags");
@@ -267,7 +381,7 @@ test("a task waiting for a removed topic's task is offered only tasks that stay"
   await expect(question.getByRole("list").getByRole("button")).toHaveText([/Call the neighbor/]);
   await question.getByRole("button", { name: /Call the neighbor/ }).click();
   await question.getByRole("button", { name: "Continue" }).click();
-  await expect(list(page, "Soon", "Topics")).toHaveCount(0);
+  await expect(page.locator(".topic")).toHaveCount(0);
   await expect(await queue(page, "Soon", "Call the neighbor")).toHaveText([/Water the plants/]);
 });
 
@@ -298,7 +412,7 @@ test("a topic renamed on another device is shown before saving over it", async (
   await expect(conflict).toContainText("Shopping, in Soon");
   await expect(conflict).toContainText("Town errands");
   await conflict.getByRole("button", { name: "Apply my change" }).tap();
-  await expect(list(page, "Soon", "Topics")).toHaveText([/Town errands/]);
+  await expect(list(page, "Soon", "To do")).toHaveText([/Town errands/]);
 });
 
 test("a note changed on another device is shown before saving over it", async ({ horizon, desktop }) => {
@@ -344,7 +458,7 @@ test("a topic open on one device closes when another archives it", async ({ hori
   await openTopic(page, "Soon", "Errands");
   await horizon.act({ type: "archive_topic", topicId: id, rev: 1, choice: "keep" });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(card(page, "Soon")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(list(page, "Soon", "To do")).toHaveText([/Alpha/]);
 });
 

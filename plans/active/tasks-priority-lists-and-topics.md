@@ -5,7 +5,7 @@ blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
 reviewed_commit: 5621427914ee32de12352631a6dece180617cb6e
-worktree:
+worktree: priority-lists-and-topics
 case_study: write
 ---
 

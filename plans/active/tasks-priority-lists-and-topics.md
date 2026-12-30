@@ -455,9 +455,14 @@ None.
 
 - [x] An address right after a label or dash in a note is not a link — fixed (6b36ea6)
 - [x] README says imported tasks can wait; the importer never makes one — fixed (6b36ea6)
+- [x] The Add button breaks its word over two lines — fixed (8f9b5e6)
+- [x] Keyboard focus is lost after creating, archiving or moving an open topic — fixed (8f9b5e6)
+- [x] Keyboard focus is lost after giving a wait more time — fixed (8f9b5e6)
 
 ### Verification
 
 - Validation pass 1 at 0cd98a7 (fresh-context subagent): no blocking findings, two actionable, both above. Its three notes were also fixed in 6b36ea6: a dropped link that never freed its task after converting, removed tasks offered as replacements, and a misleading name in tests.
 - That pass built 60 databases with the old code from random actions and converted them. All counts, texts, deadlines and earlier history were kept.
 - GitHub checks passed at 0cd98a7, including browser tests in WebKit.
+- Validation pass 2 at 6b36ea6 (fresh-context subagent): no blocking findings, three actionable, all above. Its note was also fixed in 8f9b5e6: questions about a wait or check-in now show the date of the task behind them. 40 runs of 250 random actions broke none of the planning rules.
+- GitHub checks passed at 6b36ea6.

@@ -1,57 +1,38 @@
-import { useState } from "react";
-import { api, type Affected, type CardRef, type Command, type Resolution, type Task } from "./api.ts";
+import { useState, type ReactNode } from "react";
+import { api, type Affected, type Command, type Resolution, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
-import { blockerLabel, cardDates, cardKey, cardLabel, dateLabel, delayLabel, monthDay } from "./labels.ts";
+import { blockerLabel, dateLabel, delayLabel, homeLabel, homeName, LIST_NAMES, monthDay } from "./labels.ts";
 import { TaskPicker } from "./pickers.tsx";
 import { useLoaded, usePlanner, type Question } from "./usePlanner.ts";
 
 /** Asks the owner about a change the service would not make on its own. */
 export function QuestionDialog({ question }: { question: Question }) {
-  switch (question.refusal.code) {
-    case "deadline_conflict":
-      return <DeadlineQuestion question={question} />;
-    case "needs_resolution":
-      return <DependentsQuestion question={question} />;
-    default:
-      return question.command.personId ? <PersonConflict question={question} /> : <TaskConflict question={question} />;
-  }
+  const { refusal, command } = question;
+  if (refusal.code === "open_tasks") return <OpenTasksQuestion question={question} />;
+  if (refusal.code === "needs_resolution") return <DependentsQuestion question={question} />;
+  if (command.type === "reorder") return <OrderConflict question={question} />;
+  if (command.topicId) return <TopicConflict question={question} />;
+  if (command.annualId) return <AnnualConflict question={question} />;
+  if (command.personId) return <PersonConflict question={question} />;
+  return <TaskConflict question={question} />;
 }
 
-function DeadlineQuestion({ question }: { question: Question }) {
-  const { board } = usePlanner();
-  const { card, deadline } = question.refusal.details as { card: CardRef; deadline: string };
-  const [changed, setChanged] = useState("");
-  const today = board.planningDate;
-  // No deadline fits Someday, so there it can only be dropped.
-  const undated = card.kind === "someday";
+/** A topic with open tasks is archived only once the owner says where they go. */
+function OpenTasksQuestion({ question }: { question: Question }) {
+  const { count } = question.refusal.details as { count: number };
+  const choose = (choice: "keep" | "remove") => question.answer({ ...question.command, choice });
   return (
-    <Dialog title={undated ? "Someday has no date" : "That is after the deadline"} onClose={() => question.answer(null)}>
-      <dl>
-        <dt>Deadline</dt>
-        <dd>{dateLabel(deadline, today)}</dd>
-        <dt>New card</dt>
-        <dd>
-          {cardLabel(card, today)} ({cardDates(card)})
-        </dd>
-      </dl>
-      <form
-        className="inline"
-        onSubmit={(event) => {
-          event.preventDefault();
-          question.answer({ ...question.command, deadline: undated ? "" : changed });
-        }}
-      >
-        {!undated && (
-          <label>
-            New deadline
-            <input type="date" value={changed} onChange={(event) => setChanged(event.target.value)} required />
-          </label>
-        )}
-        <button type="submit">{undated ? "Remove deadline" : "Change deadline"}</button>
-      </form>
+    <Dialog title="This topic still has open tasks" onClose={() => question.answer(null)}>
+      <p>
+        {count === 1 ? "One task is" : `${count} tasks are`} not done. Kept tasks become single tasks in the topic’s list, and those in Now stay
+        in Now.
+      </p>
       <footer>
-        <button type="button" onClick={() => question.answer({ ...question.command, confirm: true })}>
-          Move anyway
+        <button type="button" onClick={() => choose("keep")}>
+          Keep {count === 1 ? "it" : "them"}
+        </button>
+        <button type="button" className="danger" onClick={() => choose("remove")}>
+          Remove {count === 1 ? "it" : "them"}
         </button>
         <button type="button" onClick={() => question.answer(null)}>
           Cancel
@@ -142,45 +123,33 @@ function DependentsQuestion({ question }: { question: Question }) {
   );
 }
 
-const conflictTitle = ({ outdated }: Question) => (outdated ? "You changed this since" : "Changed on another device");
-
 /** Puts the newest version next to the change that was refused. */
-function TaskConflict({ question }: { question: Question }) {
-  const { board } = usePlanner();
-  const { command } = question;
-  const taskId = command.taskId ?? "";
-  const { value, missing } = useLoaded(() => api.task(taskId), taskId);
-  const reorders = command.type === "reorder";
-  const card = useLoaded(() => (value ? api.card(value.task.card) : Promise.resolve(null)), value ? cardKey(value.task.card) : "none").value;
-  const ready = value !== null && !missing && (!reorders || card !== null);
-
-  const reapply = () => {
-    if (!value) return;
-    question.answer(reorders ? { ...command, cardRev: card?.rev } : { ...command, rev: value.task.rev });
-  };
-
+function Conflict({
+  question,
+  ready,
+  missing,
+  onApply,
+  children,
+}: {
+  question: Question;
+  /** Whether the latest version is known, so that the change can be made to it. */
+  ready: boolean;
+  /** Why there is no latest version. */
+  missing?: string | null;
+  onApply: () => void;
+  /** The latest version. */
+  children: ReactNode;
+}) {
   return (
-    <Dialog title={conflictTitle(question)} onClose={() => question.answer(null)}>
+    <Dialog title={question.outdated ? "You changed this since" : "Changed on another device"} onClose={() => question.answer(null)}>
       <p>Nothing of yours was saved. Check the latest version, then decide.</p>
-      {missing && <p>{missing}</p>}
-      {value && !missing && (
-        <>
-          <h3>Latest version</h3>
-          <LatestTask task={value.task} />
-          {reorders && card && (
-            <ol>
-              {card.open.map((task) => (
-                <li key={task.id}>{task.text}</li>
-              ))}
-            </ol>
-          )}
-        </>
-      )}
+      <h3>Latest version</h3>
+      {missing ? <p>{missing}</p> : ready ? children : <p className="muted">Loading…</p>}
       <h3>Your change</h3>
       <p>{question.label}</p>
-      <Draft command={command} today={board.planningDate} />
+      <Draft command={question.command} />
       <footer>
-        <button type="button" disabled={!ready} onClick={reapply}>
+        <button type="button" disabled={!ready || Boolean(missing)} onClick={onApply}>
           Apply my change
         </button>
         <button type="button" onClick={() => question.answer(null)}>
@@ -191,6 +160,113 @@ function TaskConflict({ question }: { question: Question }) {
   );
 }
 
+function TaskConflict({ question }: { question: Question }) {
+  const { command } = question;
+  const taskId = command.taskId ?? "";
+  const { value, missing } = useLoaded(() => api.task(taskId), taskId);
+  return (
+    <Conflict
+      question={question}
+      ready={value !== null}
+      missing={missing}
+      onApply={() => value && question.answer({ ...command, rev: value.task.rev })}
+    >
+      {value && <LatestTask task={value.task} />}
+    </Conflict>
+  );
+}
+
+/** The order of a list or topic changed. */
+function OrderConflict({ question }: { question: Question }) {
+  const { board } = usePlanner();
+  const { command } = question;
+  const topicId = command.home?.topicId;
+  const topic = useLoaded(async () => (topicId ? api.topic(topicId) : null), topicId ?? "");
+  const list = topicId ? topic.value : board.lists.find(({ home }) => home.kind === command.home?.kind);
+  return (
+    <Conflict question={question} ready={Boolean(list)} missing={topic.missing} onApply={() => list && question.answer({ ...command, listRev: list.rev })}>
+      <ol>
+        {list?.open.map((task) => (
+          <li key={task.id}>{task.text}</li>
+        ))}
+      </ol>
+    </Conflict>
+  );
+}
+
+function TopicConflict({ question }: { question: Question }) {
+  const { board } = usePlanner();
+  const { command } = question;
+  const topicId = command.topicId ?? "";
+  const { value, missing } = useLoaded(() => api.topic(topicId), topicId);
+  const topic = value?.topic;
+  const reorders = command.type === "reorder_topic";
+  const list = board.lists.find(({ home }) => home.kind === topic?.list);
+  return (
+    <Conflict
+      question={question}
+      ready={Boolean(topic)}
+      missing={missing}
+      onApply={() => topic && question.answer(reorders ? { ...command, listRev: list?.topicsRev } : { ...command, rev: topic.rev })}
+    >
+      {topic && (
+        <p>
+          {topic.name}, {topic.archived ? "archived" : `in ${LIST_NAMES[topic.list]}`}
+        </p>
+      )}
+      {reorders && (
+        <ol>
+          {list?.topics.map((other) => (
+            <li key={other.id}>{other.name}</li>
+          ))}
+        </ol>
+      )}
+    </Conflict>
+  );
+}
+
+function AnnualConflict({ question }: { question: Question }) {
+  const { value } = useLoaded(api.annual, "annual");
+  const latest = value?.find((entry) => entry.id === question.command.annualId);
+  return (
+    <Conflict
+      question={question}
+      ready={Boolean(latest)}
+      missing={value && !latest ? "No longer on the list" : null}
+      onApply={() => latest && question.answer({ ...question.command, rev: latest.rev })}
+    >
+      {latest && <Fields fields={annualFields(latest)} />}
+    </Conflict>
+  );
+}
+
+function annualFields({ name, kind, month, day, notice }: Pick<Command, "name" | "kind" | "month" | "day" | "notice">): Field[] {
+  return [
+    ["Name", name],
+    ["Type", kind],
+    ["Day", month && day ? monthDay(month, day) : undefined],
+    ["Days of notice", kind && (notice?.toString() ?? "As in Settings")],
+  ];
+}
+
+function PersonConflict({ question }: { question: Question }) {
+  const { value } = useLoaded(api.people, "people");
+  const latest = value?.contacts.find((person) => person.id === question.command.personId);
+  return (
+    <Conflict
+      question={question}
+      ready={Boolean(latest)}
+      missing={value && !latest ? "No longer on the list" : null}
+      onApply={() => latest && question.answer({ ...question.command, rev: latest.rev })}
+    >
+      <p>
+        {latest?.name}
+        {latest?.flagged && ", marked for a follow-up"}
+      </p>
+    </Conflict>
+  );
+}
+
 function LatestTask({ task }: { task: Task }) {
   const { board } = usePlanner();
   const today = board.planningDate;
@@ -198,16 +274,19 @@ function LatestTask({ task }: { task: Task }) {
     <dl>
       <dt>Text</dt>
       <dd>{task.text}</dd>
-      <dt>Card</dt>
-      <dd>{cardLabel(task.card, today)}</dd>
-      <dt>Status</dt>
-      <dd>{{ open: "Open", waiting: "Waiting", done: "Completed", archived: "Removed" }[task.status]}</dd>
-      {task.project && (
+      {task.note && (
         <>
-          <dt>Project</dt>
-          <dd>{task.project}</dd>
+          <dt>Note</dt>
+          <dd className="note">{task.note}</dd>
         </>
       )}
+      <dt>List</dt>
+      <dd>
+        {homeLabel(task)}
+        {task.inNow && ", and in Now"}
+      </dd>
+      <dt>Status</dt>
+      <dd>{{ open: "Open", waiting: "Waiting", done: "Completed", archived: "Removed" }[task.status]}</dd>
       {task.deadline && (
         <>
           <dt>Deadline</dt>
@@ -226,61 +305,41 @@ function LatestTask({ task }: { task: Task }) {
   );
 }
 
-function Draft({ command, today }: { command: Command; today: string }) {
-  const fields: [string, string | undefined][] = [
-    ["Text", command.text],
-    ["Name", command.name],
-    ["Birthday", command.month && command.day ? monthDay(command.month, command.day) : undefined],
-    ["Project", command.project],
-    ["Deadline", command.deadline && `${dateLabel(command.deadline, today)} ${command.deadlineTime ?? ""}`],
-    ["Deadline time", command.deadline === undefined ? command.deadlineTime : undefined],
-    ["Card", command.card && cardLabel(command.card, today)],
-    ["Check in", command.checkin && dateLabel(command.checkin, today)],
-    ["Wait", command.delay && delayLabel(command.delay)],
-  ];
+/** What the refused change would set. */
+function Draft({ command }: { command: Command }) {
+  const { board } = usePlanner();
+  const today = board.planningDate;
+  return (
+    <Fields
+      fields={[
+        ["Text", command.text],
+        ["Note", command.note],
+        ...annualFields(command),
+        ["Deadline", command.deadline && `${dateLabel(command.deadline, today)} ${command.deadlineTime ?? ""}`],
+        ["Deadline time", command.deadline === undefined ? command.deadlineTime : undefined],
+        ["List", command.list ? LIST_NAMES[command.list] : command.home && (command.name === undefined ? homeName(command.home, board) : undefined)],
+        ["Check in", command.checkin && dateLabel(command.checkin, today)],
+        ["Ask again", command.askOn && dateLabel(command.askOn, today)],
+        ["Wait", command.delay && delayLabel(command.delay)],
+      ]}
+    />
+  );
+}
+
+/** A name and its value: undefined leaves it out, and empty means none. */
+type Field = [name: string, value: string | undefined];
+
+function Fields({ fields }: { fields: Field[] }) {
   return (
     <dl>
       {fields.map(([name, value]) =>
         value === undefined ? null : (
           <div key={name}>
             <dt>{name}</dt>
-            <dd>{value || "None"}</dd>
+            <dd className="note">{value || "None"}</dd>
           </div>
         ),
       )}
     </dl>
-  );
-}
-
-function PersonConflict({ question }: { question: Question }) {
-  const { board } = usePlanner();
-  const { value } = useLoaded(api.people, "people");
-  const { personId } = question.command;
-  const latest = value && [...value.birthdays, ...value.contacts].find((person) => person.id === personId);
-  return (
-    <Dialog title={conflictTitle(question)} onClose={() => question.answer(null)}>
-      <p>Nothing of yours was saved. Check the latest version, then decide.</p>
-      <h3>Latest version</h3>
-      <p>
-        {latest ? latest.name : value ? "No longer on the list" : "Loading…"}
-        {latest && "month" in latest && `, ${monthDay(latest.month, latest.day)}`}
-        {latest && "flagged" in latest && latest.flagged && ", marked for a follow-up"}
-      </p>
-      <h3>Your change</h3>
-      <p>{question.label}</p>
-      <Draft command={question.command} today={board.planningDate} />
-      <footer>
-        <button
-          type="button"
-          disabled={!latest}
-          onClick={() => latest && question.answer({ ...question.command, rev: latest.rev })}
-        >
-          Apply my change
-        </button>
-        <button type="button" onClick={() => question.answer(null)}>
-          Keep the latest version
-        </button>
-      </footer>
-    </Dialog>
   );
 }

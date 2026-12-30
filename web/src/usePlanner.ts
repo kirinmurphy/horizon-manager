@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, Refusal, Unreachable, type Board, type Command } from "./api.ts";
+import { api, Refusal, subjectOf, Unreachable, type Board, type Command } from "./api.ts";
 import { leftToSave } from "./replaces.ts";
 
 const REFRESH_MS = 30_000;
@@ -26,7 +26,7 @@ export interface Question {
   refusal: Refusal;
   label: string;
   command: Command;
-  /** Whether the owner saved a newer change to the same task or person on this page. */
+  /** Whether the owner saved a newer change to the same record on this page. */
   outdated: boolean;
   answer: (next: Command | null) => void;
 }
@@ -34,11 +34,11 @@ export interface Question {
 export interface Notice {
   text: string;
   undo?: () => Promise<unknown>;
-  /** The task to return keyboard focus to. */
+  /** The task, topic or person to return keyboard focus to. */
   taskId?: string;
 }
 
-/** `rev` is the revision the change gave its task or person, which an undo of it starts from. */
+/** `rev` is the revision the change gave its record, which an undo of it starts from. */
 export type Outcome = { state: "saved"; actionId: string; subjectId?: string; rev?: number } | { state: "unsaved" } | { state: "dropped" };
 
 export interface Planner {
@@ -49,7 +49,7 @@ export interface Planner {
   version: number;
   offline: boolean;
   busy: boolean;
-  /** Whether a change to this task or person is on its way. */
+  /** Whether a change to this record is on its way. */
   busyWith: (id: string) => boolean;
   /** Changes on their way to the service, except one that waits for an answer. */
   saving: Unsaved[];
@@ -76,7 +76,7 @@ export function usePlanner(): Planner {
 }
 
 /** Commands whose refusal is a question rather than an error. */
-const QUESTIONS = new Set(["conflict", "deadline_conflict", "needs_resolution"]);
+const QUESTIONS = new Set(["conflict", "open_tasks", "needs_resolution"]);
 
 export function usePlannerState(): Omit<Planner, "board"> & { board: Board | null } {
   const [board, setBoard] = useState<Board | null>(null);
@@ -158,7 +158,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
 
   /** Uses the newest revision when only this page has changed the record since. */
   const latestOwn = (command: Command): Command => {
-    const subject = command.taskId ?? command.personId;
+    const subject = subjectOf(command);
     if (!subject || command.rev === undefined) return command;
     return { ...command, rev: followOwn(subject, command.rev) };
   };
@@ -167,7 +167,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
     async (item: Unsaved, retried: boolean): Promise<Outcome> => {
       const { label, made, onSaved } = item;
       let id = item.id;
-      const subject = item.command.taskId ?? item.command.personId ?? "";
+      const subject = subjectOf(item.command) ?? "";
       // Retrying a change after a newer one was saved keeps its old revision, so
       // that the service refuses it and the owner decides which of the two stays.
       const outdated = (newestSaved.current.get(subject) ?? 0) > made;
@@ -244,7 +244,7 @@ export function usePlannerState(): Omit<Planner, "board"> & { board: Board | nul
       version,
       offline,
       busy: running.length > 0,
-      busyWith: (id) => running.some(({ command }) => (command.taskId ?? command.personId) === id),
+      busyWith: (id) => running.some(({ command }) => subjectOf(command) === id),
       saving: running.filter((item) => item.id !== question?.id),
       unsaved,
       question,

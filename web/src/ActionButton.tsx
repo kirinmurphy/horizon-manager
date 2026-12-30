@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes } from "react";
 import { usePlanner } from "./usePlanner.ts";
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** The task or person it changes. Changes to others can then be made meanwhile. */
+  /** The record it changes. Changes to others can then be made meanwhile. */
   subject?: string;
 }
 

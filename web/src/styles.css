@@ -13,11 +13,11 @@
   --highlight: light-dark(#cdeed9, #1f4d36);
   --danger: light-dark(#a8261c, #ff9d92);
   --target: light-dark(#d6e6f7, #2a435c);
-  --today: light-dark(#1b8050, #5cc48c);
-  --tomorrow: light-dark(#2468ad, #82b8ee);
-  --week: light-dark(#6a4fb3, #b7a3ee);
-  --month: light-dark(#0d7480, #67c6d1);
-  --someday: light-dark(#5a6878, #a3b1c0);
+  --now: light-dark(#1b8050, #5cc48c);
+  --soon: light-dark(#2468ad, #82b8ee);
+  --eventually: light-dark(#6a4fb3, #b7a3ee);
+  --annually: light-dark(#0d7480, #67c6d1);
+  --topic: light-dark(#5a6878, #a3b1c0);
   --tap: 2.75rem;
   --tabs: calc(3.4rem + env(safe-area-inset-bottom));
   font: 1rem/1.4 system-ui, sans-serif;
@@ -25,26 +25,25 @@
   background: var(--desk);
 }
 
-/* Each card keeps one color, wherever it is named. */
-[data-kind="today"] {
-  --hue: var(--today);
+/* Each list keeps one color, wherever it is named. */
+[data-kind="now"] {
+  --hue: var(--now);
 }
 
-[data-kind="tomorrow"],
-[data-kind="day"] {
-  --hue: var(--tomorrow);
+[data-kind="soon"] {
+  --hue: var(--soon);
 }
 
-[data-kind="week"] {
-  --hue: var(--week);
+[data-kind="eventually"] {
+  --hue: var(--eventually);
 }
 
-[data-kind="month"] {
-  --hue: var(--month);
+[data-kind="annually"] {
+  --hue: var(--annually);
 }
 
-[data-kind="someday"] {
-  --hue: var(--someday);
+[data-kind="topic"] {
+  --hue: var(--topic);
 }
 
 *,
@@ -69,6 +68,12 @@ dl,
 dd {
   margin: 0;
   padding: 0;
+}
+
+/* A long address or name breaks rather than widen the page. */
+main,
+dialog {
+  overflow-wrap: anywhere;
 }
 
 ul,
@@ -174,7 +179,6 @@ button.text {
   padding-inline: 0;
   border-inline-width: 0;
   text-align: start;
-  overflow-wrap: anywhere;
 }
 
 .danger {
@@ -401,7 +405,7 @@ dialog .toast {
   font-weight: 600;
 }
 
-/* ---- notecards ---- */
+/* ---- lists ---- */
 
 .card {
   display: none;
@@ -444,52 +448,38 @@ dialog .toast {
 
 .card nav button {
   min-width: var(--tap);
-  padding-inline: 0;
-  font-size: 1.3rem;
 }
 
-/* Safari on iPhone draws no icon in a date field, so an icon sits behind an
-   invisible field that still opens the date picker. */
-.go-to {
-  position: relative;
-  width: var(--tap);
-  height: var(--tap);
-  display: grid;
-  place-items: center;
+/* A section's name, beside what adds to it. */
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.go-to::before {
-  content: "📅";
+.heading h3 {
+  margin: 0;
 }
 
-.go-to:focus-within {
-  outline: 2px solid var(--accent);
+.heading button {
+  margin-inline: auto -0.8rem;
 }
 
-.go-to input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
+.offer {
+  margin-block: 0.5rem;
 }
 
-.go-to input::-webkit-calendar-picker-indicator {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+.annual li {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--rule);
 }
 
-.card > button {
-  margin-top: 0.75rem;
+.card > form.inline {
+  margin-top: 0.5rem;
 }
 
 .card > .muted {
   margin-top: 0.75rem;
-}
-
-.past {
-  border-top-color: var(--edge);
 }
 
 .drop-here {
@@ -529,7 +519,6 @@ dialog .toast {
 .task small {
   /* On a line of its own, it sits close under the text. */
   margin-block: -0.3rem 0.1rem;
-  overflow-wrap: anywhere;
 }
 
 .task .place {
@@ -537,6 +526,70 @@ dialog .toast {
   border: 1px solid var(--hue);
   border-radius: 0.6rem;
   color: var(--hue);
+}
+
+.highlighted .place {
+  color: inherit;
+}
+
+.ready {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.topic .text {
+  font-weight: 600;
+}
+
+.archive {
+  margin-block: -0.5rem;
+}
+
+.note-marks {
+  display: flex;
+  flex: none;
+  align-self: center;
+}
+
+.note-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+
+.mark {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.note-links a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--tap);
+  color: var(--accent);
+}
+
+.note-links span {
+  min-width: 0;
+}
+
+/* A note keeps the owner's line breaks. */
+.note {
+  white-space: pre-wrap;
 }
 
 .task .waits {
@@ -631,7 +684,7 @@ body:has(> #root > .carried) * {
   cursor: grabbing;
 }
 
-/* The space a task leaves behind while its copy is on the move. */
+/* The space a row leaves behind while its copy is on the move. */
 .dragging {
   opacity: 0.3;
 }
@@ -663,9 +716,9 @@ body:has(> #root > .carried) * {
   white-space: nowrap;
 }
 
-/* Over a tab it moves aside, so that the name of the tab stays readable: down
+/* Over a tab or topic it moves aside, so that its name stays readable: down
    from the tabs at the top of a desktop, up from those at the bottom of a phone. */
-.carried.over-card {
+.carried.over-home {
   margin-top: -4rem;
 }
 
@@ -701,77 +754,9 @@ summary {
   cursor: pointer;
 }
 
-.waiting > summary {
+.waiting > summary,
+.earlier > summary {
   color: var(--faint);
-}
-
-.notes {
-  margin-top: 0.75rem;
-}
-
-.notes button {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.6rem;
-  width: 100%;
-  padding-inline: 0;
-  border-inline-width: 0;
-  color: var(--faint);
-  text-align: start;
-}
-
-.attention .reminder {
-  margin-block: -0.35rem;
-}
-
-.reminder > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-block: 0.35rem;
-  font-size: inherit;
-  font-weight: inherit;
-}
-
-.reminder > summary::-webkit-details-marker {
-  display: none;
-}
-
-.reminder > summary::before {
-  content: "›";
-  flex: none;
-  width: 0.6rem;
-  color: var(--accent);
-  font-size: 1.2rem;
-  line-height: 1;
-}
-
-.reminder[open] > summary::before {
-  rotate: 90deg;
-}
-
-.reminder > summary span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reminder > summary small {
-  flex: none;
-  max-width: 50%;
-}
-
-.reminder[open] {
-  padding-bottom: 0.35rem;
-}
-
-.reminder[open] > summary span {
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 
 .attention:not(:has(li)) {
@@ -779,7 +764,6 @@ summary {
 }
 
 .attention li:not(:has(> .task)),
-.review li,
 dialog .panel li {
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--rule);
@@ -973,7 +957,7 @@ dialog footer {
   display: grid;
 }
 
-.menu section {
+.menu > section {
   padding-bottom: 0.6rem;
   border-bottom: 1px solid var(--rule);
 }
@@ -1042,11 +1026,7 @@ dt {
   font-size: 0.85rem;
 }
 
-dd {
-  overflow-wrap: anywhere;
-}
-
-/* ---- desktop: the tabs sit on top of the card ---- */
+/* ---- desktop: the tabs sit on top of the list ---- */
 
 @media (min-width: 900px) {
   :root {
@@ -1088,7 +1068,7 @@ dd {
     padding: 0 1rem 2rem;
   }
 
-  .carried.over-card {
+  .carried.over-home {
     margin-top: 3.5rem;
   }
 

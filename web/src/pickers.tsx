@@ -1,77 +1,7 @@
-import { useId, useState, type ReactNode } from "react";
-import { api, type CardKind, type CardRef, type Delay, type Task } from "./api.ts";
-import { addDays, cardKey, cardLabel, cardOn } from "./labels.ts";
-import { useLoaded, usePlanner } from "./usePlanner.ts";
-
-interface CardChoice {
-  current?: CardRef;
-  onPick: (card: CardRef) => void;
-}
-
-/** Chooses any current or future card. */
-export function CardPicker({ current, onPick }: CardChoice) {
-  return (
-    <div className="picker">
-      <NearCards current={current} onPick={onPick} />
-      <CardByDate onPick={onPick} />
-    </div>
-  );
-}
-
-/** The cards that tasks move to most, one press each. */
-export function NearCards({ current, onPick, children }: CardChoice & { children?: ReactNode }) {
-  const { board } = usePlanner();
-  const today = board.planningDate;
-  const choices: CardRef[] = [
-    cardOn("day", today),
-    cardOn("day", addDays(today, 1)),
-    cardOn("week", today),
-    cardOn("week", addDays(today, 7)),
-    cardOn("month", today),
-    { kind: "someday" },
-  ];
-  return (
-    <div className="choices">
-      {choices
-        .filter((card) => !current || cardKey(card) !== cardKey(current))
-        .map((card) => (
-          <button key={cardKey(card)} type="button" onClick={() => onPick(card)}>
-            {cardLabel(card, today)}
-          </button>
-        ))}
-      {children}
-    </div>
-  );
-}
-
-export function CardByDate({ onPick }: Pick<CardChoice, "onPick">) {
-  const { board } = usePlanner();
-  const [kind, setKind] = useState<CardKind>("day");
-  const [date, setDate] = useState("");
-  return (
-    <form
-      className="inline"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (date) onPick(cardOn(kind, date));
-      }}
-    >
-      <label>
-        Another
-        <select value={kind} onChange={(event) => setKind(event.target.value as CardKind)}>
-          <option value="day">day</option>
-          <option value="week">week, containing</option>
-          <option value="month">month, containing</option>
-        </select>
-      </label>
-      <label>
-        Date
-        <input type="date" min={board.planningDate} value={date} onChange={(event) => setDate(event.target.value)} required />
-      </label>
-      <button type="submit">Choose this date</button>
-    </form>
-  );
-}
+import { useId, useState } from "react";
+import { api, type Delay, type Task } from "./api.ts";
+import { homeLabel } from "./labels.ts";
+import { useLoaded } from "./usePlanner.ts";
 
 /** Finds one open task by typing part of its text. */
 export function TaskPicker({
@@ -83,12 +13,11 @@ export function TaskPicker({
   exclude: string[];
   onPick: (task: Task) => void;
 }) {
-  const { board } = usePlanner();
   const [filter, setFilter] = useState("");
   const { value: tasks } = useLoaded(api.tasks, "tasks");
   const wanted = filter.trim().toLowerCase();
   const matches = (tasks ?? []).filter(
-    (task) => !exclude.includes(task.id) && `${task.text} ${task.project ?? ""}`.toLowerCase().includes(wanted),
+    (task) => !exclude.includes(task.id) && `${task.text} ${homeLabel(task)}`.toLowerCase().includes(wanted),
   );
   return (
     <div className="picker">
@@ -100,7 +29,7 @@ export function TaskPicker({
         {matches.map((task) => (
           <li key={task.id}>
             <button type="button" onClick={() => onPick(task)}>
-              {task.text} <small>{cardLabel(task.card, board.planningDate)}</small>
+              {task.text} <small>{homeLabel(task)}</small>
             </button>
           </li>
         ))}

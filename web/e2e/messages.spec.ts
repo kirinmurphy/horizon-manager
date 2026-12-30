@@ -1,19 +1,28 @@
-import type { People } from "../src/api.ts";
-import { card, details, expect, list, menu, openWaiting, tab, test } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, openWaiting, tab, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
-  await page.getByRole("button", { name: "People" }).tap();
-  const birthdays = page.getByRole("region", { name: "Birthdays" });
-  await birthdays.getByLabel("Name").fill("Sam Example");
-  await birthdays.getByLabel("Month").selectOption("2");
-  await birthdays.getByLabel("Day").fill("30");
-  await birthdays.getByRole("button", { name: "Add birthday" }).tap();
-  await expect(page.getByRole("status")).toContainText("Save the birthday of Sam Example");
+  await tab(page, "Soon").tap();
+  await page.getByRole("button", { name: "New topic" }).filter({ visible: true }).tap();
+  const dialog = page.getByRole("dialog", { name: "New topic in Soon" });
+  await dialog.getByLabel("Name").fill("   ");
+  await dialog.getByRole("button", { name: "Create topic" }).tap();
+  await expect(page.getByRole("status")).toContainText("Create the topic");
   // A tap lands only if nothing covers the message.
   await page.getByRole("button", { name: "Dismiss" }).tap();
   await expect(page.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
-  await expect(birthdays.getByLabel("Name")).toHaveValue("Sam Example");
+  await expect(dialog.getByLabel("Name")).toHaveValue("   ");
+});
+
+test("typed text stays with its list while another is open", async ({ horizon, desktop }) => {
+  await horizon.topic("Office", "soon");
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  await page.getByLabel("Add a task to Soon").fill("Pack a bag");
+  await openTopic(page, "Soon", "Office");
+  await expect(page.getByLabel("Add a task to Office")).toHaveValue("");
+  await page.getByRole("button", { name: "‹ Soon" }).click();
+  await expect(page.getByLabel("Add a task to Soon")).toHaveValue("Pack a bag");
 });
 
 test("an unsaved change can be retried from inside a dialog", async ({ horizon, phone }) => {
@@ -35,15 +44,15 @@ test("an unsaved change can be retried from inside a dialog", async ({ horizon, 
 test("a save without an answer is shown, then listed as not saved", async ({ phone }) => {
   const page = await phone();
   await page.route("**/api/actions", () => undefined);
-  await page.getByLabel("Add a task to Today").fill("Buy milk");
+  await page.getByLabel("Add a task to Now").fill("Buy milk");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("status")).toContainText("Saving… Add “Buy milk” to Today");
+  await expect(page.getByRole("status")).toContainText("Saving… Add “Buy milk” to Now");
   await expect(page.getByRole("list", { name: "Unsaved changes" })).toContainText("Buy milk", { timeout: 20_000 });
   await expect(page.getByRole("status")).not.toContainText("Saving…");
 });
 
 test("an edit outlives a removal or deletion on another device", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addToday("Alpha");
+  const [id = ""] = await horizon.addNow("Alpha");
   const page = await desktop();
   const dialog = await details(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
@@ -62,16 +71,6 @@ test("an edit outlives a removal or deletion on another device", async ({ horizo
   await expect(text).toHaveValue("Alpha, with many more words");
 });
 
-test("typed text stays when stepping to another card", async ({ desktop }) => {
-  const page = await desktop();
-  await tab(page, "Tomorrow").click();
-  await page.getByLabel("Add a task to Tomorrow").fill("Pack a bag");
-  await page.getByRole("button", { name: "Later than Tomorrow" }).click();
-  await expect(page.getByRole("button", { name: "Back to Tomorrow" })).toBeVisible();
-  await page.getByRole("button", { name: "Back to Tomorrow" }).click();
-  await expect(page.getByLabel("Add a task to Tomorrow")).toHaveValue("Pack a bag");
-});
-
 test("deleting a person asks first", async ({ horizon, desktop }) => {
   await horizon.act({ type: "save_contact", name: "Kim Example" });
   const page = await desktop();
@@ -86,25 +85,25 @@ test("deleting a person asks first", async ({ horizon, desktop }) => {
 });
 
 test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) => {
-  await horizon.addToday("Alpha", "Bravo");
+  await horizon.addNow("Alpha", "Bravo");
   const page = await desktop();
   await menu(page, "Alpha", "Remove");
   // The removal moves focus first. No person reaches Undo before it has.
-  await expect(card(page, "Today").getByRole("heading", { name: "Today" })).toBeFocused();
+  await expect(card(page, "Now").getByRole("heading", { name: "Now" })).toBeFocused();
   await page.getByRole("button", { name: "Undo" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeFocused();
 });
 
 test("opening Horizon while it cannot be reached says so, then recovers", async ({ horizon, phone }) => {
-  await horizon.addToday("Alpha");
+  await horizon.addNow("Alpha");
   const page = await phone();
   await page.route("**/api/board", (route) => route.abort());
   await page.reload();
   await expect(page.getByRole("heading", { name: "Horizon can’t be reached" })).toBeVisible();
   await page.unroute("**/api/board");
   await page.getByRole("button", { name: "Try again" }).tap();
-  await expect(list(page, "Today", "To do")).toHaveText([/Alpha/]);
+  await expect(list(page, "Now", "To do")).toHaveText([/Alpha/]);
 });
 
 test("leaving with an unsaved change asks first, until it is discarded", async ({ horizon, desktop }) => {
@@ -116,7 +115,7 @@ test("leaving with an unsaved change asks first, until it is discarded", async (
   });
   await page.route("**/api/actions", (route) => route.abort());
   const add = async () => {
-    await page.getByLabel("Add a task to Today").fill("Buy stamps");
+    await page.getByLabel("Add a task to Now").fill("Buy stamps");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("list", { name: "Unsaved changes" })).toContainText("Buy stamps");
   };
@@ -129,35 +128,33 @@ test("leaving with an unsaved change asks first, until it is discarded", async (
   await add();
   await page.reload();
   expect(asked).toEqual(["beforeunload"]);
-  expect((await horizon.board()).cards[0].open).toHaveLength(0);
+  expect((await horizon.board()).lists[0].open).toHaveLength(0);
 });
 
-test("a person changed on another device is shown before saving over them", async ({ horizon, desktop }) => {
-  const id = await horizon.act({ type: "save_birthday", name: "Robin Example", month: 5, day: 4 });
+test("a yearly date changed on another device is shown before saving over it", async ({ horizon, desktop }) => {
+  const id = await horizon.act({ type: "save_annual", name: "Robin Example", kind: "birthday", month: 5, day: 4 });
   const page = await desktop();
-  await page.getByRole("button", { name: "People" }).click();
-  const birthdays = page.getByRole("region", { name: "Birthdays" });
-  await birthdays.getByRole("button", { name: "Edit Robin Example’s birthday" }).click();
-  await birthdays.getByRole("button", { name: "Save" }).waitFor();
-  const { birthdays: saved } = await horizon.get<People>("/api/people");
-  await horizon.act({ type: "save_birthday", personId: id, rev: saved[0]?.rev, name: "Robin Example", month: 5, day: 6 });
-  const form = birthdays.getByRole("listitem");
+  await tab(page, "Annually").click();
+  const annual = card(page, "Annually");
+  await annual.getByRole("button", { name: "Edit Robin Example" }).click();
+  const form = annual.getByRole("form", { name: "Edit Robin Example" });
   await form.getByLabel("Name").fill("Robin A. Example");
+  await horizon.act({ type: "save_annual", annualId: id, rev: 1, name: "Robin Example", kind: "birthday", month: 5, day: 6 });
   await form.getByRole("button", { name: "Save" }).click();
 
   const conflict = page.getByRole("dialog", { name: "Changed on another device" });
-  await expect(conflict.getByText("Robin Example, May 6")).toBeVisible();
+  await expect(conflict.getByText("May 6")).toBeVisible();
   await expect(conflict.getByText("Robin A. Example", { exact: true })).toBeVisible();
   await conflict.getByRole("button", { name: "Apply my change" }).click();
-  await expect(birthdays.getByRole("listitem")).toContainText("Robin A. Example, May 4");
+  await expect(list(page, "Annually", "Yearly dates")).toHaveText([/Robin A. Example.*May 4/]);
 });
 
 test("an own change beside an open edit is not reported as someone else's", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addToday("Alpha");
+  const [id = ""] = await horizon.addNow("Alpha");
   const { rev } = (await horizon.task(id)).task;
   await horizon.act({ type: "add_condition", taskId: id, rev, text: "the estimate" });
   const page = await desktop();
-  await openWaiting(page, "Today");
+  await openWaiting(page, "Soon");
   const dialog = await details(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
   await text.fill("Alpha, reworded");
@@ -165,23 +162,11 @@ test("an own change beside an open edit is not reported as someone else's", asyn
   await expect(dialog.getByRole("button", { name: "Wait again" })).toBeVisible();
   await expect(dialog.getByText("This task changed since you started editing.")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(list(page, "Today", "To do")).toHaveText([/Alpha, reworded/]);
-});
-
-test("dated work can go to Someday without its deadline", async ({ horizon, desktop }) => {
-  const { cards, planningDate } = await horizon.board();
-  await horizon.act({ type: "create", text: "Alpha", card: cards[0].card, deadline: planningDate });
-  const page = await desktop();
-  await menu(page, "Alpha", "Someday");
-  const question = page.getByRole("dialog", { name: "Someday has no date" });
-  await question.getByRole("button", { name: "Remove deadline" }).click();
-  await tab(page, "Someday").click();
-  await expect(list(page, "Someday", "To do")).toHaveText([/Alpha/]);
-  await expect(card(page, "Someday")).not.toContainText("Due");
+  await expect(list(page, "Soon", "To do")).toHaveText([/Alpha, reworded/]);
 });
 
 test("a completion without a recorded date says so", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addToday("Alpha");
+  const [id = ""] = await horizon.addNow("Alpha");
   await horizon.act({ type: "complete", taskId: id, rev: (await horizon.task(id)).task.rev });
   const page = await desktop();
   await page.route(`**/api/tasks/${id}`, async (route) => {
@@ -191,5 +176,5 @@ test("a completion without a recorded date says so", async ({ horizon, desktop }
     await route.fulfill({ response, json: detail });
   });
   const dialog = await details(page, "Alpha");
-  await expect(dialog).toContainText("Completed, with no date recorded, planned for Today");
+  await expect(dialog).toContainText("Completed, with no date recorded, in Now");
 });

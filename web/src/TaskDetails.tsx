@@ -3,12 +3,14 @@ import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, cardLabel, dateLabel, delayLabel, historyLabel, instantLabel } from "./labels.ts";
+import { blockerLabel, dateLabel, delayLabel, historyLabel, homeLabel, instantLabel, neededLabel, topicsOf } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
+import { NoteLinks } from "./NoteLinks.tsx";
 import { DelayFields, NO_DELAY } from "./pickers.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTaskActions } from "./useTaskActions.ts";
+import { WaitAnswer } from "./WaitAnswer.tsx";
 
 export function TaskDetails({ taskId }: { taskId: string }) {
   const { open } = useNavigation();
@@ -38,39 +40,43 @@ export function TaskDetails({ taskId }: { taskId: string }) {
 
 function Placement({ task }: { task: Task }) {
   const { board } = usePlanner();
-  const { open, showCard } = useNavigation();
+  const { open, showHome } = useNavigation();
   const { on } = useTaskActions();
   const today = board.planningDate;
-  const card = cardLabel(task.card, today);
+  const home = homeLabel(task);
   const active = task.status === "open" || task.status === "waiting";
   const status = {
-    open: `To do on ${card}`,
-    waiting: `Waiting on ${card}`,
-    done: `Completed${task.completedOn ? ` ${dateLabel(task.completedOn, today)}` : ", with no date recorded"}, planned for ${card}`,
-    archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was on ${card}`,
+    open: `To do in ${home}${task.inNow ? ", and in Now" : ""}`,
+    waiting: `Waiting in ${home}`,
+    done: `Completed${task.completedOn ? ` ${dateLabel(task.completedOn, today)}` : ", with no date recorded"}, in ${home}`,
+    archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was in ${home}`,
   }[task.status];
+  const needed = active ? neededLabel(task, today) : null;
+  // An archived topic is in no list.
+  const listed = task.home.kind !== "topic" || topicsOf(board).some(({ id }) => id === task.home.topicId);
   return (
     <>
       {task.status === "archived" && <h3>{task.text}</h3>}
       <p>{status}</p>
-      {task.autoReason && active && <p className="muted">Brought here because of its deadline</p>}
+      {needed && <p className={needed.urgent ? "urgent" : undefined}>{needed.text}</p>}
+      {active && task.atRisk && <p className="urgent">At risk: the waits before it end after its date</p>}
       {task.status === "archived" && (
         <p className="muted">Restoring it does not bring back waits between tasks that were dropped when it was removed.</p>
       )}
       <div className="choices">
-        {task.status !== "archived" && (
+        {task.status !== "archived" && listed && (
           <button
             type="button"
             onClick={() => {
               open(null);
-              showCard(task.card);
+              showHome(task.home);
             }}
           >
-            Show card
+            Show in {home}
           </button>
         )}
         {active && (
-          <button type="button" onClick={() => open({ kind: "menu", task, card: null, start: "move" })}>
+          <button type="button" onClick={() => open({ kind: "menu", task, list: null, start: "move" })}>
             Move
           </button>
         )}
@@ -91,7 +97,7 @@ function Placement({ task }: { task: Task }) {
 
 interface Draft {
   text: string;
-  project: string;
+  note: string;
   deadline: string;
   deadlineTime: string;
 }
@@ -99,7 +105,7 @@ interface Draft {
 function draftOf(task: Task): Draft {
   return {
     text: task.text,
-    project: task.project ?? "",
+    note: task.note ?? "",
     deadline: task.deadline ?? "",
     deadlineTime: task.deadlineTime ?? "",
   };
@@ -185,11 +191,12 @@ function EditForm({ task, gone, openDrafts }: { task: Task; gone: boolean; openD
             onChange={(event) => change({ deadlineTime: event.target.value })}
           />
         </label>
-        <label>
-          Project
-          <input value={draft.project} onChange={(event) => change({ project: event.target.value })} />
-        </label>
       </div>
+      <label>
+        Note
+        <textarea value={draft.note} onChange={(event) => change({ note: event.target.value })} rows={3} maxLength={5000} />
+      </label>
+      <NoteLinks note={draft.note} />
       <ActionButton type="submit" disabled={!edit || removed}>
         Save
       </ActionButton>
@@ -256,6 +263,7 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
               Stop waiting
             </ActionButton>
           </div>
+          {blocker.asksAt && linkId && <WaitAnswer task={task} linkId={linkId} prereqText={text} yes="It came through" />}
           {delay && (
             <form
               onSubmit={(event) => {
@@ -343,7 +351,7 @@ function History({ detail }: { detail: TaskDetail }) {
       <ol className="history" aria-label="History">
         {detail.history.map((event) => (
           <li key={event.seq}>
-            {historyLabel(event, board.planningDate)}
+            {historyLabel(event, board.planningDate, detail.topics)}
             <small>
               {instantLabel(event.at, board.settings.timeZone)}
               {event.source === "rule" && ", automatic"}

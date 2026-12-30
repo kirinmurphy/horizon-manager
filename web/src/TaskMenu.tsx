@@ -1,29 +1,31 @@
-import { useState, type FormEvent } from "react";
-import type { CardRef, CardView, Delay, Task } from "./api.ts";
+import { useId, useState, type FormEvent } from "react";
+import type { Delay, Home, ListView, Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { isHighlighted, nextFriday } from "./labels.ts";
+import { blockerLabel, isHighlighted, isIn, LIST_NAMES, nextFriday, topicsOf } from "./labels.ts";
 import { useNavigation, type MenuStep } from "./navigation.ts";
-import { CardByDate, CardPicker, DelayFields, NearCards, NO_DELAY, TaskPicker } from "./pickers.tsx";
+import { stepTarget } from "./order.ts";
+import { DelayFields, NO_DELAY, TaskPicker } from "./pickers.tsx";
 import { usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
-import { stepTarget, useTaskActions } from "./useTaskActions.ts";
+import { useTaskActions } from "./useTaskActions.ts";
 
 /** Everything a task can do without precise gestures. */
-export function TaskMenu({ task, card, start }: { task: Task; card: CardView | null; start: MenuStep }) {
+export function TaskMenu({ task, list, start }: { task: Task; list: ListView | null; start: MenuStep }) {
   const { open } = useNavigation();
   const [step, setStep] = useState(start);
   const close = () => open(null);
   return (
     <Dialog title={task.text} onClose={close}>
-      {step === "actions" && <Actions task={task} card={card} onStep={setStep} />}
-      {(step === "move" || step === "move-date") && <Move task={task} byDate={step === "move-date"} />}
+      {step === "actions" && <Actions task={task} list={list} onStep={setStep} />}
+      {step === "move" && <Move task={task} onStep={setStep} />}
+      {step === "topic" && <MoveToTopic task={task} />}
       {step === "follow-up" && <FollowUp task={task} />}
       {step === "wait-task" && <WaitForTask task={task} />}
       {step === "wait-other" && <WaitForOther task={task} />}
       {step !== "actions" && step !== start && (
         <footer>
-          <button type="button" onClick={() => setStep("actions")}>
+          <button type="button" onClick={() => setStep(start)}>
             Back
           </button>
         </footer>
@@ -32,39 +34,32 @@ export function TaskMenu({ task, card, start }: { task: Task; card: CardView | n
   );
 }
 
-function Actions({ task, card, onStep }: { task: Task; card: CardView | null; onStep: (step: MenuStep) => void }) {
+function Actions({ task, list, onStep }: { task: Task; list: ListView | null; onStep: (step: MenuStep) => void }) {
   const { open } = useNavigation();
   const { board, now } = usePlanner();
   const actions = useTaskActions();
   const lit = (other: Task) => isHighlighted(other, now, board.settings.timeZone);
-  const up = card && stepTarget(task, card, -1, lit);
-  const down = card && stepTarget(task, card, 1, lit);
+  const up = list && stepTarget(task, list, -1, lit);
+  const down = list && stepTarget(task, list, 1, lit);
   const run = (action: () => Promise<unknown>) => () => {
     open(null);
     void action();
   };
   return (
     <div className="menu">
-      <section aria-label="Move to">
-        <h3>Move to</h3>
-        <NearCards current={placeOf(task)} onPick={(to) => run(() => actions.move(task, to))()}>
-          <button type="button" onClick={() => onStep("move-date")}>
-            Another date…
-          </button>
-        </NearCards>
-      </section>
+      <Move task={task} onStep={onStep} />
       <button type="button" onClick={() => open({ kind: "task", taskId: task.id })}>
         Details and history
       </button>
       <button type="button" onClick={run(() => actions.highlight(task))}>
         {task.circled ? "Remove highlight" : "Highlight"}
       </button>
-      {card?.open.some((other) => other.id === task.id) && (
+      {list?.open.some((other) => other.id === task.id) && (
         <div className="pair">
-          <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, card, up))}>
+          <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, list, up))}>
             Move up
           </ActionButton>
-          <ActionButton type="button" disabled={!down} onClick={run(async () => down && actions.place(task, card, down))}>
+          <ActionButton type="button" disabled={!down} onClick={run(async () => down && actions.place(task, list, down))}>
             Move down
           </ActionButton>
         </div>
@@ -85,39 +80,115 @@ function Actions({ task, card, onStep }: { task: Task; card: CardView | null; on
   );
 }
 
-/** The card to leave out of the choices. Newly available work may stay where it is. */
-function placeOf(task: Task): CardRef | undefined {
-  return task.newlyAvailable ? undefined : task.card;
-}
-
-function Move({ task, byDate }: { task: Task; byDate: boolean }) {
+/** Every place a task can go, one press each, except the one it is in. */
+function Move({ task, onStep }: { task: Task; onStep: (step: MenuStep) => void }) {
   const { open } = useNavigation();
-  const actions = useTaskActions();
-  const onPick = (card: CardRef) => {
+  const { board } = usePlanner();
+  const { move, takeOutOfNow } = useTaskActions();
+  const inTheWay = task.blockers?.find((blocker) => !blocker.satisfied);
+  const reason = useId();
+  const run = (action: () => Promise<unknown>) => () => {
     open(null);
-    void actions.move(task, card);
+    void action();
   };
   return (
-    <>
+    <section aria-label="Move to">
       <h3>Move to</h3>
-      {byDate ? <CardByDate onPick={onPick} /> : <CardPicker current={placeOf(task)} onPick={onPick} />}
-    </>
+      <div className="choices">
+        {!isIn(task, { kind: "now" }) && (
+          <button
+            type="button"
+            disabled={task.status === "waiting"}
+            aria-describedby={inTheWay && reason}
+            onClick={run(() => move(task, { kind: "now" }))}
+          >
+            Put in Now
+          </button>
+        )}
+        {task.inNow && (
+          <button type="button" onClick={run(() => takeOutOfNow(task))}>
+            Take out of Now
+          </button>
+        )}
+        {(["soon", "eventually"] as const)
+          .filter((kind) => task.home.kind !== kind)
+          .map((kind) => (
+            <button key={kind} type="button" onClick={run(() => move(task, { kind }))}>
+              {LIST_NAMES[kind]}
+            </button>
+          ))}
+        <button type="button" onClick={() => onStep("topic")}>
+          {task.home.kind === "topic" ? "Another topic…" : "A topic…"}
+        </button>
+      </div>
+      {task.status === "waiting" && inTheWay && (
+        <p id={reason} className="muted">
+          It cannot go in Now yet. {blockerLabel(inTheWay, board.settings.timeZone)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Chooses a topic, or names a new one. */
+function MoveToTopic({ task }: { task: Task }) {
+  const { open } = useNavigation();
+  const { board } = usePlanner();
+  const { move } = useTaskActions();
+  const [name, setName] = useState("");
+  const [keep, setKeep] = useState(true);
+  const inNow = isIn(task, { kind: "now" });
+  const topics = topicsOf(board).filter((topic) => topic.id !== task.home.topicId);
+  const go = (home: Home, newTopic?: string) => {
+    open(null);
+    void move(task, home, { inNow: inNow && !keep ? false : undefined, newTopic });
+  };
+  return (
+    <div className="picker">
+      {inNow && (
+        <label className="option">
+          <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
+          Keep it in Now
+        </label>
+      )}
+      {topics.length > 0 && (
+        <ul className="matches" aria-label="Topics">
+          {topics.map((topic) => (
+            <li key={topic.id}>
+              <button type="button" onClick={() => go({ kind: "topic", topicId: topic.id })}>
+                {topic.name} <small>{LIST_NAMES[topic.list]}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="inline"
+        onSubmit={(event) => {
+          event.preventDefault();
+          go({ kind: "topic" }, name.trim());
+        }}
+      >
+        <label>
+          New topic
+          <input value={name} onChange={(event) => setName(event.target.value)} pattern=".*\S.*" required maxLength={2000} />
+        </label>
+        <button type="submit">Create and move</button>
+      </form>
+    </div>
   );
 }
 
 function FollowUp({ task }: { task: Task }) {
-  const { act, board } = usePlanner();
+  const { act } = usePlanner();
   const { open } = useNavigation();
   const [text, setText] = useState("");
   const [delay, setDelay] = useState<Delay>(NO_DELAY);
-  // A task on a card that has ended is followed up on the current one.
-  const card = board.cards.find((c) => c.card.kind === task.card.kind)?.card ?? task.card;
-  const target = task.card.period && card.period && task.card.period > card.period ? task.card : card;
   const submit = useSubmit({ text, delay }, () => open(null));
   const save = (event: FormEvent) => {
     event.preventDefault();
     void submit(() =>
-      act({ type: "create", text, card: target, prereqId: task.id, delay }, `Add “${text}” after “${task.text}”`),
+      act({ type: "create", text, prereqId: task.id, delay }, `Add “${text}” after “${task.text}”`),
     );
   };
   return (

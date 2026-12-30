@@ -1,0 +1,378 @@
+import type { Page } from "@playwright/test";
+import { card, details, expect, list, menu, openTopic, openWaiting, queue, reminders, tab, test, type Horizon } from "./horizon.ts";
+
+// The fixed clock reads Wednesday 3 March 2027, 15:00 UTC.
+const NOW = { kind: "now" } as const;
+const SOON = { kind: "soon" } as const;
+const EVENTUALLY = { kind: "eventually" } as const;
+
+const row = (page: Page, text: string) => card(page, "Now").getByRole("listitem").filter({ hasText: text });
+const highlighted = (page: Page, text: string) => page.locator(".task.highlighted", { hasText: text });
+const wake = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+/** Finishes a task whose follow-up starts two days later, and moves on to that day. */
+async function finishedWait(horizon: Horizon) {
+  const [measure = ""] = await horizon.add(SOON, "Order the desk");
+  const build = await horizon.act({ type: "create", text: "Build the desk", prereqId: measure, delay: { kind: "days", n: 2 } });
+  await horizon.act({ type: "complete", taskId: measure, rev: await horizon.rev(measure) });
+  horizon.setClock("2027-03-05T09:00:00Z");
+  return build;
+}
+
+test("a close deadline shows in Now while the task stays in its list", async ({ horizon, desktop }) => {
+  const { tasks } = await horizon.topic("Trip", "eventually", "Book the train");
+  const [book = ""] = tasks;
+  await horizon.act({ type: "edit", taskId: book, rev: await horizon.rev(book), deadline: "2027-03-20" });
+  await horizon.add(NOW, "Water the plants");
+  const page = await desktop();
+  await expect(list(page, "Now", "Due soon")).toHaveCount(0);
+
+  horizon.setClock("2027-03-13T09:00:00Z");
+  await wake(page);
+  await expect(list(page, "Now", "Due soon")).toHaveText([/Book the train.*Due Mar 20.*Trip/]);
+  await expect(card(page, "Now").getByRole("heading", { level: 3 })).toHaveText(["Due soon", "Your list"]);
+  await expect(list(page, "Now", "To do")).toHaveText([/Water the plants/]);
+  expect((await horizon.task(book)).task).toMatchObject({ home: { kind: "topic" } });
+  await openTopic(page, "Eventually", "Trip");
+  await expect(list(page, "Trip", "To do")).toHaveText([/Book the train/]);
+
+  // Completing it in Now completes it in its topic.
+  await tab(page, "Now").click();
+  await page.getByRole("checkbox", { name: "Complete Book the train" }).filter({ visible: true }).click();
+  await expect(list(page, "Now", "Completed")).toHaveText([/Book the train/]);
+  await tab(page, "Eventually").click();
+  await expect(list(page, "Trip", "Completed")).toHaveText([/Book the train/]);
+});
+
+test("a deadline passes back through the tasks that must come first", async ({ horizon, desktop }) => {
+  const [measure = ""] = await horizon.add(SOON, "Measure the room");
+  const order = await horizon.act({ type: "create", text: "Order the desk", prereqId: measure });
+  await horizon.act({ type: "create", text: "Build the desk", prereqId: order, deadline: "2027-03-12" });
+  const page = await desktop();
+  // Three days are left between tasks unless the wait itself is longer.
+  await expect(list(page, "Now", "Due soon")).toHaveText([/Measure the room.*Needed by Saturday for Order the desk/]);
+  await expect(list(page, "Now", "Due soon")).not.toContainText("Due ");
+  await expect(await queue(page, "Now", "Measure the room")).toHaveText([
+    /Order the desk.*Needed by Tuesday for Build the desk/,
+    /Build the desk.*Due Mar 12/,
+  ]);
+
+  horizon.setClock("2027-03-08T09:00:00Z");
+  await wake(page);
+  await expect(row(page, "Measure the room").first()).toContainText("Late, needed by Saturday for Order the desk");
+});
+
+test("deadlines count down, and light up when they are close", async ({ horizon, phone }) => {
+  const add = (text: string, deadline: string, deadlineTime?: string) =>
+    horizon.act({ type: "create", text, home: NOW, deadline, deadlineTime });
+  await add("Pick up dry cleaning", "2027-03-03", "21:00");
+  await add("Reply to the landlord", "2027-03-04");
+  await add("File the form", "2027-03-05");
+  await add("Send the letter", "2027-03-02");
+  const page = await phone();
+  await expect(row(page, "Pick up dry cleaning")).toContainText("Due in 6h");
+  await expect(row(page, "Reply to the landlord")).toContainText("Due tomorrow");
+  await expect(row(page, "File the form")).toContainText("Due Friday");
+  await expect(row(page, "Send the letter")).toContainText("Overdue since yesterday");
+  await expect(page.locator(".task.highlighted")).toHaveCount(2);
+  await expect(highlighted(page, "Pick up dry cleaning")).toHaveCount(1);
+  await expect(highlighted(page, "Send the letter")).toHaveCount(1);
+
+  horizon.setClock("2027-03-03T19:30:00Z");
+  await wake(page);
+  await expect(row(page, "Pick up dry cleaning")).toContainText("Due in 1h 30m");
+  horizon.setClock("2027-03-03T21:20:00Z");
+  await wake(page);
+  await expect(row(page, "Pick up dry cleaning")).toContainText("Overdue by 20m");
+});
+
+test("a countdown keeps going while the Mac cannot be reached", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "create", text: "Join the call", home: NOW, deadline: "2027-03-03", deadlineTime: "15:30" });
+  const page = await desktop();
+  await expect(row(page, "Join the call")).toContainText("Due in 30m");
+  await horizon.stop();
+  await page.clock.install();
+  await page.clock.setFixedTime(Date.now() + 10 * 60_000);
+  await wake(page);
+  await expect(row(page, "Join the call")).toContainText("Due in 20m");
+});
+
+test("short details share the line of their task until there is no room", async ({ horizon, phone }) => {
+  const { tasks } = await horizon.topic("Errands", "soon", "Buy stamps");
+  const [id = ""] = tasks;
+  await horizon.act({ type: "edit", taskId: id, rev: await horizon.rev(id), deadline: "2027-03-03" });
+  const page = await phone();
+  const bottoms = async () => {
+    const text = await card(page, "Now").getByRole("button", { name: "Buy stamps", exact: true }).boundingBox();
+    const deadline = await card(page, "Now").getByText("Due today").boundingBox();
+    const topic = await card(page, "Now").getByText("Errands").boundingBox();
+    if (!text || !deadline || !topic) throw new Error("not shown");
+    return { text: text.y + text.height, deadline: deadline.y + deadline.height, topic: topic.y + topic.height };
+  };
+
+  // Fonts differ in width between systems, so leave room to spare, then far too little.
+  await page.setViewportSize({ width: 560, height: 800 });
+  const wide = await bottoms();
+  expect(wide.deadline).toBeLessThanOrEqual(wide.text);
+  expect(wide.topic).toBeLessThanOrEqual(wide.text);
+  await page.setViewportSize({ width: 240, height: 800 });
+  const narrow = await bottoms();
+  expect(narrow.topic).toBeGreaterThan(narrow.text);
+});
+
+test("a finished wait asks before the next task can start", async ({ horizon, phone }) => {
+  await finishedWait(horizon);
+  const page = await phone();
+  const asks = reminders(page, "Did it come through?");
+  await expect(asks).toContainText("Did “Order the desk” come through?");
+  await openWaiting(page, "Soon");
+  await expect(list(page, "Soon", "Waiting")).toHaveText([/Build the desk/]);
+
+  await tab(page, "Now").tap();
+  await asks.getByRole("button", { name: "Yes, “Order the desk” came through" }).tap();
+  await expect(asks).toHaveCount(0);
+  await tab(page, "Soon").tap();
+  await expect(list(page, "Soon", "To do")).toHaveText([/Build the desk\s*Ready/]);
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
+  await tab(page, "Now").tap();
+  await expect(asks).toBeVisible();
+});
+
+test("a wait can be given more time, and is asked about again then", async ({ horizon, desktop }) => {
+  await finishedWait(horizon);
+  const page = await desktop();
+  const asks = reminders(page, "Did it come through?");
+  await asks.getByRole("button", { name: "More time for “Order the desk”" }).click();
+  await expect(asks.getByLabel("Ask again on")).toHaveValue("2027-03-12");
+  await asks.getByLabel("Ask again on").fill("2027-03-08");
+  await asks.getByRole("button", { name: "Save date" }).click();
+  await expect(asks).toHaveCount(0);
+  horizon.setClock("2027-03-08T00:00:01Z");
+  await wake(page);
+  await expect(asks).toContainText("Did “Order the desk” come through?");
+});
+
+test("a task that waits with a close date says what holds it up", async ({ horizon, desktop }) => {
+  const [order = ""] = await horizon.add(SOON, "Order the desk");
+  await horizon.act({ type: "create", text: "Build the desk", prereqId: order, delay: { kind: "days", n: 5 }, deadline: "2027-03-06" });
+  await horizon.act({ type: "complete", taskId: order, rev: await horizon.rev(order) });
+  const offers = await horizon.act({ type: "create", text: "Compare offers", home: SOON, deadline: "2027-03-05" });
+  await horizon.act({ type: "add_condition", taskId: offers, rev: await horizon.rev(offers), text: "the estimate" });
+  const page = await desktop();
+  const held = reminders(page, "Held up").getByRole("listitem");
+  await expect(held.filter({ hasText: "Compare offers" })).toContainText("Due Friday");
+  await expect(held.filter({ hasText: "Build the desk" })).toContainText("Due Saturday, at risk");
+
+  await held.getByRole("button", { name: "Got the estimate" }).click();
+  await expect(held).toHaveCount(1);
+  await expect(list(page, "Now", "Due soon")).toHaveText([/Compare offers/]);
+  await held.getByRole("button", { name: "It came through, “Order the desk” came through" }).click();
+  await expect(held).toHaveCount(0);
+  await expect(list(page, "Now", "Due soon")).toHaveText([/Compare offers/, /Build the desk/]);
+});
+
+test("a check-in reminds without ending the wait", async ({ horizon, desktop }) => {
+  await horizon.addNow("Compare quotes");
+  const page = await desktop();
+  await menu(page, "Compare quotes", "Wait for something else…");
+  await page.getByLabel("Waiting for").fill("the estimate");
+  await page.getByLabel("Remind me to check in").check();
+  await expect(page.getByLabel("Check in on")).toHaveValue("2027-03-05");
+  await page.getByRole("button", { name: "Start waiting" }).click();
+  // A task that has to wait leaves Now.
+  await expect(list(page, "Now", "To do")).toHaveCount(0);
+
+  horizon.setClock("2027-03-05T09:00:00Z");
+  await page.reload();
+  const checkin = reminders(page, "Check in");
+  await expect(checkin).toContainText("Any news on the estimate?");
+  await checkin.getByRole("button", { name: "Ask again Fri, Mar 12" }).click();
+  await expect(checkin).toHaveCount(0);
+  await openWaiting(page, "Soon");
+  await expect(list(page, "Soon", "Waiting")).toHaveText([/Compare quotes\s*Waiting for the estimate/]);
+});
+
+test("a yearly date is added, reminds before its day, and is ticked off", async ({ horizon, phone }) => {
+  const page = await phone();
+  await tab(page, "Annually").tap();
+  const form = page.getByRole("form", { name: "Add a yearly date" });
+  await form.getByLabel("Name").fill("Robin Example");
+  await form.getByLabel("Month").selectOption("3");
+  await form.getByLabel("Day", { exact: true }).fill("10");
+  await form.getByLabel("Days of notice").fill("4");
+  await form.getByRole("button", { name: "Add" }).tap();
+  await expect(list(page, "Annually", "Yearly dates")).toHaveText([/Robin Example.*Birthday · March 10 · 4 days ahead/]);
+
+  await tab(page, "Now").tap();
+  const due = reminders(page, "Yearly dates");
+  await expect(due).toHaveCount(0);
+  horizon.setClock("2027-03-06T09:00:00Z");
+  await wake(page);
+  await due.getByRole("checkbox", { name: "Done: Robin Example’s birthday is Wednesday" }).tap();
+  await expect(due).toHaveCount(0);
+  await expect(list(page, "Now", "Completed")).toHaveText([/Robin Example’s birthday is Wednesday/]);
+  horizon.setClock("2027-03-10T09:00:00Z");
+  await wake(page);
+  await expect(list(page, "Now", "Completed")).toHaveCount(0);
+  await expect(due).toHaveCount(0);
+});
+
+test("a yearly date can be corrected and deleted", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "save_annual", name: "Smoke alarm check", kind: "other", month: 11, day: 1 });
+  const page = await desktop();
+  await tab(page, "Annually").click();
+  const annual = card(page, "Annually");
+  await annual.getByRole("button", { name: "Edit Smoke alarm check" }).click();
+  const form = annual.getByRole("form", { name: "Edit Smoke alarm check" });
+  await form.getByLabel("Day", { exact: true }).fill("2");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(list(page, "Annually", "Yearly dates")).toHaveText([/Smoke alarm check.*November 2/]);
+  await annual.getByRole("button", { name: "Delete Smoke alarm check" }).click();
+  await annual.getByRole("button", { name: "Delete yearly date" }).click();
+  await expect(list(page, "Annually", "Yearly dates")).toHaveCount(0);
+});
+
+test("people and yearly dates are ticked off like tasks", async ({ horizon, phone }) => {
+  await horizon.act({ type: "save_contact", name: "Kim Example", flagged: true });
+  await horizon.act({ type: "save_annual", name: "Robin Example", kind: "birthday", month: 3, day: 3 });
+  const page = await phone();
+  await card(page, "Now").getByText("Get in touch with Kim Example").tap();
+  await expect(page.getByRole("status")).toContainText("Contacted Kim Example");
+  const ticks = card(page, "Now").getByRole("checkbox", { name: /^Done: / });
+  const done = list(page, "Now", "Completed");
+  await expect(done).toHaveText([/Get in touch with Kim Example/]);
+  await page.getByRole("button", { name: "Undo" }).tap();
+  await expect(done).toHaveCount(0);
+
+  for (const name of [/Robin Example/, /Kim Example/]) await ticks.and(page.getByRole("checkbox", { name })).tap();
+  await expect(done).toHaveText([/Robin Example’s birthday is today/, /Get in touch with Kim Example/]);
+  await page.reload();
+  for (const name of [/Robin Example/, /Kim Example/]) await done.getByRole("checkbox", { name }).tap();
+  await expect(done).toHaveCount(0);
+  await expect(ticks).toHaveCount(2);
+  for (const tick of await ticks.all()) await expect(tick).not.toBeChecked();
+});
+
+test("highlighted tasks go first, whatever highlights them", async ({ horizon, phone }) => {
+  await horizon.add(EVENTUALLY, "Alpha", "Bravo");
+  const page = await phone();
+  await tab(page, "Eventually").tap();
+  await menu(page, "Bravo", "Highlight");
+  const rows = list(page, "Eventually", "To do");
+  await expect(rows).toHaveText([/Bravo \(high priority\)/, /Alpha/]);
+  const fill = (text: string) =>
+    rows
+      .filter({ hasText: text })
+      .locator(".task")
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(await fill("Bravo")).not.toBe(await fill("Alpha"));
+  await menu(page, "Bravo", "Remove highlight");
+  await expect(page.getByText("(high priority)")).toHaveCount(0);
+});
+
+test("a completed task from a past day is found in Settings, and reopens in its list", async ({ horizon, phone }) => {
+  await horizon.addNow("Send the parcel");
+  const page = await phone();
+  await page.getByRole("checkbox", { name: "Complete Send the parcel" }).tap();
+  await expect(list(page, "Now", "Completed")).toHaveCount(1);
+  horizon.setClock("2027-03-05T09:00:00Z");
+  await page.reload();
+  await expect(list(page, "Now", "Completed")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Settings" }).tap();
+  await page.getByRole("dialog").getByText("Completed tasks").tap();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Wed, Mar 3" })).toBeVisible();
+  await page.getByRole("button", { name: "Send the parcel" }).tap();
+  const dialog = page.getByRole("dialog", { name: "Task" });
+  await dialog.getByRole("button", { name: "Reopen" }).tap();
+  await expect(dialog.getByText("To do in Now")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).tap();
+  await expect(list(page, "Now", "To do")).toHaveText([/Send the parcel/]);
+});
+
+test("unfinished work stays in Now overnight, without questions", async ({ horizon, desktop }) => {
+  await horizon.addNow("Research a laptop");
+  const page = await desktop();
+  for (const day of ["04", "05", "15"]) {
+    horizon.setClock(`2027-03-${day}T09:00:00Z`);
+    await page.reload();
+    await expect(card(page, "Now").getByRole("listitem")).toHaveText([/Research a laptop/]);
+  }
+});
+
+test("a desktop shows one list at a time too", async ({ horizon, desktop }) => {
+  await horizon.addNow("Alpha");
+  const page = await desktop();
+  const cards = page.locator(".card:visible");
+  await expect(cards).toHaveCount(1);
+  await expect(card(page, "Now")).toBeVisible();
+  await tab(page, "Eventually").click();
+  await expect(cards).toHaveCount(1);
+  await expect(card(page, "Eventually")).toBeVisible();
+  await expect(tab(page, "Eventually")).toHaveAttribute("aria-current", "page");
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`text is readable in ${colorScheme}`, async ({ horizon, browser }) => {
+    const { home, tasks } = await horizon.topic("Post", "soon", "Send the letter", "Buy stamps");
+    const [letter = "", stamps = ""] = tasks;
+    await horizon.act({ type: "edit", taskId: letter, rev: await horizon.rev(letter), deadline: "2027-03-02", note: "See https://example.com" });
+    await horizon.act({ type: "create", text: "Any answer", home, prereqId: letter, deadline: "2027-03-05" });
+    await horizon.act({ type: "complete", taskId: stamps, rev: await horizon.rev(stamps) });
+    await horizon.act({ type: "create", text: "Pack a bag", home: NOW, deadline: "2027-03-12" });
+    await horizon.act({ type: "save_annual", name: "Robin Example", kind: "birthday", month: 3, day: 4 });
+    await finishedWait(horizon);
+    const context = await browser.newContext({ colorScheme, viewport: { width: 1360, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(horizon.url);
+    await queue(page, "Now", "Send the letter");
+    const faint = () => page.evaluate(lowContrast);
+    expect(await faint()).toEqual([]);
+    for (const name of ["Soon", "Eventually", "Annually"]) {
+      await tab(page, name).click();
+      expect(await faint(), name).toEqual([]);
+    }
+    await openTopic(page, "Soon", "Post");
+    await expect(list(page, "Post", "To do").first()).toBeVisible();
+    expect(await faint(), "a topic").toEqual([]);
+    for (const dialog of ["Settings", "People"]) {
+      await page.getByRole("button", { name: dialog }).click();
+      await expect(page.getByRole("dialog").getByRole("heading", { level: 3 }).first()).toBeVisible();
+      expect(await faint(), dialog).toEqual([]);
+      await page.getByRole("button", { name: "Close" }).click();
+    }
+    await details(page, "Send the letter");
+    expect(await faint(), "a task").toEqual([]);
+    await context.close();
+  });
+}
+
+/** Text with less than 4.5:1 contrast against the nearest fill behind it. Runs in the page. */
+function lowContrast(): string[] {
+  const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!canvas) throw new Error("no canvas");
+  const rgba = (color: string) => {
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+    return [...canvas.getImageData(0, 0, 1, 1).data];
+  };
+  const luminance = (color: string) => {
+    const [r = 0, g = 0, b = 0] = rgba(color).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const behind = (element: Element | null): string => {
+    if (!element) return "white";
+    const fill = getComputedStyle(element).backgroundColor;
+    return rgba(fill)[3] === 255 ? fill : behind(element.parentElement);
+  };
+  const scope = document.querySelector("dialog[open]") ?? document.body;
+  return [...scope.querySelectorAll<HTMLElement>("*")]
+    .filter((element) => element.checkVisibility() && !element.closest(":disabled, .hidden, option"))
+    .filter((element) => [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()))
+    .flatMap((element) => {
+      const [a, b] = [luminance(getComputedStyle(element).color), luminance(behind(element))];
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      return ratio < 4.5 ? [`${element.textContent}: ${ratio.toFixed(2)}`] : [];
+    });
+}

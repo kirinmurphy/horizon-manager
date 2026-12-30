@@ -1,30 +1,34 @@
 import { createContext, useContext, type PointerEvent } from "react";
-import type { CardRef, CardView, Task } from "./api.ts";
-import type { DropTarget } from "./useTaskDrag.ts";
+import type { Home, ListView, Task, TopicList, TopicRow } from "./api.ts";
+import type { Dragged, DropTarget } from "./useDrag.ts";
 
 export type Overlay =
   | { kind: "task"; taskId: string }
-  | { kind: "menu"; task: Task; card: CardView | null; start?: MenuStep }
+  | { kind: "menu"; task: Task; list: ListView | null; start?: MenuStep }
   | { kind: "link"; task: Task; prereq: Task }
-  | { kind: "review"; card: CardRef }
+  | { kind: "topic"; topic: TopicRow }
+  | { kind: "new-topic"; list: TopicList }
   | { kind: "people" }
   | { kind: "data" };
 
 /** The part of a task's menu that is showing. */
-export type MenuStep = "actions" | "move" | "move-date" | "follow-up" | "wait-task" | "wait-other";
+export type MenuStep = "actions" | "move" | "topic" | "follow-up" | "wait-task" | "wait-other";
 
 export interface Navigation {
   open: (overlay: Overlay | null) => void;
   /** Call before waiting for the service. Opens or closes a dialog afterwards,
    * unless the owner went on to another one meanwhile. */
   opener: () => (overlay: Overlay | null) => void;
-  /** Brings a card on screen, in the tab of its kind. */
-  showCard: (card: CardRef) => void;
-  drag: { taskId: string; target: DropTarget | null } | null;
+  /** Brings a list or a topic in use on screen. */
+  showHome: (home: Home) => void;
+  /** Brings a topic on screen that may be too new for the board at hand. */
+  showTopic: (list: TopicList, id: string) => void;
+  /** What is being dragged, by the ID of its task or topic. */
+  drag: { id: string; target: DropTarget | null } | null;
   /** Shows messages in a dialog while it is on top: it covers everything else.
    * Returns how to stop. */
   addLayer: (layer: HTMLElement) => () => void;
-  startDrag: (event: PointerEvent, task: Task, card: CardView) => void;
+  startDrag: (event: PointerEvent, dragged: Dragged) => void;
 }
 
 const NavigationContext = createContext<Navigation | null>(null);

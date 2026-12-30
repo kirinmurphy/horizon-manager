@@ -1,10 +1,14 @@
 // The service's contract. Every planning result comes from the service; nothing
 // here decides where work belongs.
 
-export type CardKind = "day" | "week" | "month" | "someday";
-export interface CardRef {
-  kind: CardKind;
-  period?: string;
+export type ListKind = "now" | "soon" | "eventually";
+/** The lists that hold topics. */
+export type TopicList = Exclude<ListKind, "now">;
+
+/** The one place a task lives: a list or a topic. */
+export interface Home {
+  kind: ListKind | "topic";
+  topicId?: string;
 }
 
 export interface Delay {
@@ -19,7 +23,10 @@ export interface Blocker {
   prereqId?: string;
   prereqDone?: boolean;
   delay?: Delay;
-  releaseAt?: string;
+  /** When a running wait is over, so that Horizon asks about it. */
+  asksAt?: string;
+  /** Whether it is over already. */
+  asks?: boolean;
   conditionId?: string;
   checkin?: string;
   satisfied: boolean;
@@ -29,49 +36,80 @@ export interface Task {
   id: string;
   rev: number;
   text: string;
-  project?: string;
+  note?: string;
   group?: string;
   icon?: string;
   warn?: boolean;
-  card: CardRef;
+  home: Home;
+  /** The name of the task's topic. */
+  topic?: string;
+  /** On a topic's task: it is in Now too. */
+  inNow?: boolean;
   circled: boolean;
   deadline?: string;
   deadlineTime?: string;
   /** The instant of a deadline that has a time. */
   dueAt?: string;
-  deadlineState?: "conflict" | "soon" | "today" | "overdue";
-  autoReason?: "deadline_day" | "deadline_week";
+  /** An earlier date than the deadline, worked out from a task that waits for this one. */
+  needed?: { date: string; forId: string; forText: string };
+  /** It was waiting and no longer is. */
+  ready?: boolean;
+  /** It waits, and its date can no longer be met. */
+  atRisk?: boolean;
   status: "open" | "waiting" | "done" | "archived";
   completedOn?: string;
   archivedOn?: string;
-  carryovers: number;
-  review?: "prompt" | "quiet";
-  newlyAvailable?: boolean;
   blockers?: Blocker[];
   dependents?: string[];
-  /** On a card's rows: every task held up by this one, nearest first. */
+  /** On a list's rows: every task held up by this one, nearest first. */
   queue?: Task[];
 }
 
-export interface Note {
-  taskId: string;
-  text: string;
-  to: CardRef;
-  source: "owner" | "rule";
-  status: Task["status"];
-  now: CardRef;
+export interface TopicRow {
+  id: string;
+  rev: number;
+  name: string;
+  list: TopicList;
+  archived?: boolean;
+  toDo: number;
+  canStart: number;
+  done: number;
+  nextDate?: string;
 }
 
-export interface CardView {
-  card: CardRef;
+export interface ListView {
+  home: Home;
   rev: string;
-  past: boolean;
+  /** Its open tasks, with those in its topics. */
+  count: number;
+  /** In Now: tasks from anywhere whose date is close. */
+  dueSoon: Task[];
+  topics: TopicRow[];
+  topicsRev?: string;
   open: Task[];
   waiting: Task[];
+  /** What was done here today. */
   completed: Task[];
-  /** On a week: the tasks of its days after today, whatever their status. */
-  days: Task[];
-  notes: Note[];
+}
+
+export interface TopicView extends ListView {
+  topic: TopicRow;
+  /** What was done before today, latest first. */
+  earlier: Task[];
+}
+
+/** A finished wait that only the owner can end. */
+export interface Ask {
+  task: Task;
+  linkId: string;
+  prereqText: string;
+}
+
+/** A waiting task whose date is close, and what has not arrived yet. */
+export interface Held {
+  task: Task;
+  date: string;
+  blockers: Blocker[];
 }
 
 export interface Checkin {
@@ -81,12 +119,27 @@ export interface Checkin {
   due: string;
 }
 
-export interface BirthdayReminder {
+export type AnnualKind = "birthday" | "anniversary" | "other";
+
+/** A yearly date that Now shows. */
+export interface AnnualReminder {
   id: string;
-  name: string;
-  on: string;
-  kind: "advance" | "today";
   rev: number;
+  name: string;
+  kind: AnnualKind;
+  on: string;
+}
+
+export interface Annual {
+  id: string;
+  rev: number;
+  name: string;
+  kind: AnnualKind;
+  month: number;
+  day: number;
+  /** Days ahead to remind; the setting applies when it is missing. */
+  notice?: number;
+  next: string;
 }
 
 export interface Contact {
@@ -97,42 +150,31 @@ export interface Contact {
   rev: number;
 }
 
-export interface Birthday {
-  id: string;
-  name: string;
-  month: number;
-  day: number;
-  next: string;
-  rev: number;
-}
-
 export interface Attention {
-  reviews: Task[];
-  warnings: Task[];
-  available: Task[];
+  asks: Ask[];
+  held: Held[];
   checkins: Checkin[];
-  birthdays: BirthdayReminder[];
+  annual: AnnualReminder[];
   followUps: Contact[];
-  /** People already contacted today. */
-  birthdaysDone: BirthdayReminder[];
+  /** What was checked off today. */
+  annualDone: AnnualReminder[];
   followUpsDone: Contact[];
-  waitingBehind: Task[];
 }
 
 export interface Settings {
   timeZone: string;
-  weekDays: number;
-  todayDays: number;
-  birthdayLead: number;
+  dueSoonDays: number;
+  gapDays: number;
+  annualNotice: number;
 }
 
 export interface Board {
   now: string;
   planningDate: string;
   settings: Settings;
-  cards: [CardView, CardView, CardView, CardView, CardView];
+  /** Now, Soon and Eventually. */
+  lists: [ListView, ListView, ListView];
   attention: Attention;
-  upcoming: { card: CardRef; count: number; waiting: number }[];
 }
 
 export interface HistoryEvent {
@@ -149,12 +191,14 @@ export interface HistoryEvent {
 export interface TaskDetail {
   task: Task;
   history: HistoryEvent[];
+  /** The names of the topics that the history mentions, by ID. */
+  topics: Record<string, string>;
   backupsUntil?: string;
 }
 
-export interface People {
-  birthdays: Birthday[];
-  contacts: Contact[];
+export interface Archive {
+  tasks: Task[];
+  topics: TopicRow[];
 }
 
 export interface Backup {
@@ -180,32 +224,47 @@ export interface Command {
   type: string;
   taskId?: string;
   rev?: number;
-  cardRev?: string;
+  /** The order the owner saw when reordering. */
+  listRev?: string;
   text?: string;
-  project?: string;
+  note?: string;
   deadline?: string;
   deadlineTime?: string;
   circled?: boolean;
-  card?: CardRef;
+  /** Where a task goes, or the list being ordered. */
+  home?: Home;
+  /** False takes a topic's task out of Now, or keeps it out as it moves. */
+  inNow?: boolean;
   beforeId?: string;
   confirm?: boolean;
   undo?: boolean;
-  choice?: "keep" | "defer" | "move" | "remove";
-  tasks?: string[];
+  topicId?: string;
+  list?: TopicList;
+  /** What happens to the open tasks of an archived topic. */
+  choice?: "keep" | "remove";
   prereqId?: string;
   linkId?: string;
   delay?: Delay;
+  askOn?: string;
   conditionId?: string;
   checkin?: string;
   resolutions?: Record<string, Resolution>;
   undoActionId?: string;
   personId?: string;
+  annualId?: string;
   name?: string;
+  kind?: AnnualKind;
   month?: number;
   day?: number;
+  notice?: number;
   flagged?: boolean;
   on?: string;
   settings?: Partial<Settings>;
+}
+
+/** The task, topic, yearly date or person that a command changes. */
+export function subjectOf(command: Command): string | undefined {
+  return command.taskId ?? command.topicId ?? command.annualId ?? command.personId;
 }
 
 export interface Ack {
@@ -264,11 +323,13 @@ async function request<T>(path: string, body?: unknown, limit = LIMIT_MS): Promi
 
 export const api = {
   board: () => request<Board>("/api/board"),
-  card: (c: CardRef) => request<CardView>(`/api/card?${new URLSearchParams({ kind: c.kind, period: c.period ?? "" })}`),
+  topic: (id: string) => request<TopicView>(`/api/topics/${encodeURIComponent(id)}`),
   tasks: () => request<Task[]>("/api/tasks"),
   task: (id: string) => request<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}`),
-  archive: () => request<Task[]>("/api/archive"),
-  people: () => request<People>("/api/people"),
+  completed: () => request<Task[]>("/api/completed"),
+  archive: () => request<Archive>("/api/archive"),
+  annual: () => request<Annual[]>("/api/annual"),
+  people: () => request<{ contacts: Contact[] }>("/api/people"),
   data: () => request<DataInfo>("/api/data"),
   act: (id: string, command: Command) => request<Ack>("/api/actions", { ...command, id }),
   backUp: () => request<Backup>("/api/backups", {}, BACKUP_LIMIT_MS),

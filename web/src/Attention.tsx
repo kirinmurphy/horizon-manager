@@ -1,69 +1,33 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  api,
-  type Attention as AttentionData,
-  type BirthdayReminder,
-  type CardKind,
-  type CardRef,
-  type Checkin,
-  type Contact,
-  type Task,
-} from "./api.ts";
+import type { ReactNode } from "react";
+import type { AnnualReminder, Ask, Attention as AttentionData, Checkin, Command, Contact, Held, Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
-import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { addDays, blockerLabel, cardLabel, cardOn, dateLabel, dueOf, nextFriday } from "./labels.ts";
+import { annualLabel, blockerLabel, dateLabel, dayLabel, nextFriday } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
-import { CardPicker } from "./pickers.tsx";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
+import { WaitAnswer } from "./WaitAnswer.tsx";
 
-/** What Today points out about work and people that live elsewhere. */
+/** What Now points out besides the tasks that can be started. */
 export function Attention({ attention }: { attention: AttentionData }) {
-  const { reviews, warnings, available, checkins, birthdays, followUps, waitingBehind } = attention;
-  const prompts = reviews.filter((task) => task.review === "prompt");
-  const quiet = reviews.filter((task) => task.review === "quiet");
-  const seenIn = useMarkSeen(prompts);
+  const { asks, held, checkins, annual, followUps } = attention;
   return (
-    <div className="attention" ref={seenIn}>
-      <Group title="Is this still a priority?" items={prompts}>
-        {(task) => <ReviewItem key={task.id} task={task} folded />}
-      </Group>
-      <Group title="Deadlines" items={warnings}>
-        {(task) => <WarningItem key={task.id} task={task} folded />}
-      </Group>
-      <Group title="Newly available" items={available}>
-        {(task) => <AvailableItem key={task.id} task={task} />}
+    <div className="attention">
+      <Group title="Did it come through?" items={asks}>
+        {(ask) => <AskItem key={ask.linkId} ask={ask} />}
       </Group>
       <Group title="Check in" items={checkins}>
         {(checkin) => <CheckinItem key={checkin.conditionId} checkin={checkin} />}
       </Group>
-      <Group title="Birthdays" items={birthdays}>
-        {(birthday) => <BirthdayItem key={birthday.id} birthday={birthday} />}
+      <Group title="Held up" items={held}>
+        {(item) => <HeldItem key={item.task.id} held={item} />}
+      </Group>
+      <Group title="Yearly dates" items={annual}>
+        {(reminder) => <AnnualItem key={reminder.id} reminder={reminder} />}
       </Group>
       <Group title="Get in touch" items={followUps}>
         {(contact) => <ContactItem key={contact.id} contact={contact} />}
       </Group>
-      {waitingBehind.length > 0 && (
-        <details>
-          <summary>Still waiting from earlier cards ({waitingBehind.length})</summary>
-          <ul>
-            {waitingBehind.map((task) => (
-              <WarningItem key={task.id} task={task} />
-            ))}
-          </ul>
-        </details>
-      )}
-      {quiet.length > 0 && (
-        <details>
-          <summary>Reviews you skipped ({quiet.length})</summary>
-          <ul>
-            {quiet.map((task) => (
-              <ReviewItem key={task.id} task={task} />
-            ))}
-          </ul>
-        </details>
-      )}
     </div>
   );
 }
@@ -78,231 +42,59 @@ function Group<T>({ title, items, children }: { title: string; items: T[]; child
   );
 }
 
-/** One thing to decide. Folded, it is a single line that opens to show its choices. */
-function Reminder({
-  title,
-  reason,
-  urgent = false,
-  folded,
-  children,
-}: {
-  title: ReactNode;
-  /** Why it is here, on the folded line. */
-  reason: string;
-  urgent?: boolean;
-  folded: boolean;
-  children: ReactNode;
-}) {
+function AskItem({ ask: { task, linkId, prereqText } }: { ask: Ask }) {
   const item = useKeptFocus<HTMLLIElement>();
-  if (!folded) {
-    return (
-      <li ref={item}>
-        {title}
-        {children}
-      </li>
-    );
-  }
   return (
     <li ref={item}>
-      <details className="reminder">
-        <summary>
-          <span>{title}</span> <small className={urgent ? "urgent" : undefined}>{reason}</small>
-        </summary>
-        {children}
-      </details>
+      <p>Did “{prereqText}” come through?</p>
+      <TaskLink task={task} before="Then you can start" />
+      <WaitAnswer task={task} linkId={linkId} prereqText={prereqText} yes="Yes" />
     </li>
   );
 }
 
-/** Tells the service that prompts were shown, so that they turn quiet tomorrow.
- * The owner did not ask for this, so a failure is only tried again later.
- * Returns the ref of the element that shows them, which is hidden while another tab is open. */
-function useMarkSeen(prompts: Task[]) {
-  const { offline } = usePlanner();
-  const ref = useRef<HTMLDivElement>(null);
-  const reported = useRef<string[]>([]);
-  useEffect(() => {
-    const shown = prompts.map((task) => task.id);
-    // A task that stopped asking can ask again after more carryovers.
-    reported.current = reported.current.filter((id) => shown.includes(id));
-    const fresh = shown.filter((id) => !reported.current.includes(id));
-    if (offline || fresh.length === 0 || document.visibilityState !== "visible" || !ref.current?.offsetParent) return;
-    // A dialog covers the prompts. Closing it runs this again.
-    if (document.querySelector("dialog[open]")) return;
-    reported.current.push(...fresh);
-    api.act(crypto.randomUUID(), { type: "review_seen", tasks: fresh }).catch(() => {
-      reported.current = reported.current.filter((id) => !fresh.includes(id));
-    });
-  }, [prompts, offline]);
-  return ref;
-}
-
-const KEEP: Record<Exclude<CardKind, "someday">, string> = {
-  day: "Keep today",
-  week: "Keep this week",
-  month: "Keep this month",
-};
-const DEFER: Record<Exclude<CardKind, "someday">, string> = {
-  day: "Defer to This Week",
-  week: "Defer to This Month",
-  month: "Defer to Someday",
-};
-
-export function ReviewItem({ task, folded = false, onKept }: { task: Task; folded?: boolean; onKept?: () => void }) {
+function HeldItem({ held: { task, date, blockers } }: { held: Held }) {
   const { board } = usePlanner();
-  const [choosing, setChoosing] = useState(false);
-  const { on, remove } = useTaskActions();
-  const kind = task.card.kind;
-  if (kind === "someday") return null;
-  return (
-    <Reminder title={folded ? task.text : <TaskLink task={task} />} reason="Keep?" folded={folded}>
-      <div className="choices">
-        <ActionButton
-          subject={task.id}
-          type="button"
-          onClick={() => void on(task, { type: "review", choice: "keep" }, `${KEEP[kind]}: “${task.text}”`, onKept)}
-        >
-          {KEEP[kind]}
-        </ActionButton>
-        <ActionButton
-          subject={task.id}
-          type="button"
-          onClick={() => void on(task, { type: "review", choice: "defer" }, `${DEFER[kind]}: “${task.text}”`)}
-        >
-          {DEFER[kind]}
-        </ActionButton>
-        <button type="button" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-          Choose another card
-        </button>
-        <ActionButton subject={task.id} type="button" onClick={() => void remove(task, true)}>
-          Remove
-        </ActionButton>
-        {folded && <DetailsButton task={task} />}
-      </div>
-      {choosing && (
-        <CardPicker
-          current={task.card}
-          onPick={(card) => {
-            setChoosing(false);
-            const label = `Move “${task.text}” to ${cardLabel(card, board.planningDate)}`;
-            void on(task, { type: "review", choice: "move", card }, label);
-          }}
-        />
-      )}
-    </Reminder>
-  );
-}
-
-function WarningItem({ task, folded = false }: { task: Task; folded?: boolean }) {
-  const { board, now } = usePlanner();
-  const { open } = useNavigation();
-  const { on } = useTaskActions();
-  const waiting = task.blockers?.filter((blocker) => !blocker.satisfied) ?? [];
-  const due = dueOf(task, now, board.settings.timeZone);
-  return (
-    <Reminder title={folded ? task.text : <TaskLink task={task} />} reason={due?.text ?? "Waiting"} urgent={due !== null} folded={folded}>
-      {due && !folded && <span className="meta urgent">{due.text}</span>}
-      {waiting.map((blocker) => (
-        <span key={blocker.linkId ?? blocker.conditionId} className="meta">
-          {blockerLabel(blocker, board.settings.timeZone)}
-        </span>
-      ))}
-      <div className="choices">
-        {waiting.map((blocker) =>
-          blocker.kind === "external" ? (
-            <ActionButton
-              subject={task.id}
-              key={blocker.conditionId}
-              type="button"
-              onClick={() =>
-                void on(
-                  task,
-                  { type: "resolve_condition", conditionId: blocker.conditionId },
-                  `Stop waiting for ${blocker.text}`,
-                )
-              }
-            >
-              Got {blocker.text}
-            </ActionButton>
-          ) : (
-            <button
-              key={blocker.linkId}
-              type="button"
-              onClick={() => blocker.prereqId && open({ kind: "task", taskId: blocker.prereqId })}
-            >
-              Open “{blocker.text}”
-            </button>
-          ),
-        )}
-        <button type="button" onClick={() => open({ kind: "task", taskId: task.id })}>
-          {task.deadline ? "Change deadline" : "Details"}
-        </button>
-        <button type="button" onClick={() => open({ kind: "menu", task, card: null, start: "follow-up" })}>
-          Add follow-up
-        </button>
-        <button type="button" onClick={() => open({ kind: "menu", task, card: null, start: "move" })}>
-          Move
-        </button>
-      </div>
-    </Reminder>
-  );
-}
-
-function AvailableItem({ task }: { task: Task }) {
-  const { board, now } = usePlanner();
-  const { open } = useNavigation();
-  const { on, move } = useTaskActions();
-  const due = dueOf(task, now, board.settings.timeZone);
+  const item = useKeptFocus<HTMLLIElement>();
   const today = board.planningDate;
-  const undated = task.card.kind === "someday";
-  const choices: CardRef[] = [cardOn("day", today), cardOn("day", addDays(today, 1)), cardOn("week", today)];
+  // Only a date the owner set is called a deadline.
+  const by = task.needed ? `Needed by ${dayLabel(date, today)} for ${task.needed.forText}` : `Due ${dayLabel(date, today)}`;
   return (
-    <Reminder title={task.text} reason="Ready to start" folded>
-      {due && <span className={due.near || due.urgent ? "meta urgent" : "meta"}>{due.text}</span>}
-      <span className="meta">
-        {undated ? "It has no date yet." : `Was planned for ${cardLabel(task.card, today)}`}
+    <li ref={item}>
+      <TaskLink task={task} />
+      <span className={date < today || task.atRisk ? "meta urgent" : "meta"}>
+        {by}
+        {task.atRisk && ", at risk"}
       </span>
-      <div className="choices">
-        {choices.map((card) => (
-          <ActionButton subject={task.id} key={cardLabel(card, today)} type="button" onClick={() => void move(task, card)}>
-            {cardLabel(card, today)}
-          </ActionButton>
-        ))}
-        <button type="button" onClick={() => open({ kind: "menu", task, card: null, start: "move" })}>
-          Later date
-        </button>
-        {undated && (
-          <ActionButton
-            subject={task.id}
-            type="button"
-            onClick={() => void on(task, { type: "dismiss_available" }, `Leave “${task.text}” on Someday`)}
-          >
-            Leave on Someday
-          </ActionButton>
-        )}
-        <DetailsButton task={task} />
-      </div>
-    </Reminder>
+      {blockers.map((blocker) => (
+        <div key={blocker.linkId ?? blocker.conditionId}>
+          <span className="meta">{blockerLabel(blocker, board.settings.timeZone)}</span>
+          {blocker.linkId ? (
+            <WaitAnswer task={task} linkId={blocker.linkId} prereqText={blocker.text} yes="It came through" />
+          ) : (
+            <div className="choices">
+              <Got task={task} conditionId={blocker.conditionId} text={blocker.text} />
+            </div>
+          )}
+        </div>
+      ))}
+    </li>
   );
 }
 
 function CheckinItem({ checkin }: { checkin: Checkin }) {
   const { board } = usePlanner();
   const { on } = useTaskActions();
+  const item = useKeptFocus<HTMLLIElement>();
   const { task, conditionId, text } = checkin;
   const again = nextFriday(board.planningDate);
   const setCheckin = (date: string, label: string) => void on(task, { type: "set_checkin", conditionId, checkin: date }, label);
   return (
-    <Reminder title={`Any news on ${text}?`} reason="Check in" folded>
-      <TaskLink task={task} />
+    <li ref={item}>
+      <p>Any news on {text}?</p>
+      <TaskLink task={task} before="Needed for" />
       <div className="choices">
-        <ActionButton
-          subject={task.id}
-          type="button"
-          onClick={() => void on(task, { type: "resolve_condition", conditionId }, `Stop waiting for ${text}`)}
-        >
-          Got {text}
-        </ActionButton>
+        <Got task={task} conditionId={conditionId} text={text} />
         <ActionButton subject={task.id} type="button" onClick={() => setCheckin(again, `Ask about ${text} again`)}>
           Ask again {dateLabel(again, board.planningDate)}
         </ActionButton>
@@ -310,54 +102,89 @@ function CheckinItem({ checkin }: { checkin: Checkin }) {
           Stop asking
         </ActionButton>
       </div>
-    </Reminder>
+    </li>
   );
 }
 
-/** The rows of people already contacted today, as completed. */
-export function peopleDone({ birthdaysDone, followUpsDone }: AttentionData): ReactNode[] {
+/** Says that something outside Horizon has arrived. */
+function Got({ task, conditionId, text }: { task: Task; conditionId?: string; text: string }) {
+  const { on } = useTaskActions();
+  return (
+    <ActionButton
+      subject={task.id}
+      type="button"
+      onClick={() => void on(task, { type: "resolve_condition", conditionId }, `Stop waiting for ${text}`)}
+    >
+      Got {text}
+    </ActionButton>
+  );
+}
+
+/** The rows of what was checked off today, as completed. */
+export function remindersDone({ annualDone, followUpsDone }: AttentionData): ReactNode[] {
   return [
-    ...birthdaysDone.map((birthday) => <BirthdayItem key={birthday.id} birthday={birthday} done />),
+    ...annualDone.map((reminder) => <AnnualItem key={reminder.id} reminder={reminder} done />),
     ...followUpsDone.map((contact) => <ContactItem key={contact.id} contact={contact} done />),
   ];
 }
 
-function BirthdayItem({ birthday, done }: { birthday: BirthdayReminder; done?: boolean }) {
+function AnnualItem({ reminder, done }: { reminder: AnnualReminder; done?: boolean }) {
   const { board } = usePlanner();
-  const { name, on, kind } = birthday;
-  const text = kind === "today" ? `${name}’s birthday is today` : `${name}’s birthday is ${dateLabel(on, board.planningDate)}`;
-  return <PersonItem person={birthday} text={text} type="birthday_contacted" on={on} done={done} />;
+  const { id, name, kind, on, rev } = reminder;
+  const label = annualLabel(kind, name);
+  return (
+    <CheckedItem
+      id={id}
+      rev={rev}
+      text={`${label} is ${dayLabel(on, board.planningDate)}`}
+      command={{ type: "settle_annual", annualId: id, on }}
+      saved={`Checked off ${label}`}
+      done={done}
+    />
+  );
 }
 
-function ContactItem({ contact, done }: { contact: Contact; done?: boolean }) {
-  return <PersonItem person={contact} text={`Get in touch with ${contact.name}`} type="contact_contacted" done={done} />;
+function ContactItem({ contact: { id, name, rev }, done }: { contact: Contact; done?: boolean }) {
+  return (
+    <CheckedItem
+      id={id}
+      rev={rev}
+      text={`Get in touch with ${name}`}
+      command={{ type: "contact_contacted", personId: id }}
+      saved={`Contacted ${name}`}
+      done={done}
+    />
+  );
 }
 
-function PersonItem({
-  person: { id, name, rev },
+/** A reminder with a checkbox, which clearing brings back. */
+function CheckedItem({
+  id,
+  rev,
   text,
-  type,
-  on,
+  command,
+  saved,
   done = false,
 }: {
-  person: { id: string; name: string; rev: number };
+  id: string;
+  rev: number;
   text: string;
-  type: "contact_contacted" | "birthday_contacted";
-  /** The birthday's date in the year the reminder is about. */
-  on?: string;
+  command: Command;
+  /** What the message says once it is checked off. */
+  saved: string;
   done?: boolean;
 }) {
   const item = useKeptFocus<HTMLLIElement>(id);
   const { act, busyWith, notify } = usePlanner();
   const saving = busyWith(id);
-  const undo = (from = rev) => act({ type, personId: id, rev: from, on, undo: true }, `Undo contacting ${name}`);
+  const undo = (from = rev) => act({ ...command, rev: from, undo: true }, `Undo: ${saved}`);
   const toggle = async () => {
     if (done) {
       await undo();
       return;
     }
-    const outcome = await act({ type, personId: id, rev, on }, `Mark as contacted: ${text}`);
-    if (outcome.state === "saved") notify({ text: `Contacted ${name}`, taskId: id, undo: () => undo(outcome.rev) });
+    const outcome = await act({ ...command, rev }, saved);
+    if (outcome.state === "saved") notify({ text: saved, taskId: id, undo: () => undo(outcome.rev) });
   };
   return (
     <li ref={item} data-row={id}>
@@ -368,7 +195,7 @@ function PersonItem({
             checked={done !== saving}
             // Disabling it would drop keyboard focus on every save.
             aria-disabled={saving || undefined}
-            aria-label={`Contacted: ${text}`}
+            aria-label={`Done: ${text}`}
             onChange={() => !saving && void toggle()}
           />
         </span>
@@ -380,40 +207,12 @@ function PersonItem({
   );
 }
 
-function DetailsButton({ task }: { task: Task }) {
+function TaskLink({ task, before }: { task: Task; before?: string }) {
   const { open } = useNavigation();
   return (
-    <button type="button" onClick={() => open({ kind: "task", taskId: task.id })}>
-      Details
-    </button>
-  );
-}
-
-function TaskLink({ task }: { task: Task }) {
-  const { open } = useNavigation();
-  return (
-    <button type="button" className="text" onClick={() => open({ kind: "task", taskId: task.id })}>
+    <button type="button" className={before ? "text meta" : "text"} onClick={() => open({ kind: "task", taskId: task.id })}>
+      {before && `${before} `}
       {task.text}
     </button>
-  );
-}
-
-/** A review of a whole week or month that the owner starts. */
-export function CardReview({ card }: { card: CardRef }) {
-  const { board } = usePlanner();
-  const { open } = useNavigation();
-  const [asked] = useState(() => board.cards.find((c) => c.card.kind === card.kind)?.open.map((task) => task.id) ?? []);
-  const [answered, setAnswered] = useState<string[]>([]);
-  const current = board.cards.find((c) => c.card.kind === card.kind && c.card.period === card.period);
-  const left = current?.open.filter((task) => asked.includes(task.id) && !answered.includes(task.id)) ?? [];
-  return (
-    <Dialog title={`Review ${cardLabel(card, board.planningDate).toLowerCase()}`} onClose={() => open(null)}>
-      {left.length === 0 && <p>That is everything on this card.</p>}
-      <ul className="review">
-        {left.map((task) => (
-          <ReviewItem key={task.id} task={task} onKept={() => setAnswered((ids) => [...ids, task.id])} />
-        ))}
-      </ul>
-    </Dialog>
   );
 }

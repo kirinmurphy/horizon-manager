@@ -1,4 +1,4 @@
-import type { Blocker, CardKind, CardRef, Delay, HistoryEvent, Task } from "./api.ts";
+import type { AnnualKind, Blocker, Board, Delay, Home, HistoryEvent, ListKind, Task, TopicRow } from "./api.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -10,10 +10,6 @@ function parse(date: string): Date {
 
 export function addDays(date: string, days: number): string {
   return new Date(parse(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
-}
-
-function mondayOf(date: string): string {
-  return addDays(date, -((parse(date).getUTCDay() + 6) % 7));
 }
 
 /** The date of the next Friday after `date`. */
@@ -42,79 +38,36 @@ export function monthName(month: number): string {
   return format(`2000-${String(month).padStart(2, "0")}-01`, { month: "long" });
 }
 
-export function cardKey(card: CardRef): string {
-  return card.kind === "someday" ? "someday" : `${card.kind}:${card.period}`;
+export const LIST_NAMES: Record<ListKind, string> = { now: "Now", soon: "Soon", eventually: "Eventually" };
+
+/** Names a home in the page, as history does. */
+export function homeKey(home: Home): string {
+  return home.kind === "topic" ? `topic:${home.topicId}` : home.kind;
 }
 
-/** The card of one kind that covers `date`. */
-export function cardOn(kind: CardKind, date: string): CardRef {
-  switch (kind) {
-    case "someday":
-      return { kind };
-    case "day":
-      return { kind, period: date };
-    case "week":
-      return { kind, period: mondayOf(date) };
-    case "month":
-      return { kind, period: `${date.slice(0, 7)}-01` };
-  }
+export function parseHome(key: string): Home {
+  const [kind, topicId] = key.split(":");
+  return { kind: kind as Home["kind"], topicId };
 }
 
-export function parseCard(key: string): CardRef {
-  const [kind, period] = key.split(":");
-  return { kind: kind as CardRef["kind"], period };
+/** Whether a task is shown in a list because the owner put it there. */
+export function isIn(task: Task, home: Home): boolean {
+  return homeKey(task.home) === homeKey(home) || (home.kind === "now" && task.inNow === true);
 }
 
-export function cardLabel(card: CardRef, today: string): string {
-  const period = card.period ?? "";
-  switch (card.kind) {
-    case "someday":
-      return "Someday";
-    case "day":
-      return dateLabel(period, today);
-    case "week": {
-      const current = mondayOf(today);
-      if (period === current) return "This Week";
-      if (period === addDays(current, 7)) return "Next Week";
-      if (period === addDays(current, -7)) return "Last Week";
-      return `Week of ${format(period, { month: "short", day: "numeric" })}`;
-    }
-    case "month":
-      if (period.slice(0, 7) === today.slice(0, 7)) return "This Month";
-      return format(period, { month: "long", year: "numeric" });
-  }
+/** A list or a topic in use, by name. */
+export function homeName(home: Home, board: Board): string {
+  if (home.kind !== "topic") return LIST_NAMES[home.kind];
+  return topicsOf(board).find((topic) => topic.id === home.topicId)?.name ?? "a topic";
 }
 
-/** The dates a card covers, shown under its name. */
-export function cardDates(card: CardRef): string {
-  const period = card.period ?? "";
-  switch (card.kind) {
-    case "someday":
-      return "No date";
-    case "day":
-      return format(period, { weekday: "short", month: "short", day: "numeric" });
-    case "week":
-      return `${format(period, { month: "short", day: "numeric" })} – ${format(addDays(period, 6), { month: "short", day: "numeric" })}`;
-    case "month":
-      return format(period, { month: "long", year: "numeric" });
-  }
+export function topicsOf(board: Board): TopicRow[] {
+  return board.lists.flatMap((list) => list.topics);
 }
 
-/** The card one period earlier or later. */
-export function stepCard(card: CardRef, by: 1 | -1): CardRef {
-  const period = card.period ?? "";
-  if (card.kind === "day") return { ...card, period: addDays(period, by) };
-  if (card.kind === "week") return { ...card, period: addDays(period, 7 * by) };
-  const date = parse(period);
-  date.setUTCMonth(date.getUTCMonth() + by);
-  return { ...card, period: date.toISOString().slice(0, 10) };
-}
-
-/** The card named as briefly as a row allows: a day of the coming week by its weekday. */
-export function briefCardLabel(card: CardRef, today: string): string {
-  const period = card.period ?? "";
-  if (card.kind === "day" && period > addDays(today, 1) && period < addDays(today, 7)) return format(period, { weekday: "short" });
-  return cardLabel(card, today);
+/** The list or topic a task lives in. */
+export function homeLabel(task: Task): string {
+  return task.home.kind === "topic" ? (task.topic ?? "a topic") : LIST_NAMES[task.home.kind];
 }
 
 export interface Due {
@@ -124,7 +77,7 @@ export interface Due {
   exact: string;
   /** Close enough to highlight, or past. */
   near: boolean;
-  /** Past, or planned for later than its deadline. */
+  /** Past. */
   urgent: boolean;
 }
 
@@ -148,13 +101,19 @@ export function dueOf(task: Task, now: number, zone: string): Due | null {
   }
   const soon = left !== null && (days === 0 || left < NEAR_MS);
   const when = !soon ? dayName(task.deadline, days, today) : left < MINUTE_MS ? "now" : `in ${duration(left)}`;
-  const conflict = task.deadlineState === "conflict";
-  const plan = task.card.kind === "someday" ? "still in Someday" : "planned later";
-  return { text: conflict ? `Due ${when}, ${plan}` : `Due ${when}`, exact, near: soon || days === 0, urgent: conflict };
+  return { text: `Due ${when}`, exact, near: soon || days === 0, urgent: false };
+}
+
+/** A date worked out from a task that waits, never called a deadline. */
+export function neededLabel(task: Task, today: string): { text: string; urgent: boolean } | null {
+  if (!task.needed) return null;
+  const { date, forText } = task.needed;
+  const late = date < today;
+  return { text: `${late ? "Late, needed" : "Needed"} by ${dayLabel(date, today)} for ${forText}`, urgent: late };
 }
 
 /** Whether a task stands out: the owner highlighted it, or its deadline is close
- * or past. The service orders cards by the same rule. */
+ * or past. The service orders lists by the same rule. */
 export function isHighlighted(task: Task, now: number, zone: string): boolean {
   return task.circled || (dueOf(task, now, zone)?.near ?? false);
 }
@@ -165,6 +124,11 @@ function duration(ms: number): string {
   if (minutes < 60) return `${minutes}m`;
   if (minutes >= 120) return `${Math.floor(minutes / 60)}h`;
   return minutes === 60 ? "1h" : `1h ${minutes - 60}m`;
+}
+
+/** A date within a sentence, such as "tomorrow", "Friday" or "Mar 10". */
+export function dayLabel(date: string, today: string): string {
+  return dayName(date, (parse(date).getTime() - parse(today).getTime()) / DAY_MS, today);
 }
 
 /** A date within a sentence, by its weekday when that is less than a week away. */
@@ -198,11 +162,23 @@ export function instantLabel(instant: string, zone: string): string {
 
 export function blockerLabel(blocker: Blocker, zone: string): string {
   if (blocker.kind === "external") return `Waiting for ${blocker.text}`;
-  if (blocker.releaseAt) return `Ready ${instantLabel(blocker.releaseAt, zone)}, after ${blocker.text}`;
+  if (blocker.asks) return `Did “${blocker.text}” come through?`;
+  if (blocker.asksAt) return `Waits after ${blocker.text}. Horizon asks ${instantLabel(blocker.asksAt, zone)}`;
   const delay = delayLabel(blocker.delay);
   return `Waits for ${blocker.text}${delay && `, then ${delay}`}`;
 }
 
+const ANNUAL: Record<AnnualKind, (name: string) => string> = {
+  birthday: (name) => `${name}’s birthday`,
+  anniversary: (name) => `${name}’s anniversary`,
+  other: (name) => name,
+};
+
+export function annualLabel(kind: AnnualKind, name: string): string {
+  return ANNUAL[kind](name);
+}
+
+/** Every action that history can hold, with those of earlier versions. */
 const ACTIONS: Record<string, string> = {
   created: "Created",
   imported: "Imported from the earlier planner",
@@ -211,7 +187,11 @@ const ACTIONS: Record<string, string> = {
   completed: "Completed",
   completion_undone: "Undid the completion",
   reopened: "Reopened",
+  converted: "Moved from its card to the new lists:",
   moved: "Moved",
+  put_in_now: "Put in Now",
+  taken_from_now: "Taken out of Now",
+  left_now: "Left Now because it has to wait",
   move_undone: "Undid the move",
   deferred: "Deferred",
   deadline_moved: "Moved because of its deadline",
@@ -225,6 +205,9 @@ const ACTIONS: Record<string, string> = {
   unlinked: "Removed a prerequisite link",
   delay_changed: "Changed a delay",
   delay_expired: "A delay ended",
+  wait_ended: "Said that a wait is over",
+  wait_end_undone: "Undid ending a wait",
+  more_time: "Gave a wait more time",
   prerequisite_removed: "A prerequisite was removed",
   blocked: "Started waiting",
   unlocked: "Became available",
@@ -238,15 +221,41 @@ const ACTIONS: Record<string, string> = {
   restored: "Restored",
 };
 
-export function historyLabel(event: HistoryEvent, today: string): string {
+/** The owner's name for each field of an edit. */
+const FIELDS: Record<string, string> = { text: "the text", note: "the note", project: "the project" };
+
+/** `topics` holds the current names of the topics that history knows by ID. */
+export function historyLabel(event: HistoryEvent, today: string, topics: Record<string, string>): string {
   let text = ACTIONS[event.action] ?? event.action;
-  const from = event.from && cardLabel(parseCard(event.from), today);
-  const to = event.to && cardLabel(parseCard(event.to), today);
+  const from = event.from && placeLabel(event.from, today, topics);
+  const to = event.to && placeLabel(event.to, today, topics);
   if (from && to && from !== to) text += ` from ${from} to ${to}`;
-  else if (to) text += ` on ${to}`;
+  else if (to && !from) text += ` in ${to}`;
   if (event.action === "reviewed") text += `: ${String(event.data?.outcome)}`;
+  if (event.action === "edited" && Array.isArray(event.data?.fields)) {
+    text += ` ${event.data.fields.map((field) => FIELDS[String(field)] ?? String(field)).join(" and ")}`;
+  }
   if (event.action === "deadline_changed") {
     text += ` from ${String(event.data?.from || "none")} to ${String(event.data?.to || "none")}`;
   }
   return text;
+}
+
+/** Names a place in history: a list, a topic, or a dated card of an earlier version. */
+function placeLabel(place: string, today: string, topics: Record<string, string>): string {
+  const [kind = "", detail = ""] = place.split(":");
+  switch (kind) {
+    case "topic":
+      return topics[detail] ?? "a deleted topic";
+    case "someday":
+      return "Someday";
+    case "day":
+      return dateLabel(detail, today);
+    case "week":
+      return `the week of ${format(detail, { month: "short", day: "numeric", year: "numeric" })}`;
+    case "month":
+      return format(detail, { month: "long", year: "numeric" });
+    default:
+      return LIST_NAMES[kind as ListKind] ?? place;
+  }
 }

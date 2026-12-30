@@ -18,8 +18,7 @@ export function Messages() {
 }
 
 function Connection() {
-  const { board, offline, unsaved, refresh, retry, discard } = usePlanner();
-  const today = board.cards[0].card;
+  const { offline, unsaved, refresh, retry, discard } = usePlanner();
   if (!offline && unsaved.length === 0) return null;
   return (
     <aside className="connection" role="alert">
@@ -51,12 +50,12 @@ function Connection() {
                       void retry({
                         id: item.id,
                         made: item.made,
-                        label: `Add “${item.command.text}” to Today`,
-                        command: { type: "create", text: item.command.text, card: today },
+                        label: `Add “${item.command.text}” to Now`,
+                        command: { type: "create", text: item.command.text, home: { kind: "now" } },
                       })
                     }
                   >
-                    Add to Today
+                    Add to Now
                   </ActionButton>
                 )}{" "}
                 <ActionButton type="button" onClick={() => discard(item)}>

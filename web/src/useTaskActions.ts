@@ -1,63 +1,88 @@
-import type { CardRef, CardView, Command, Task } from "./api.ts";
-import { cardLabel } from "./labels.ts";
+import type { Command, Home, ListView, Task } from "./api.ts";
+import { homeName } from "./labels.ts";
+import type { Place } from "./order.ts";
 import { usePlanner, type Outcome } from "./usePlanner.ts";
 
-/** The actions that rows, menus and Today's reminders share. Each sends the
+interface MoveOptions {
+  /** False takes a task that goes to a topic out of Now. */
+  inNow?: boolean;
+  /** The name of a topic to create for the task. */
+  newTopic?: string;
+}
+
+/** The actions that rows, menus and Now's reminders share. Each sends the
  * revision of the task the owner was looking at. */
 export function useTaskActions() {
   const { board, act, notify } = usePlanner();
-  const today = board.planningDate;
 
   const on = (task: Task, command: Command, label: string, onSaved?: () => void): Promise<Outcome> =>
     act({ taskId: task.id, rev: task.rev, ...command }, label, onSaved);
 
-  /** Undoes from the version the change gave the task, so that a later change on
-   * another device is asked about first. */
-  const undo = (task: Task, outcome: Outcome & { state: "saved" }, command: Command, label: string) =>
-    on({ ...task, rev: outcome.rev ?? task.rev }, command, label);
-
-  const move = (task: Task, card: CardRef) =>
-    on(task, { type: "move", card }, `Move “${task.text}” to ${cardLabel(card, today)}`);
+  /** Carries out a change and offers to undo it. The undo starts from the version
+   * the change gave the task, so that a later change on another device is asked
+   * about first. */
+  const undoable = async (task: Task, change: { command: Command; label: string; done: string }, undo: (actionId: string) => Command) => {
+    const outcome = await on(task, change.command, change.label);
+    if (outcome.state === "saved") {
+      notify({
+        text: change.done,
+        taskId: task.id,
+        undo: () => on({ ...task, rev: outcome.rev ?? task.rev }, undo(outcome.actionId), `Undo: ${change.done}`),
+      });
+    }
+    return outcome;
+  };
+  const undoMove = (undoActionId: string): Command => ({ type: "undo_move", undoActionId });
 
   return {
     on,
 
-    complete: async (task: Task) => {
-      const outcome = await on(task, { type: "complete" }, `Complete “${task.text}”`);
-      if (outcome.state === "saved") {
-        notify({ text: `Completed “${task.text}”`, taskId: task.id, undo: () => undo(task, outcome, { type: "reopen", undo: true }, `Undo completing “${task.text}”`) });
-      }
-      return outcome;
-    },
+    complete: (task: Task) =>
+      undoable(
+        task,
+        { command: { type: "complete" }, label: `Complete “${task.text}”`, done: `Completed “${task.text}”` },
+        () => ({ type: "reopen", undo: true }),
+      ),
 
-    reopen: (task: Task, card: CardView) =>
-      on(task, { type: "reopen", undo: !card.past }, `Reopen “${task.text}”`),
+    reopen: (task: Task) =>
+      on(task, { type: "reopen", undo: task.completedOn === board.planningDate }, `Reopen “${task.text}”`),
 
     highlight: (task: Task) =>
       on(task, { type: "mark", circled: !task.circled }, `${task.circled ? "Remove the highlight from" : "Highlight"} “${task.text}”`),
 
-    move,
-
-    /** Moves a task to a card that is out of view, so it says where the task went. */
-    moveAway: async (task: Task, card: CardRef) => {
-      const outcome = await move(task, card);
-      if (outcome.state === "saved") {
-        notify({
-          text: `Moved “${task.text}” to ${cardLabel(card, today)}`,
-          undo: () => undo(task, outcome, { type: "undo_move", undoActionId: outcome.actionId }, `Undo moving “${task.text}”`),
-        });
-      }
+    move: (task: Task, home: Home, { inNow, newTopic }: MoveOptions = {}) => {
+      const to = newTopic ?? homeName(home, board);
+      return undoable(
+        task,
+        { command: { type: "move", home, inNow, name: newTopic }, label: `Move “${task.text}” to ${to}`, done: `Moved “${task.text}” to ${to}` },
+        undoMove,
+      );
     },
 
-    place: (task: Task, card: CardView, { beforeId, circled }: Place) =>
-      act(
-        { type: "reorder", taskId: task.id, cardRev: card.rev, beforeId: beforeId ?? undefined, circled },
-        `Reorder “${task.text}” on ${cardLabel(card.card, today)}`,
+    /** Leaves a topic's task in its topic only. */
+    takeOutOfNow: (task: Task) =>
+      undoable(
+        task,
+        { command: { type: "move", home: task.home, inNow: false }, label: `Take “${task.text}” out of Now`, done: `Took “${task.text}” out of Now` },
+        undoMove,
       ),
 
-    remove: async (task: Task, viaReview = false) => {
-      const command: Command = viaReview ? { type: "review", choice: "remove" } : { type: "remove" };
-      const outcome = await on(task, command, `Remove “${task.text}”`);
+    /** Says that what a finished task led to has come. */
+    endWait: (task: Task, linkId: string, prereqText: string) =>
+      undoable(
+        task,
+        { command: { type: "end_wait", linkId }, label: `“${prereqText}” came through`, done: `“${prereqText}” came through` },
+        () => ({ type: "end_wait", linkId, undo: true }),
+      ),
+
+    place: (task: Task, list: ListView, { beforeId, circled }: Place) =>
+      act(
+        { type: "reorder", taskId: task.id, home: list.home, listRev: list.rev, beforeId: beforeId ?? undefined, circled },
+        `Reorder “${task.text}” in ${homeName(list.home, board)}`,
+      ),
+
+    remove: async (task: Task) => {
+      const outcome = await on(task, { type: "remove" }, `Remove “${task.text}”`);
       if (outcome.state === "saved") {
         notify({
           text: `Removed “${task.text}”`,
@@ -68,54 +93,4 @@ export function useTaskActions() {
       return outcome;
     },
   };
-}
-
-/** A place in a card's order. */
-export interface Place {
-  /** The task to go before, or null to go last. */
-  beforeId: string | null;
-  /** Set when the task must gain or lose its highlight to stand there. */
-  circled?: boolean;
-}
-
-/** A card's open tasks in the order they are shown. The clock can highlight one
- * before the service sends the new order. */
-export function inShownOrder(tasks: Task[], isHighlighted: (task: Task) => boolean): Task[] {
-  return [...tasks].sort((a, b) => Number(isHighlighted(b)) - Number(isHighlighted(a)));
-}
-
-/** Where dropping a task beside another puts it, or null when it cannot go
- * there. Highlighted work always stays above the rest, so crossing that line
- * changes the highlight, which a close deadline does not allow. */
-export function dropPlace(
-  task: Task,
-  card: CardView,
-  nextTo: string,
-  side: "before" | "after",
-  isHighlighted: (task: Task) => boolean,
-): Place | null {
-  const shown = inShownOrder(card.open, isHighlighted);
-  const others = shown.filter((other) => other.id !== task.id);
-  const at = others.findIndex((other) => other.id === nextTo) + (side === "after" ? 1 : 0);
-  if (at === shown.findIndex((other) => other.id === task.id)) return null;
-  const beforeId = others[at]?.id ?? null;
-  const above = others.filter(isHighlighted).length;
-  const circled = at === above ? isHighlighted(task) : at < above;
-  if (circled === isHighlighted(task)) return { beforeId };
-  return isHighlighted({ ...task, circled }) === circled ? { beforeId, circled } : null;
-}
-
-/** Where a one-step move would put a task, or undefined when it cannot go
- * further. Highlighted work always stays above the rest. */
-export function stepTarget(
-  task: Task,
-  card: CardView,
-  by: -1 | 1,
-  isHighlighted: (task: Task) => boolean,
-): Place | undefined {
-  const shown = inShownOrder(card.open, isHighlighted);
-  const at = shown.findIndex((other) => other.id === task.id);
-  const neighbor = shown[at + by];
-  if (at < 0 || !neighbor || isHighlighted(neighbor) !== isHighlighted(task)) return undefined;
-  return { beforeId: by === -1 ? neighbor.id : (shown[at + 2]?.id ?? null) };
 }

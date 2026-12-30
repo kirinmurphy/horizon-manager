@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { api, type Birthday, type Contact } from "./api.ts";
+import { api, type Contact } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { dateLabel, monthDay, monthName } from "./labels.ts";
+import { dateLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { Confirm } from "./TaskDetails.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
@@ -16,130 +16,17 @@ export function People() {
     <Dialog title="People" onClose={() => open(null)}>
       {!people && <p className="muted">Loading…</p>}
       {people && (
-        <>
-          <section className="panel" aria-label="Birthdays">
-            <h3>Birthdays</h3>
-            <ul>
-              {people.birthdays.map((birthday) => (
-                <BirthdayRow key={birthday.id} birthday={birthday} />
-              ))}
-            </ul>
-            <BirthdayForm />
-          </section>
-          <section className="panel" aria-label="Contacts">
-            <h3>Contacts</h3>
-            <ul>
-              {people.contacts.map((contact) => (
-                <ContactRow key={contact.id} contact={contact} />
-              ))}
-            </ul>
-            <ContactForm />
-          </section>
-        </>
+        <section className="panel" aria-label="Contacts">
+          <h3>Contacts</h3>
+          <ul>
+            {people.contacts.map((contact) => (
+              <ContactRow key={contact.id} contact={contact} />
+            ))}
+          </ul>
+          <ContactForm />
+        </section>
       )}
     </Dialog>
-  );
-}
-
-function BirthdayRow({ birthday }: { birthday: Birthday }) {
-  const { act, busy } = usePlanner();
-  const [editing, setEditing] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const row = useKeptFocus<HTMLLIElement>();
-  const { id, rev, name, month, day } = birthday;
-  if (editing) {
-    return (
-      <li>
-        <BirthdayForm birthday={birthday} onDone={() => setEditing(false)} />
-      </li>
-    );
-  }
-  return (
-    <li ref={row} className="line">
-      <span>
-        {name}, {monthDay(month, day)}
-      </span>
-      <div className="choices">
-        <button type="button" className="icon" title="Edit" aria-label={`Edit ${name}’s birthday`} onClick={() => setEditing(true)}>
-          <span aria-hidden="true">✎</span>
-        </button>
-        <ActionButton
-          type="button"
-          className="icon"
-          title="Delete"
-          aria-label={`Delete ${name}’s birthday`}
-          onClick={() => setAsking(true)}
-        >
-          <span aria-hidden="true">×</span>
-        </ActionButton>
-      </div>
-      {asking && (
-        <Confirm
-          action="Delete birthday"
-          busy={busy}
-          onCancel={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            void act({ type: "delete_birthday", personId: id, rev }, `Delete the birthday of ${name}`);
-          }}
-        >
-          This cannot be undone.
-        </Confirm>
-      )}
-    </li>
-  );
-}
-
-function BirthdayForm({ birthday, onDone }: { birthday?: Birthday; onDone?: () => void }) {
-  const { act } = usePlanner();
-  // The draft stays tied to the version it started from, so that a newer one is
-  // never overwritten unseen.
-  const [rev, setRev] = useState(birthday?.rev);
-  const [name, setName] = useState(birthday?.name ?? "");
-  const [month, setMonth] = useState(birthday?.month ?? 1);
-  const [day, setDay] = useState(birthday?.day ?? 1);
-  const submit = useSubmit({ name, month, day }, () => (birthday ? onDone?.() : setName("")));
-  const save = async () => {
-    const outcome = await submit(() =>
-      act({ type: "save_birthday", personId: birthday?.id, rev, name, month, day }, `Save the birthday of ${name}`),
-    );
-    if (birthday && outcome.state === "saved") setRev(outcome.rev ?? rev);
-  };
-  return (
-    <form
-      className="inline"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <label>
-        Name
-        <input value={name} onChange={(event) => setName(event.target.value)} required />
-      </label>
-      <label className="month">
-        Month
-        <select value={month} onChange={(event) => setMonth(Number(event.target.value))}>
-          {Array.from({ length: 12 }, (_, i) => (
-            <option key={i} value={i + 1}>
-              {monthName(i + 1)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="short">
-        Day
-        <input type="number" min={1} max={31} value={day} onChange={(event) => setDay(Number(event.target.value))} required />
-      </label>
-      <ActionButton type="submit">
-        {birthday ? "Save" : "Add birthday"}
-      </ActionButton>
-      {birthday && (
-        <button type="button" onClick={onDone}>
-          Cancel
-        </button>
-      )}
-    </form>
   );
 }
 

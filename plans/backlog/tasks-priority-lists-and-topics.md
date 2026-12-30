@@ -1,0 +1,408 @@
+---
+id: t4k9w2zb
+next_action: Run /plan-promote to recheck this plan against the current code and prepare it for building.
+blocked_by: []
+depends_on: [6259697e]
+related: [1y5gy448, xk8h19n5]
+reviewed_commit: 5621427914ee32de12352631a6dece180617cb6e
+worktree:
+---
+
+# Plan by priority and topic instead of by day
+
+## Summary
+
+Horizon asks the owner to decide which day, week or month each task belongs to, and moves unfinished tasks along as time passes. The owner does not plan that way. Their lists hold what they want done sooner or later, and moving tasks between dates is work without value.
+
+This plan replaces the dated cards with three lists named for priority: **Now**, **Soon** and **Eventually**. It adds topics for goals with many tasks, such as a trip, and a fourth list, **Annually**, for birthdays and other yearly dates. Deadlines stay. Horizon uses them, and the order tasks depend on each other in, to show in Now what must be started. Any task can also hold a note with recognizable links.
+
+## Goals
+
+- A task stays where the owner put it until the owner moves it.
+- Now shows everything pressing, including tasks that live in another list.
+- A topic gathers all the tasks for one goal and shows which can be started.
+- A task that waits for another cannot be put in Now before its turn.
+- When a waiting task has a deadline, the tasks before it show when they are needed.
+- A task can hold a description or link, with an icon for the kind of link.
+- Every existing task, link, birthday, contact and history entry survives the change.
+
+## Out of scope
+
+- Planning a task for a particular day.
+- Repeats other than yearly.
+- Subtopics, a deadline for a whole topic, and notes on topics or yearly dates.
+- Previews, titles or pictures fetched from linked pages. Horizon contacts no outside service.
+- The Python planner in `horizon/`.
+
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| List | Now, Soon or Eventually |
+| Topic | A named group of tasks, shown as one row in Soon or Eventually |
+| Home | The one place a task lives: a list or a topic |
+| Waiting task | A task that cannot start because of another task or something outside Horizon |
+| Wait | Time that must pass after a task is done before the next can start, such as two weeks for a visa |
+| Needed-by date | The latest day to finish a task: its own deadline or one worked out from the tasks that wait for it |
+
+## Current state
+
+| Area | Today | Where |
+| --- | --- | --- |
+| Placement | Each task is on one card: a day, week, month or Someday | `Card` in `internal/planner/dates.go` |
+| Time passing | Unfinished tasks carry forward. The third time, Horizon asks whether to keep them | `rollover` in `internal/planner/planner.go` |
+| Deadlines | Horizon moves a task to This Week 7 days ahead and to Today 2 days ahead | `applyDeadlineRules` in `internal/planner/planner.go` |
+| Dependencies | A task can wait for other tasks, with an optional delay, or for something outside Horizon. Loops are refused. A delay ends by itself | `internal/planner/links.go` |
+| Waiting tasks | They can be put on any card, including Today. A waiting task's deadline does not affect the tasks before it | `move` in `internal/planner/actions.go` |
+| Grouping | A task has a free-text project, shown beside its text | `Project` in `internal/planner/model.go` |
+| Yearly dates | Birthdays only, in the People dialog. Reminders show only on the notice day and on the day | `internal/planner/people.go`, `web/src/People.tsx` |
+| Notes | None | |
+
+The service makes every planning decision and the web client shows the result. This plan keeps that split.
+
+## Proposed design
+
+### What the owner sees
+
+```text
+ Now 4        Soon 9        Eventually 12        Annually
+
+ Now
+   Did “Submit visa application” come through?     Yes · More time
+   DUE SOON
+     Get passport photos      Needed by Wed for Submit visa application · Brazil
+     Pay water bill           Due Friday · Soon
+   YOUR LIST
+     Find a glasses place     [map icon]
+     Learn 20 phrases         Brazil
+
+ Soon
+   TOPICS
+     Brazil                   7 to do · 2 can start · next date Wed
+   TASKS
+     Pay water bill           Due Friday
+```
+
+| List | Holds |
+| --- | --- |
+| Now | Tasks the owner put there, plus open tasks from anywhere whose needed-by date is close |
+| Soon, Eventually | Single tasks, and topics as rows above them |
+| Annually | Yearly dates, next one first |
+
+Each list and topic ends with the tasks completed there today. A topic also keeps its earlier completed tasks, folded. Settings gains a list of all completed tasks by date, because earlier day cards no longer exist to show them.
+
+### Where a task lives
+
+A task has one home. A topic task can also be **in Now** while its home stays the topic. It is one task shown twice, so completing it in either place completes it.
+
+| Action | Single task | Topic task |
+| --- | --- | --- |
+| Put in Now | Its home becomes Now | It stays in the topic and also shows in Now |
+| Take out of Now | The owner picks Soon, Eventually or a topic | It shows only in the topic |
+| Move to Soon or Eventually | Its home changes | It leaves the topic, and any place in Now |
+| Move to a topic | Its home becomes the topic. If it was in Now, it stays there too | Its topic changes |
+
+Tasks can be dragged to the Now, Soon and Eventually tabs and onto a topic row. The task menu offers the same moves, plus **New topic…**. Every move offers Undo.
+
+### Topics
+
+- Soon and Eventually each have a **New topic** button, so a topic can start empty. It can be renamed later.
+- A topic is in Soon or Eventually. Moving it takes its tasks along.
+- A topic cannot be put in Now. Only its tasks can.
+- Opening a topic row shows its tasks inside the same tab, with a way back.
+- Waiting tasks appear under the task they wait for, already unfolded.
+- A task that was waiting and no longer is shows **Ready**. The topic row counts every task that can start, whether or not it ever waited.
+
+When every task in a topic is done, the topic offers to archive itself. Archiving a topic that still has open tasks asks first:
+
+| Choice | Result |
+| --- | --- |
+| Keep them | They become single tasks in the topic's list. Those in Now stay in Now |
+| Remove them | They go to removed tasks. Tasks elsewhere that wait for them are asked about, as removal does today |
+
+Settings lists archived topics, to restore or delete permanently. Restoring one brings back the topic with its completed tasks. Deleting one makes the completed and removed tasks still in it single tasks whose home is Soon, and erases the topic's name.
+
+Reopening a completed task, or restoring a removed one, whose topic is archived makes it a single task in the topic's list.
+
+### Close deadlines
+
+An open task that is not waiting appears under **Due soon** in Now from seven days before its needed-by date. The number of days is a setting. The task keeps its home, which the row names. A task already in Now moves up to Due soon and is shown once.
+
+Highlighting stays as it is today: highlighted tasks come first in Your list, Soon, Eventually and topics. Due soon is ordered by date. It is worked out each time and never stored, so it cannot be dismissed: a task leaves it when it is done or its date changes.
+
+### Tasks that wait
+
+A waiting task cannot be in Now. The menu says which task or wait is in the way, and the service refuses the move. If a task in Now starts waiting, it leaves Now: a topic task returns to its topic, and a single task goes to Soon. It does not return by itself when the wait ends.
+
+A follow-up task starts in the same home as the task it follows, or in Soon when that home is Now.
+
+**A wait ends only when the owner says so.** Completing “Submit visa application” starts its two-week wait. When the time is up, Now asks whether it came through. **Yes** frees the next task. **More time** sets a new date. The owner can also say yes early from the task that waits. A link with no wait frees the next task at once.
+
+```mermaid
+stateDiagram-v2
+  Waiting: Next task waits
+  Counting: Wait is counting
+  Asking: Now asks if it came through
+  Ready: Next task is ready
+  Waiting --> Ready: first task done, no wait set
+  Waiting --> Counting: first task done, wait set
+  Counting --> Asking: time is up
+  Counting --> Ready: owner says yes early
+  Asking --> Ready: owner says yes
+  Asking --> Counting: owner gives more time
+  Counting --> Waiting: first task reopened
+  Asking --> Waiting: first task reopened
+  Ready --> Waiting: first task reopened
+```
+
+### Needed-by dates
+
+For a task A and each open task C that waits for it:
+
+```text
+needed-by(C) = the earlier of C's own deadline and any date passed back to C
+date passed back to A = needed-by(C) − the larger of (wait between A and C, 3 days)
+needed-by(A) = the earliest of A's own deadline and every date passed back to it
+```
+
+The three days leave room to do C and are a setting. A wait in hours counts as whole days, rounded up. Only open tasks that still hold something back count.
+
+Example: “Book flights” is due March 20 and waits two weeks after “Submit visa application”, which waits for “Get passport photos”.
+
+| Task | Needed by | Shows in Now from | Why |
+| --- | --- | --- | --- |
+| Book flights | March 20 | When the visa has come through, if March 13 has passed | It is waiting until then |
+| Submit visa application | March 6 | February 27, once the photos are done | 14 days before March 20 |
+| Get passport photos | March 3 | February 24 | 3 days before March 6 |
+
+A row says which task its date comes from. A date the owner set is always labeled as a deadline, and a worked-out one as “Needed by”.
+
+A waiting task is marked **At risk** when its date can no longer be met. This uses a second date, the **latest date**, worked out like the needed-by date but subtracting only the wait, never the three days. A task is at risk when today plus the longest remaining chain of waits before it is after its latest date. A wait that is counting adds the days left until it asks, including any **More time**. One that is asking adds none. In the example, “Book flights” is at risk from March 7 if the application is not submitted.
+
+| Case | Result |
+| --- | --- |
+| Several tasks must finish first | Each one that can start gets its own needed-by date |
+| One task holds up several others | The earliest date wins |
+| A task has an earlier deadline of its own | Its own deadline wins |
+| The date is close, and a counting wait or something outside Horizon is in the way | Now shows one line naming the waiting task, what it waits for and its date, with a button to say it arrived. It shows even while other tasks are also in the way |
+| A needed-by date has passed but the waits still fit | The task shows as late, and the task after it is not at risk |
+| The task that waits is done or removed, or loses its deadline | The date it passed back disappears |
+| Two tasks would wait for each other | Refused, as today |
+| The tasks are in different topics or lists | It works the same way |
+| A prerequisite is removed | Horizon asks what to do with the tasks behind it, as today |
+
+### Annually
+
+Each entry has a name, a month and day, a type (birthday, anniversary or other) and an optional notice period. Without one, the existing setting applies, which is two days by default.
+
+A reminder shows in Now from the notice day until it is checked off or the day ends. Today, birthday reminders show only on two separate days, so an owner who does not open Horizon on the notice day misses it. Checking an entry off settles this year only. February 29 keeps showing on February 28 in other years.
+
+Entries are not tasks: they cannot be moved, wait for anything or appear in a topic. The People dialog keeps contacts only.
+
+### Notes and links
+
+A note is plain text of up to 5,000 characters in the task's details. Web addresses in it become links that open in a new tab. The row shows an icon for each of the first three links, which opens it, or a note icon when there are none.
+
+| Kind | Recognized by address |
+| --- | --- |
+| Google Maps | `maps.google.*`, `google.*/maps`, `maps.app.goo.gl`, `goo.gl/maps` |
+| Apple Maps | `maps.apple.com`, `maps.apple` |
+| YouTube | `youtube.com`, `youtu.be` |
+| Instagram | `instagram.com` |
+| Any other page | Any other `http` or `https` address |
+
+The client recognizes links from one table, so adding a kind is one entry. Only `http` and `https` become links. Icons ship with the app, and links use `rel="noopener noreferrer"`. History records that a note changed, never its text.
+
+### Data
+
+`Card{Kind, Period}` becomes `Home{Kind, TopicID}`, where the kind is `now`, `soon`, `eventually` or `topic`.
+
+```mermaid
+erDiagram
+  TOPIC ||--o{ TASK : "is home to"
+  TASK ||--o{ LINK : "waits through"
+  TASK ||--o{ CONDITION : "waits for outside"
+  TOPIC {
+    text name
+    text list "soon or eventually"
+    int position
+    bool archived
+    int rev
+  }
+  TASK {
+    text home_kind
+    text topic_id "set only in a topic"
+    int position "order in its home"
+    bool in_now "topic tasks only"
+    int now_position "order in Now"
+    text note
+  }
+  ANNUAL {
+    text name
+    text kind
+    int month
+    int day
+    int notice_days "empty uses the setting"
+    text settled_for
+    int rev
+  }
+  LINK {
+    text delay "the wait"
+    text ask_on "set by More time"
+    bool released "set by the owner's yes, or at once with no wait"
+  }
+```
+
+`ask_on` replaces the date worked out from the wait. Changing the time zone must not overwrite it. Reopening the first task or changing the wait clears it.
+
+Needed-by and latest dates, Due soon, Ready and At risk are worked out from this data in a new file, `internal/planner/schedule.go`. None is stored.
+
+Removed with the dated cards: carrying forward, the “keep this?” questions, reviews of a week or month, date-based card stepping, “Moved from here” notes, automatic moves, and the project field. Their code, columns, styles and tests go too.
+
+| Address | Change |
+| --- | --- |
+| `GET /api/board` | Returns Now, Soon and Eventually, their topic rows, and what needs attention |
+| `GET /api/topics/{id}`, `GET /api/annual`, `GET /api/completed` | New |
+| `GET /api/archive` | Also returns archived topics |
+| `GET /api/people` | Returns contacts only |
+| `GET /api/card` | Removed |
+| `GET /api/export` | Carries the new records. Its format name becomes `horizon-v2` |
+
+### Converting existing data
+
+The next schema steps in `internal/store/schema.go` convert the owner's database when the new version first opens it. Horizon already makes a backup before any upgrade and applies the steps in one transaction.
+
+Today each step is SQL text. The conversion needs the current time for history entries and must match project names in any alphabet, which SQLite's `lower()` cannot do. A step can therefore also be a Go function that receives the transaction and the current time. `migrate` takes that time from each caller, including `RestoreTo`, which recovers a backup without an open store. It compares cards with the stored `last_date`, the latest planning day Horizon processed.
+
+| Existing record | Becomes |
+| --- | --- |
+| Open task on today, tomorrow, any day of this week, this week, or an earlier card | Now |
+| Open task on a later day | Soon. If it has no deadline, that day becomes its deadline, so the date is not lost |
+| Open task on a later week, this month or a later month | Soon |
+| Open task on Someday | Eventually |
+| Open task that is waiting and would go to Now | Soon |
+| Each different project name, ignoring case | A topic holding its tasks. Tasks that would go to Now are also marked in Now. The topic goes in Eventually when all its open tasks were on Someday, otherwise in Soon. With no open task, it is archived |
+| Completed or removed task | The home its card would give it, with its dates unchanged |
+| Wait still counting | Unchanged, but it now asks instead of ending by itself |
+| Birthday | A yearly date of type birthday |
+| Settings | The This Week number becomes the Due soon number, and the Today number is dropped. The birthday number becomes the yearly default. The allowance between dependent tasks is written as 3 |
+| Saved undo of a task's last move | Cleared, because the old card no longer exists |
+
+Every converted task and yearly date gets a new revision, so that a page opened before the update cannot change it unseen. Every converted task also gets a history entry with its old card and new home. Old history keeps its card names, so labels for them stay in the history view only.
+
+`internal/legacy` imports the Python planner's lists by the same mapping. `--place my-list=soon` or `=eventually` chooses where a project list's topic goes.
+
+### Decisions
+
+| Decision | Alternative | Reason |
+| --- | --- | --- |
+| User decision: close deadlines show in Now without changing the task's home | Move the task to Now, or only raise it in its own list | Nothing changes lists by itself, and Now is complete |
+| User decision: topics are rows in Soon or Eventually | A top-level tab for each topic | The tabs do not grow, and a topic's list shows how soon it matters |
+| User decision: Annually is a fourth list | A Birthdays topic fixed in Soon | A date ten months away is not soon, and anniversaries and renewals fit too |
+| User decision: a finished wait asks before freeing the next task | End by itself, or choose for each wait | An estimate is not an arrival |
+| Worked out while planning: the gap is the larger of the wait and three days | Add them together | A two-week wait before March 20 gives March 6, the date shown to the owner |
+| Worked out while planning: project names become topics | Keep both | Two ways to group the same tasks would compete |
+| Worked out while planning: yearly reminders stay until checked off or the day ends | Show on two days only | A 30-day notice seen on one day is easily missed |
+
+## Implementation plan
+
+Notes come first because they depend on nothing else. The browser tests for dated cards fail from step 2 until step 4 is finished.
+
+### 1. Notes and links
+
+- [ ] Add the note to the task, its schema step, `edit`, the export and the conflict comparison in `web/src/Questions.tsx`.
+- [ ] Add link recognition in `web/src/links.ts` with icons, and show notes in the details and on rows.
+
+### 2. Lists, topics and conversion
+
+- [ ] Replace `Card` with `Home`, add topics and their actions, and remove the dated rules from `internal/planner`.
+- [ ] Let a schema step be a Go function, then add the conversion. Test it with made-up records written as SQL text into a database at the current schema.
+- [ ] Rework `TestUpgradeFromEveryOlderSchemaKeepsEverything`, which undoes each step with SQL. A conversion cannot be undone that way.
+- [ ] Add topics to the revision lists in `State.Revs` and `prepareRestore`, so that restoring a backup works and old pages cannot match restored topics.
+- [ ] Update storage, history, export and the API addresses.
+
+### 3. Waiting and dates
+
+- [ ] Keep waiting tasks out of Now, for moves, new links, reopened tasks and undone removals.
+- [ ] Make waits end only on the owner's answer, with “Yes” and “More time”. This includes `rescheduleDayDelays`, which must keep a date set by “More time”, and `reattach`, which must not free a task whose wait was never answered.
+- [ ] Add needed-by dates, Due soon, Ready and At risk in `internal/planner/schedule.go`.
+
+### 4. Screens
+
+- [ ] Replace the tabs and card panel with the lists, topic rows and topic view, on phone and desktop.
+- [ ] Update the task menu, details, dragging, attention lines and settings.
+- [ ] Add completed tasks and archived topics to Settings.
+
+### 5. Yearly dates
+
+- [ ] Turn birthdays into yearly dates in the planner, storage and API, including the revision lists in `State.Revs` and `prepareRestore`.
+- [ ] Add the Annually tab, and leave contacts in People.
+
+### 6. Import and documentation
+
+- [ ] Update `internal/legacy` and the `--place` option in `cmd/horizon/main.go`.
+- [ ] Update `README.md`, and remove code, styles and tests that nothing uses.
+
+## Validation
+
+All tests use made-up tasks, disposable directories and a clock they control. None contacts port 8790, which serves the owner's real tasks.
+
+| Behavior | Checked in |
+| --- | --- |
+| Every row of the conversion table, including on a Sunday, and with a project spelled two ways | `internal/store` |
+| Converting keeps the number of tasks, links, conditions, birthdays, contacts and earlier history entries | `internal/store` |
+| A failed conversion leaves the old database usable, and restoring an older backup converts it | `internal/store` |
+| Nothing changes home when days, weeks and months pass | `internal/store` |
+| The March example gives the dates in its table and is at risk from March 7, not March 6 | `internal/planner` |
+| Every row of the needed-by case table | `internal/planner` |
+| For A → B → C with no waits and C due March 20, nothing is at risk on March 18 | `internal/planner` |
+| A waiting task cannot reach Now through a move, a drag, a new task, an undo or a reopened prerequisite | `internal/store` |
+| A wait asks when its time is up, after the Mac was off, and never ends by itself, also after a time zone change or an undone removal. A date set by “More time” survives both | `internal/store` |
+| Deleting a topic, and reopening or restoring a task from an archived one | `internal/store` |
+| Archiving a topic with open tasks, both choices, including a task elsewhere that waits for one of them | `internal/store` |
+| Yearly reminders: notice period, checked off, missed, across New Year, February 29 | `internal/store` |
+| Each link kind, a lookalike such as `notyoutube.com`, `javascript:` text, and punctuation after an address | `web/src/links.test.ts` |
+| Use on a phone and a desktop: add, put in Now from a topic, complete in either place, drag to a tab and to a topic, and undo | `web/e2e` |
+| A stale edit to a topic or note on a second device is shown before it is saved over | `web/e2e` |
+| Rows fit a phone, with controls large enough to tap and readable in light and dark | `web/e2e` |
+| Opening the app and a task with links sends nothing outside Horizon | `web/e2e/private-app.spec.ts` |
+
+- [ ] `scripts/check.sh` and both GitHub checks pass.
+- [ ] A search finds no remaining use of the removed rules, columns, styles or addresses.
+
+## Post-merge checks
+
+- [ ] The owner's real tasks were converted. Open `http://localhost:8790` after the installed copy is updated. Expected: tasks from today and this week are in Now, project names are topics, birthdays are in Annually, and Settings lists a backup made before the upgrade. Needs the merge: the installed copy is built only from merged code. Needs a person: only the owner can recognize their real tasks.
+
+## Documentation impact
+
+`README.md` is the only reader-facing document.
+
+| Section | Change |
+| --- | --- |
+| Use it every day | Rewritten for lists, topics, Annually, waits, needed-by dates and notes |
+| Privacy | Says notes are stored like task text, and that opening a link contacts that site |
+| Move from the Python planner | New list mapping and `--place` values |
+| Develop v1 | No change expected. Recheck the commands |
+
+## Risks
+
+| Risk | Response |
+| --- | --- |
+| The conversion runs on real tasks without the owner present, if “Update the installed Horizon automatically after a merge” (1y5gy448) lands first | The backup, the single transaction and conversion tests on records in the current format. That plan also restores the data when an update fails |
+| The conversion puts some tasks in the wrong list | Nothing is deleted, the old card is in each task's history, and moving a task is one action |
+| Now fills up, because all of this week goes there | The owner sorts it once. Nothing is added later except by the owner or a close date |
+| A page left open during the update still runs the old client | It is likely to stop working at its next refresh, within 30 seconds, and needs a reload. Until then, new revisions refuse its changes to converted tasks |
+| Going back to the old version | It refuses the new database. The backup made before the upgrade must be restored with it, within the 30 days Horizon keeps it |
+
+## Related plans
+
+| Plan | Relationship |
+| --- | --- |
+| Horizon v1 on phone and desktop (6259697e) | Completed. This plan replaces its dated cards |
+| Update the installed Horizon automatically after a merge (1y5gy448) | In progress. Neither waits for the other. See Risks |
+| Add and complete tasks offline on iPhone (xk8h19n5) | Not started. Its questions about cards and midnight need rechecking after this plan |
+
+## Open questions
+
+None.

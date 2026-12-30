@@ -139,7 +139,7 @@ Highlighting stays as it is today: highlighted tasks come first in every list an
 
 ### Tasks that wait
 
-A waiting task cannot be in Next. The menu says which task or wait is in the way, and the service refuses the move. If a task in Next starts waiting, it leaves Next and shows only in its topic, or goes to Soon when it has none. The form that links it says so first. It does not return by itself when the wait ends.
+A waiting task cannot be in Next. The menu says which task or wait is in the way, and the service refuses the move. If a task in Next starts waiting, it leaves Next and shows only in its topic, or goes to Soon when it has none. A task without a topic, in Next or Soon, that is linked to wait for an unfinished one in Eventually goes to Eventually. The form that links them says so first. Later moves of either task move only that one, and putting back a link moves nothing. It does not return by itself when the wait ends.
 
 **Linking can put tasks in one topic.** It never makes a topic unless the owner asks for one by name:
 
@@ -147,7 +147,7 @@ A waiting task cannot be in Next. The menu says which task or wait is in the way
 | --- | --- |
 | Both in topics | They stay where they are |
 | One in a topic | The other joins it, with every single task linked around it |
-| Neither in a topic | They stay where they are. The owner can choose to make a topic for them and name it. It takes the place of the first task. It is in Eventually only when all of them were, otherwise in Soon |
+| Neither in a topic | They stay where they are, except that the one that waits can have to leave Next or Soon, as above. The owner can choose to make a topic for them and name it. It takes the place of the first task. It is in Eventually only when all of them were, otherwise in Soon |
 
 A task in Next that can start stays there too. Stopping a wait leaves the topic as it is. A task taken out of its topic that still waits is a row at the end of its list, with its checkbox off.
 
@@ -478,6 +478,7 @@ Made while building. Each could be changed later without converting data again, 
 | User decision, 2026-12-30: linking makes no topic by itself; the owner is asked, and names it. This replaces the automatic topic in the row above | Keep a topic named after the last task | That name made no sense for a task that only happens to come last |
 | User decision, 2026-12-30: the first list is called Next. Its stored name stays `now`, so saved data and the export do not change | Rename the stored name too | Only what the owner reads had to change |
 | User decision, 2026-12-30: completed tasks, removed tasks and archived topics are in their own popup, the Archive, opened from the header. This replaces what the plan says about finding them in Settings | Keep them in Settings | They are the owner's work, not settings |
+| User decision, 2026-12-30: a task linked to wait for one in Eventually moves there, and the form says so first | Keep it in Soon; refuse such links | Soon does not fill with tasks behind one that was put off, and finding out that something else comes first is normal |
 | User decision, 2026-12-30: the count of waiting tasks reads “2 waiting” and opens a popup of every task linked to that one, in any list and either direction. A topic's badge opens the topic in place. This replaces the plain count below | A count that only informs | Linked tasks can be in several lists, and this shows them together without making a topic |
 | User decision, 2026-12-30: only a task without a topic shows how many tasks wait for it, and links in a note are a plain icon beside the name. Neither is a button | A count on every task; a badge with the number of links | A topic shows what waits, and a badge that opens the task does what the row does |
 | User decision, 2026-12-30: no task is nested under another. Every waiting task is a row at the end of its list or topic, with a dashed checkbox and what it waits for. | Keep nesting inside topics | Two looks for one thing, and deep chains read badly when nested |
@@ -570,6 +571,7 @@ None.
 - [x] Owner: the count should read “2 waiting” and open the full set of linked tasks in a popup, as a topic does — fixed (60b3a9d)
 - [x] Owner: a topic's badge should open the topic, as its row does — fixed (60b3a9d)
 - [x] Owner: linking a task in Next to one that must come first moves it without saying so — fixed (60b3a9d): the form says where it goes
+- [x] Owner: a task linked to wait for one in Eventually should move there, and the form should say so — fixed (dee04b3)
 
 ### Verification
 
@@ -626,3 +628,5 @@ None.
 - Tweaks at 468e9f0: web unit (51) and browser (156, in Chromium) tests passed on the owner's Mac; no Go code changed. Next, Soon, a topic and a task's details were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
 - GitHub's WebKit run failed once at 468e9f0: the keyboard test of a long topic read the last row before it had scrolled into view. The test now waits for that (8e76f08), and still fails without the scroll rule. GitHub checks passed at 8e76f08, including browser tests in WebKit.
 - Tweaks at 60b3a9d: Go, web unit (51) and browser (157, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and the linked tasks were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
+- GitHub checks passed at 60b3a9d, including browser tests in WebKit.
+- Tweaks at dee04b3: Go, web unit (51) and browser (158, in Chromium) tests passed on the owner's Mac. The link form was looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.

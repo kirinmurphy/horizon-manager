@@ -536,8 +536,12 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - [x] An import copied the source before it held the directory — fixed in review (ef201ee)
 - [x] Two changed behaviors had no test: the offline warning after an old answer, and recovery holding its directory — added in review (217d7c6, ef201ee)
 - [x] A form took an edit that could not be saved for saved, so discarding it lost the wording still on screen — fixed in review (0929396)
-- [x] Retrying an unsaved edit put old wording back over a newer saved one — fixed in review (0929396)
+- [x] Retrying an unsaved edit put old wording back over a newer saved one — fixed in review (0929396) only where the newer edit covered every field; the rest is below
 - [x] Saving a task discarded a date or wait typed in the same dialog — fixed in review (0929396)
+- [ ] Retrying an unsaved edit still puts back an old value when a newer saved edit covers only some of its fields (`web/src/replaces.ts`)
+- [ ] Retrying "Remind me" for a contact undoes a rename saved since, because the switch also sends the name (`web/src/People.tsx`)
+- [ ] Retrying an unsaved check-in date or wait puts it back over a newer saved one (`web/src/replaces.ts`)
+- [ ] The task form says a date or wait is not saved when it was only opened, or was changed back (`web/src/TaskDetails.tsx`)
 
 ### Verification
 
@@ -564,6 +568,7 @@ V1 renders no Markdown. None of these holds up v1 or removing the Python planner
 - Validation pass 10 at 217d7c6 (fresh-context subagent): 0 blocking, 1 actionable, 2 notes. All were fixed at 0929396, notes included. With 0 blocking after pass 8, the soft pass limit ended the loop here, so no validation pass covered those last fixes. All 103 browser tests and 11 unit tests passed on them.
 - GitHub CI at 0929396: `scripts/check.sh` and the browser tests in WebKit both passed.
 - At the owner's request on 2026-12-29, the copy they use every day was updated from 8261cf9 to 0929396, so the owner's checks under Not tested run on the reviewed version. A backup was taken first. Every stored table was identical before and after the restart (17 tasks, 31 history entries). The earlier program is kept as `~/.local/bin/horizon.8261cf9`.
+- Validation pass 11 at 0929396 (fresh-context subagent), run because the scope changed and the last fixes had no pass: 2 blocking, 2 actionable, 5 notes.
 
 ### Result
 

@@ -147,7 +147,7 @@ A waiting task cannot be in Next. The menu says which task or wait is in the way
 | One in a topic | The other joins it, with every single task linked around it |
 | Neither in a topic | They stay where they are. The owner can choose to make a topic for them and name it. It takes the place of the first task. It is in Eventually only when all of them were, otherwise in Soon |
 
-A task in Next that can start stays there too. Stopping a wait leaves the topic as it is. A task taken out of its topic that still waits shows in a folded line, such as “1 waiting”.
+A task in Next that can start stays there too. Stopping a wait leaves the topic as it is. A task taken out of its topic that still waits is a row at the end of its list, with its checkbox off.
 
 **Something needed from outside Horizon is an ordinary task**, such as “Get the estimate”. The menu's **Add a task to do first…** creates one, with an optional deadline, that the chosen task waits for.
 
@@ -476,6 +476,8 @@ Made while building. Each could be changed later without converting data again, 
 | User decision, 2026-12-30: linking makes no topic by itself; the owner is asked, and names it. This replaces the automatic topic in the row above | Keep a topic named after the last task | That name made no sense for a task that only happens to come last |
 | User decision, 2026-12-30: the first list is called Next. Its stored name stays `now`, so saved data and the export do not change | Rename the stored name too | Only what the owner reads had to change |
 | User decision, 2026-12-30: completed tasks, removed tasks and archived topics are in their own popup, the Archive, opened from the header. This replaces what the plan says about finding them in Settings | Keep them in Settings | They are the owner's work, not settings |
+| User decision, 2026-12-30: a waiting task that its list does not show under another is a row of its own after all that can start, with its checkbox off. It cannot be dragged; its menu still moves it. This replaces the folded line of waiting tasks | Keep the folded line | It was one more thing to open |
+| The count of waiting tasks stays, between the date and the topic. The owner was undecided | Drop it, and rely on the date worked out from later tasks | That date exists only when a later task has a deadline, and the count is how the waiting tasks of a task without a topic are opened |
 | A waiting task without a topic is shown below the task it waits for, on pressing the count | Always show it | Next stays short, and holds what can be started |
 | User decision, 2026-12-30: something outside Horizon is an ordinary task, not its own kind of item | Keep check-in reminders | A checkbox and a deadline already do the same |
 | User decision, 2026-12-30: each list is one flat list, without headings or a Due soon list. Topics and tasks share one order, a topic shows a ring, and it opens in a popup | Dimmed rows for waiting tasks; a restyled list | The screens were too busy. The owner approved mock-ups made from the app's own rows: rows, highlighting and folding keep the rules of the dated cards, and dark mode keeps its theme |
@@ -547,6 +549,9 @@ None.
 - [x] Owner: a little space between the line under the header and the tabs — fixed (f9f93a4)
 - [x] Owner: the logo should be only the sun, a bit bigger, in a lower header — fixed (f9f93a4)
 - [x] Owner: completed tasks, removed tasks and archived topics should be in a separate Archive popup, behind a file cabinet icon — fixed (f9f93a4)
+- [x] Owner: the browser tab and home screen icons should match the new logo — fixed (4912bbf)
+- [x] Owner: the count of waiting tasks should stand between the date and the topic — fixed (4912bbf)
+- [x] Owner: waiting tasks should be rows at the end of Soon, not a folded line, with a disabled checkbox that says what blocks them, and no dragging — fixed (4912bbf)
 
 ### Verification
 
@@ -595,3 +600,5 @@ None.
 - Tweaks at 107d099: Go, Python (85), web unit (51), browser (154, in Chromium) and updater (29) tests passed on the owner's Mac. All changed screens were looked at in light and dark, at 375, 560 and 1000 pixels wide. No validation pass has covered the changes since 51f8b0d.
 - GitHub checks passed at 05aa3f8, including browser tests in WebKit.
 - Tweaks at f9f93a4: Go, web unit (51) and browser (155, in Chromium) tests passed on the owner's Mac. Next, Soon, a topic and the Archive were looked at in light and dark. No validation pass has covered the changes since 51f8b0d.
+- GitHub checks passed at f9f93a4, including browser tests in WebKit.
+- Tweaks at 4912bbf: Go, web unit (51) and browser (155, in Chromium) tests passed on the owner's Mac. Next, Soon and a topic were looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.

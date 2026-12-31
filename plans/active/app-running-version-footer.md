@@ -1,6 +1,6 @@
 ---
 id: 7j678juq
-next_action: Give the bot account's GitHub token the Workflows permission, then rerun /plan-execute so it can push the branch and open the pull request; GitHub refuses the push because the change edits .github/workflows/check.yml.
+next_action: The version footer is built and its pull request (7) passed every check; run /plan-review to look at the footer and approve it.
 blocked_by: []
 depends_on: [t4k9w2zb]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -236,8 +236,9 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 
 ## Not tested
 
-- [ ] The version check's step works on GitHub. Push the branch, open the pull request, and read the step “Check that a changed program has a new version” in the `check` job. Expected: it prints “0.1.1 is the first numbered version.” Blocked: `git push -u origin claude/app-running-version-footer` failed with "refusing to allow a Personal Access Token to create or update workflow `.github/workflows/check.yml` without `workflow` scope"; give the bot account's token that permission to unblock it.
-- [ ] The footer's browser tests pass in WebKit. Expected: the job “Browser tests in WebKit” passes on the pull request. Blocked: `git push -u origin claude/app-running-version-footer` failed as above. Running it on this Mac instead needs a browser download, `npx playwright install webkit` in `web/`, which needs the owner's permission.
+- [x] The version check's step works on GitHub. — Verified by agent 2026-12-31 at 60af4c7: the step “Check that a changed program has a new version” on pull request 7 → passed, and printed “0.1.1 is the first numbered version.”
+- [x] The footer's browser tests pass in WebKit. — Verified by agent 2026-12-31 at 60af4c7: the job “Browser tests in WebKit” on pull request 7 → passed, with all 6 tests in `web/e2e/version.spec.ts`.
+
 - [ ] The footer reads quietly. In this branch's worktree, run `cd web && npm run build && cd .. && go build -o bin/ ./cmd/horizon && ./bin/horizon --port 8842 --data-dir <a new folder>`, open http://localhost:8842 and scroll to the end; a narrow window shows the phone layout. Expected: version and date, legible but not distracting. Needs a person: how it looks is a human judgment.
 
 ## Post-merge checks
@@ -261,12 +262,6 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 | An update that is rolled back leaves the page showing the earlier version | Correct: that is what is running |
 | The page takes the first answer as its own version. A page kept on the phone for offline use, which “Add and complete tasks offline on iPhone” (xk8h19n5) plans, could be older than that answer | Not possible today, because the page is fetched again each time it opens. If that plan adds offline opening, the page will need to carry its own version |
 
-## Open Questions
-
-- **May the bot account's GitHub token change workflow files?** GitHub refused `git push -u origin claude/app-running-version-footer` because the token lacks that permission, and this plan has to edit `.github/workflows/check.yml`. Only the owner can grant it. It blocks the push, the pull request, its checks and the move to review; everything else is done at 60af4c7.
-  - Grant it: agents can then also change workflows in later work. Recommended, because this plan and later changes to the checks need it.
-  - Push this branch once from the owner's own account: the token stays as it is, and the next workflow change stops here again.
-
 ## Decision Log
 
 | Decision | Alternatives | Why |
@@ -276,6 +271,7 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 | The version step is the last one in its job and runs even after a failure | Put it first and let the others continue after it fails | One condition on one step, and `scripts/check.sh` cannot be affected |
 | A build stamp without a commit time counts as a development build | Show a version without a date | It is not a build the update script would install, and the footer keeps its three forms |
 | The footer is its own file, `web/src/VersionFooter.tsx`, shown by `App.tsx` | Write it inside `App.tsx` | Each part of the page has its own file |
+| User decision: the owner pushes this branch once from their own account | Give the bot account's token the `workflow` permission | GitHub refused the bot's push because the plan edits a workflow file |
 
 ## Review
 
@@ -290,3 +286,4 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 - `scripts/check.sh` passed in full at 32fc9d2: Python 85, Go, web client 54, browser 168, update script 29 (2 need the real launchctl), version check 13
 - After the fixes of pass 1, at 60af4c7: browser 169, web client 54 and version check 13 passed
 - Validation: pass 1 at 32fc9d2 found no blocking and 3 actionable findings; clean on pass 2 at 60af4c7 (fresh-context subagents)
+- GitHub's checks passed at 60af4c7 on pull request 7: everything in `scripts/check.sh`, the version check, and the browser tests in WebKit

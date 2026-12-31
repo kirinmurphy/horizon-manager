@@ -1,6 +1,6 @@
 ---
 id: 6becwqjo
-next_action: The review is complete and only your approval is missing. Give it with /plan-review on this plan, then merge its pull request
+next_action: The work is approved and merged. Check the installed Horizon and close the plan with /plan-close on this plan
 blocked_by: []
 depends_on: []
 related: [t4k9w2zb, p7r4m2qd]
@@ -425,6 +425,7 @@ Nothing. The check of the panel on a real iPhone moved to the plan `p7r4m2qd`, a
 - Review, pass 3 at bfc14c6 (fresh-context subagent), over the last two fixes: clean, no blocking or actionable finding. Its one note stays: a wait typed for a task that another device completes shows a disabled button without saying why
 - Known limit, left as it is: Undo of a topic's move restores the order that was shown. If the topic was first only because the tasks above it had lost their level, it stays above one that is raised again later
 - CI passed at bfc14c6, with the browser tests in WebKit
+- The owner approved bfc14c6 on 2026-12-31, in the /plan-review chat, in answer to the question that named that commit: “I approve”. Pull request 9 had been merged at that same commit
 
 ### Result
 

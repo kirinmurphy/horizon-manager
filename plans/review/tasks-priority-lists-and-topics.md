@@ -465,7 +465,7 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 
 ## Post-merge checks
 
-- [ ] The owner's real tasks were converted. Open `http://localhost:8790` after the installed copy is updated. Expected: tasks from today and this week are in Next, project names are topics, birthdays are in Annually, and Settings lists a backup made before the upgrade. Needs the merge: the installed copy is built only from merged code. Needs a person: only the owner can recognize their real tasks.
+- [x] The owner's real tasks were converted. Open `http://localhost:8790` after the installed copy is updated. Expected: tasks from today and this week are in Next, project names are topics, birthdays are in Annually, and Settings lists a backup made before the upgrade. Needs the merge: the installed copy is built only from merged code. Needs a person: only the owner can recognize their real tasks. — Confirmed by the user 2026-12-30: "Yes, it looks right", after the changes they had made in the trial copy were brought in (see Verification)
 
 ## Documentation impact
 
@@ -544,7 +544,16 @@ None.
 
 ## Verification
 
+**Completed 2026-12-30.** Horizon now plans by Next, Soon and Eventually, with topics, yearly dates in Annually, waits, worked-out dates and notes. The dated cards and their rules are gone. The installed copy runs this version with the owner's real tasks.
+
 - Absorbing commit: a63db129f6fc72580c4f8d7c6620a3ebbee03a38
+- Approved commit: 6853a7aac1982c5578b3a18510a67028c108a88d. The merged code is identical to it, so the clean review pass at that commit still holds.
+- Tests: GitHub's "Check" workflow passed at a63db12. No local run was needed.
+- Code against this plan: the addresses, export format, schedule and conversion files, and screens it names are on `main`. A search found no remaining use of the removed cards, rules or `GET /api/card`.
+- Docs of record: `README.md` was read against the merged code. Every section under Documentation impact is up to date.
+- Installed copy: `node scripts/update-installed.mjs` updated it from 5eef7e5 to a63db12 and converted 18 tasks, with backups made first.
+- The owner had kept working in the trial copy from Not tested until a minute before that update, so those changes were missing from the installed copy. That copy held every installed task, and the installed copy had not changed since the update. It was restored through Horizon's own restore, which backed up the current state first. All 27 tasks then matched it, with the same number of topics, yearly dates and history entries. The owner checked the result and agreed to delete the trial copy.
+- Not verified: Safari on an iPhone. The browser tests run in WebKit and at phone size only.
 
 ## Review
 

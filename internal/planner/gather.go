@@ -113,10 +113,12 @@ func (p *Planner) join(tasks []*Task, topic *Topic) {
 	}
 	for _, t := range tasks {
 		from, inNow, nowPosition := t.Home, t.ShownInNow(), *positionIn(t, Home{Kind: Now})
+		before := p.placeOf(t)
 		p.place(t, Home{InTopic, topic.ID})
 		if inNow {
 			t.InNow, t.NowPosition = true, nowPosition
 		}
+		t.BeforeMove = before
 		p.record(t.ID, "joined_topic", Rule, Event{From: from.String(), To: t.Home.String()})
 	}
 }

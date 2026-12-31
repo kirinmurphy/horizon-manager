@@ -121,6 +121,7 @@ func (g *gathering) outsideWaits() error {
 
 type linkedTask struct {
 	id, home, topicID string
+	topicArchived     bool
 	position          int
 	inNow             bool
 	nowPosition       int
@@ -141,10 +142,11 @@ func (t *linkedTask) stepsBefore() int {
 func (g *gathering) topics() error {
 	byID := map[string]*linkedTask{}
 	var all []*linkedTask
-	if err := each(g.tx, `SELECT id, home_kind, coalesce(topic_id, ''), position, in_now, now_position FROM tasks
+	if err := each(g.tx, `SELECT id, home_kind, coalesce(topic_id, ''), position, in_now, now_position,
+		coalesce((SELECT archived FROM topics WHERE id=topic_id), 0) FROM tasks
 		WHERE NOT archived ORDER BY home_kind DESC, position, id`, func(r *sql.Rows) error {
 		t := &linkedTask{}
-		err := r.Scan(&t.id, &t.home, &t.topicID, &t.position, &t.inNow, &t.nowPosition)
+		err := r.Scan(&t.id, &t.home, &t.topicID, &t.position, &t.inNow, &t.nowPosition, &t.topicArchived)
 		byID[t.id] = t
 		all = append(all, t)
 		return err
@@ -167,13 +169,15 @@ func (g *gathering) topics() error {
 		if t.topicID != "" || seen[t] || len(t.before)+len(t.after) == 0 {
 			continue
 		}
-		// The single tasks around this one, and the first topic next to any of them.
+		// The single tasks around this one, and the first topic in use next to any of them.
 		group, topicID := []*linkedTask{t}, ""
 		seen[t] = true
 		for i := 0; i < len(group); i++ {
 			for _, other := range slices.Concat(group[i].before, group[i].after) {
 				if other.topicID != "" {
-					topicID = cmp.Or(topicID, other.topicID)
+					if !other.topicArchived {
+						topicID = cmp.Or(topicID, other.topicID)
+					}
 				} else if !seen[other] {
 					seen[other] = true
 					group = append(group, other)
@@ -192,10 +196,6 @@ func (g *gathering) topics() error {
 func (g *gathering) join(group []*linkedTask, topicID string) error {
 	if topicID == "" {
 		return nil
-	}
-	var archived bool
-	if err := g.tx.QueryRow("SELECT archived FROM topics WHERE id=?", topicID).Scan(&archived); err != nil || archived {
-		return err
 	}
 	end, err := g.end("topic", topicID)
 	if err != nil {

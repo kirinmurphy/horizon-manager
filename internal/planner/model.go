@@ -61,7 +61,8 @@ type Task struct {
 	ArchivedAt time.Time
 	ArchivedBy string // action that archived it, so that action can be undone
 
-	// BeforeMove is what the owner's last move replaced, so that it can be undone.
+	// BeforeMove is what the last move replaced, by the owner or to join a topic, so
+	// that it can be undone.
 	BeforeMove *BeforeMove `json:",omitempty"`
 
 	CreatedAt time.Time
@@ -122,7 +123,7 @@ type Link struct {
 	AskOn Date
 	// Released is set by the owner's answer, or at once where there is no wait.
 	Released bool
-	// DetachedBy names the removal that dropped this link; empty while in force.
+	// DetachedBy names the action that dropped this link; empty while in force.
 	DetachedBy string
 	CreatedBy  string
 }

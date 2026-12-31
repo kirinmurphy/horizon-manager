@@ -110,7 +110,7 @@ func (p *Planner) move(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	before := &BeforeMove{ActionID: c.ID, Home: t.Home, Position: t.Position, InNow: t.InNow, NowPosition: t.NowPosition}
+	before := p.placeOf(t)
 	if c.Home != nil && c.Home.Kind == InTopic && c.Home.TopicID == "" {
 		topic, err := p.newTopic(c.Name, p.listFor(t))
 		if err != nil {
@@ -166,6 +166,11 @@ func (p *Planner) listFor(t *Task) HomeKind {
 	return Soon
 }
 
+// placeOf is where a task is before the current action moves it.
+func (p *Planner) placeOf(t *Task) *BeforeMove {
+	return &BeforeMove{ActionID: p.actionID, Home: t.Home, Position: t.Position, InNow: t.InNow, NowPosition: t.NowPosition}
+}
+
 // undoMove puts a task back where it was before its last move.
 func (p *Planner) undoMove(c Command) (string, error) {
 	t, err := p.openTaskAt(c.TaskID, c.Rev)
@@ -176,7 +181,13 @@ func (p *Planner) undoMove(c Command) (string, error) {
 	if b == nil || b.ActionID != c.UndoActionID {
 		return "", refuse(CodeNotFound, "There is nothing left to undo.")
 	}
-	from := t.Home
+	p.putBack(t)
+	return t.ID, nil
+}
+
+// putBack undoes the last move of a task.
+func (p *Planner) putBack(t *Task) {
+	b, from := t.BeforeMove, t.Home
 	p.makeRoom(t.ID, b.Home, b.Position)
 	if b.InNow {
 		p.makeRoom(t.ID, Home{Kind: Now}, b.NowPosition)
@@ -187,8 +198,7 @@ func (p *Planner) undoMove(c Command) (string, error) {
 		p.dropTopic(topic)
 	}
 	p.record(t.ID, "move_undone", Owner, Event{From: from.String(), To: t.Home.String(),
-		Data: map[string]any{"undoes": c.UndoActionID}})
-	return t.ID, nil
+		Data: map[string]any{"undoes": b.ActionID}})
 }
 
 func (p *Planner) reorder(c Command) (string, error) {

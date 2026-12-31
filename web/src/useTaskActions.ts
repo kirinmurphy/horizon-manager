@@ -76,12 +76,12 @@ export function useTaskActions() {
       ),
 
     /** Stops a task from waiting for another. */
-    unlink: (task: Task, { linkId, prereqId, text, delay }: Blocker) => {
+    unlink: (task: Task, { linkId, text }: Blocker) => {
       const done = `Unlinked “${task.text}” from “${text}”`;
       return undoable(
         task,
         { command: { type: "unlink", linkId }, label: `Unlink “${task.text}” from “${text}”`, done },
-        () => ({ type: "link", prereqId, delay, undo: true }),
+        (undoActionId) => ({ type: "undo_unlink", undoActionId }),
       );
     },
 

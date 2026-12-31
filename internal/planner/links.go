@@ -117,10 +117,6 @@ func (p *Planner) link(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Putting a link back moves nothing: taking it away did not either.
-	if c.Undo {
-		return t.ID, nil
-	}
 	if err := p.gather(l, c.Name); err != nil {
 		return "", err
 	}
@@ -142,9 +138,37 @@ func (p *Planner) unlink(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	delete(p.State.Links, l.ID)
+	l.DetachedBy = p.actionID
 	p.record(l.TaskID, "unlinked", Owner, Event{OtherID: l.PrereqID})
 	return l.TaskID, nil
+}
+
+// undoUnlink puts a link back with all that was answered about it. It moves nothing:
+// taking the link away did not either.
+func (p *Planner) undoUnlink(c Command) (string, error) {
+	t, err := p.openTaskAt(c.TaskID, c.Rev)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range p.State.Links {
+		if l.TaskID != t.ID || l.DetachedBy != c.UndoActionID || c.UndoActionID == "" {
+			continue
+		}
+		prereq := p.State.Tasks[l.PrereqID]
+		if prereq.Archived {
+			return "", refuse(CodeNotFound, "The task to wait for no longer exists.")
+		}
+		if p.linkBetween(t.ID, prereq.ID) != nil {
+			return "", refuse(CodeInvalid, "That link already exists.")
+		}
+		if p.waitsFor(prereq.ID, t.ID) {
+			return "", refuse(CodeCycle, "Those tasks would wait for each other.")
+		}
+		p.reattach(l)
+		p.record(t.ID, "linked", Owner, Event{OtherID: prereq.ID, Data: map[string]any{"delay": l.Delay}})
+		return t.ID, nil
+	}
+	return "", refuse(CodeNotFound, "There is nothing left to undo.")
 }
 
 func (p *Planner) setDelay(c Command) (string, error) {
@@ -324,8 +348,8 @@ func (p *Planner) remove(c Command) (string, error) {
 }
 
 // undoRemove reverses one removal: the tasks it archived, the links
-// it dropped and the replacements it added. A task that was free meanwhile waits
-// again.
+// it dropped, the replacements it added and the places of tasks that joined a topic
+// for those. A task that was free meanwhile waits again.
 func (p *Planner) undoRemove(c Command) (string, error) {
 	var tasks []*Task
 	for _, t := range p.sortedTasks() {
@@ -348,9 +372,14 @@ func (p *Planner) undoRemove(c Command) (string, error) {
 			continue
 		}
 		if p.waitsFor(l.PrereqID, l.TaskID) {
-			return "", refuse(CodeCycle, "These tasks were linked the other way since, so undoing this would make them wait for each other. Nothing was changed. You can restore the task from Settings.")
+			return "", refuse(CodeCycle, "These tasks were linked the other way since, so undoing this would make them wait for each other. Nothing was changed. You can restore the task from the Archive.")
 		}
 		p.reattach(l)
+	}
+	for _, t := range p.sortedTasks() {
+		if t.BeforeMove != nil && t.BeforeMove.ActionID == c.UndoActionID {
+			p.putBack(t)
+		}
 	}
 	for _, t := range tasks {
 		p.unarchive(t)

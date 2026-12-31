@@ -311,6 +311,21 @@ test("linking to a task in Eventually says that the one that waits goes there", 
   await expect(await waiting(page, "Eventually")).toHaveText([/Put up the shelves.*Waits for Paint the wall/]);
 });
 
+test("putting a link back keeps the answer about its wait", async ({ horizon, desktop }) => {
+  const [first = ""] = await horizon.addNow("Order the desk");
+  const build = await horizon.act({ type: "create", text: "Build the desk", prereqId: first, delay: { kind: "days", n: 2 } });
+  await horizon.act({ type: "complete", taskId: first, rev: await horizon.rev(first) });
+  const linkId = (await horizon.task(build)).task.blockers?.[0]?.linkId;
+  await horizon.act({ type: "end_wait", taskId: build, rev: await horizon.rev(build), linkId });
+  await horizon.act({ type: "move", taskId: build, rev: await horizon.rev(build), home: { kind: "now" } });
+  const page = await desktop();
+  const dialog = await details(page, "Build the desk");
+  await dialog.getByRole("button", { name: "Unlink", exact: true }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(dialog.getByRole("button", { name: "Unlink", exact: true })).toBeVisible();
+  expect((await horizon.task(build)).task).toMatchObject({ status: "open", home: { kind: "now" } });
+});
+
 test("a link is taken away from the menu of either task, and put back", async ({ horizon, desktop }) => {
   const [first = ""] = await horizon.addNow("Measure the wall");
   const second = await horizon.act({ type: "create", text: "Order the paint", prereqId: first, delay: { kind: "days", n: 2 } });

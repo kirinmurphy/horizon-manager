@@ -101,7 +101,7 @@ var handlers = map[string]handler{
 	"move": (*Planner).move, "undo_move": (*Planner).undoMove, "reorder": (*Planner).reorder, "mark": (*Planner).mark,
 	"save_topic": (*Planner).saveTopic, "move_topic": (*Planner).moveTopic, "reorder_topic": (*Planner).reorderTopic,
 	"archive_topic": (*Planner).archiveTopic, "restore_topic": (*Planner).restoreTopic, "delete_topic": (*Planner).deleteTopic,
-	"link": (*Planner).link, "unlink": (*Planner).unlink, "set_delay": (*Planner).setDelay,
+	"link": (*Planner).link, "unlink": (*Planner).unlink, "undo_unlink": (*Planner).undoUnlink, "set_delay": (*Planner).setDelay,
 	"end_wait": (*Planner).endWait, "more_time": (*Planner).moreTime,
 	"remove": (*Planner).remove, "undo_remove": (*Planner).undoRemove,
 	"restore": (*Planner).restore, "erase": (*Planner).erase,

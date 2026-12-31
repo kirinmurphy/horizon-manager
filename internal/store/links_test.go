@@ -381,8 +381,8 @@ func TestATaskWaitsInEventuallyForWhatIsThere(t *testing.T) {
 
 		// Putting back a link that was taken away leaves the task where it is.
 		r.move(shelves, inSoon)
-		r.on(shelves, planner.Command{Type: "unlink", LinkID: r.task(shelves).Blockers[0].LinkID})
-		r.on(shelves, planner.Command{Type: "link", PrereqID: paint, Undo: true})
+		unlinked := r.on(shelves, planner.Command{Type: "unlink", LinkID: r.task(shelves).Blockers[0].LinkID}).ID
+		r.on(shelves, planner.Command{Type: "undo_unlink", UndoActionID: unlinked})
 		equal(t, "status", r.task(shelves).Status, "waiting")
 		r.wantHome(shelves, inSoon)
 	}
@@ -433,6 +433,66 @@ func TestStoppingOneWaitKeepsTheOthers(t *testing.T) {
 	r.on(reply, planner.Command{Type: "reopen"})
 	equal(t, "waiting again", r.task(id).Status, "waiting")
 	r.refused(planner.CodeNotFound, planner.Command{Type: "unlink", LinkID: link, Rev: ptr(r.task(id).Rev)})
+}
+
+func asJSON(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestUndoingAnUnlinkKeepsWhatWasAnswered(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	order := r.add(inSoon, "Order the desk")
+	twoDays := after(order, planner.Delay{Kind: planner.DelayDays, N: 2})
+	build, paint := r.add(inSoon, "Build the desk", twoDays), r.add(inSoon, "Paint the desk", twoDays)
+	complete(r, order)
+	linkOf := func(id string) string { return r.task(id).Blockers[0].LinkID }
+	r.on(build, planner.Command{Type: "end_wait", LinkID: linkOf(build)})
+	r.move(build, inNow)
+	r.on(paint, planner.Command{Type: "more_time", LinkID: linkOf(paint), AskOn: ptr("2027-04-01")})
+
+	for _, id := range []string{build, paint} {
+		before := r.task(id)
+		unlinked := r.on(id, planner.Command{Type: "unlink", LinkID: linkOf(id)}).ID
+		equal(t, "waits for nothing", len(r.task(id).Blockers), 0)
+		r.on(id, planner.Command{Type: "undo_unlink", UndoActionID: unlinked})
+		equal(t, "blockers", asJSON(t, r.task(id).Blockers), asJSON(t, before.Blockers))
+		equal(t, "place", []any{r.task(id).Home, r.task(id).Status}, []any{before.Home, before.Status})
+		r.refused(planner.CodeNotFound, planner.Command{Type: "undo_unlink", TaskID: id, Rev: ptr(r.task(id).Rev), UndoActionID: unlinked})
+	}
+
+	// Linked the other way round since, the two would wait for each other.
+	a := r.add(inSoon, "A")
+	b := r.add(inSoon, "B", after(a, planner.Delay{}))
+	unlinked := r.on(b, planner.Command{Type: "unlink", LinkID: linkOf(b)}).ID
+	r.on(a, planner.Command{Type: "link", PrereqID: b})
+	r.refused(planner.CodeCycle, planner.Command{Type: "undo_unlink", TaskID: b, Rev: ptr(r.task(b).Rev), UndoActionID: unlinked})
+}
+
+func TestUndoingARemovalTakesItsReplacementsTasksOutOfTheTopic(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	trip := r.newTopic("Trip", planner.Soon)
+	first, book := r.add(inSoon, "Choose dates"), r.add(trip, "Book the train")
+	pack := r.add(inSoon, "Pack", after(first, planner.Delay{}))
+	last := r.add(inSoon, "Lock the door", after(pack, planner.Delay{}))
+	order := ids(r.list(inSoon).Waiting)
+
+	removal := r.do(planner.Command{Type: "remove", TaskID: first, Rev: ptr(r.task(first).Rev), Resolutions: map[string]planner.Resolution{
+		r.task(pack).Blockers[0].LinkID: {Do: "replace", ReplacementID: book},
+	}})
+	r.wantHome(pack, trip)
+	r.wantHome(last, trip)
+
+	r.do(planner.Command{Type: "undo_remove", UndoActionID: removal.ID})
+	for _, id := range []string{first, pack, last} {
+		r.wantHome(id, inSoon)
+	}
+	equal(t, "order", ids(r.list(inSoon).Waiting), order)
+	r.wantHome(book, trip)
 }
 
 func TestChangingAWaitCountsFromTheCompletion(t *testing.T) {

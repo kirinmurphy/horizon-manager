@@ -289,6 +289,11 @@ func TestTheTypeOfAYearlyDateJoinsItsName(t *testing.T) {
 
 func TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
+	// Linked to a topic no longer in use, and to one that is.
+	old := r.newTopic("Old trip", planner.Soon)
+	visa, tickets := r.add(old, "Get a visa"), r.add(inSoon, "Print the tickets")
+	complete(r, visa)
+	r.onTopic(old, planner.Command{Type: "archive_topic"})
 	trip := r.newTopic("Trip", planner.Eventually)
 	roofer := r.add(inSoon, "Choose a roofer")
 	pack := r.add(trip, "Pack")
@@ -313,7 +318,7 @@ func TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic(t *testing.T) {
 			text TEXT NOT NULL, resolved INTEGER NOT NULL, resolved_at TEXT NOT NULL, checkin_on TEXT NOT NULL)`,
 		fmt.Sprintf(`INSERT INTO conditions VALUES ('a', '%s', 'the second estimate', 0, '', '2027-03-05'), ('b', '%s', 'a reply', 1, '', ''),
 			('c', '%s', 'the paint', 0, '', '')`, roofer, alone, finished),
-		link(eat, bake), link(pack, bags),
+		link(eat, bake), link(pack, bags), link(tickets, visa), link(tickets, pack),
 		fmt.Sprintf("PRAGMA user_version=%d", len(migrations)-1),
 	} {
 		if _, err := db.Exec(statement); err != nil {
@@ -333,6 +338,7 @@ func TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic(t *testing.T) {
 
 	r.wantHome(bags, trip)
 	equal(t, "still in Now", ids(r.list(inNow).Open), []string{bags})
+	r.wantHome(tickets, trip)
 	r.wantHome(bake, inEventually)
 	r.wantHome(eat, inEventually)
 	equal(t, "no new topics", []int{len(r.list(inSoon).Topics), len(r.list(inEventually).Topics)}, []int{0, 1})

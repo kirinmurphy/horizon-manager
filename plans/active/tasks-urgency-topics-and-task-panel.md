@@ -350,6 +350,12 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 | Keeping the tasks of a topic in Next says beforehand that those that wait go to Soon | Say nothing | They leave the list the owner is looking at |
 | In Move, the name of a list the task is already in offers no new topic and chooses nothing | Offer it, as for any name no topic has | Enter would make a stray topic called “Soon” |
 | After Reopen, the focus goes to Move, which takes its place | The link to its list | It is the nearest action |
+| **User decision, during implementation.** Muted level colors that suit the blue-gray theme: Priority is a blue-green, Urgent a soft red | The brighter green and orange first built | The owner asked for it |
+| **User decision, during implementation.** An empty topic shows a thick plus where its ring would be, and no longer says “No tasks yet” | The ring and the label | The owner asked for it. Pressing it opens the topic with the focus in its add box |
+| **User decision, during implementation.** The panel's order is: where the task is, with Move beside it; the level and arrows, labelled Priority; the linked tasks; the form; the history; then **Delete Task**, with the bin. This replaces the order in the design above | The order in the design: Remove among the actions at the top, and links below the form | The owner asked for it. Delete Task does what Remove did: the task goes to the Archive, and can be restored |
+| **User decision, during implementation.** Linked tasks are ordinary task rows with Unlink at their end. Below them are three links, one per line at the right: “Add a follow up task”, “Add a task to do first” and “Link to a task to do first” | The names in the design: “+ Follow-up”, “+ Do first” and “+ Wait for…” | The owner asked for it: the short names were ambiguous |
+| The rows in “Waits for” are ordinary ones too, not only those in “Waiting for this”. The wait after one, and what changes it, go below its row | Change only “Waiting for this” | Two kinds of rows in one section would look like a mistake |
+| A task that waits for the open one has a dashed checkbox that cannot be checked, as in every list | Let it be checked there | It cannot be done before the task it waits for |
 
 ## Not tested
 
@@ -371,9 +377,13 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 ### Findings
 
 - [x] Typing the task's own list under Move, then Enter, made a topic of that name — fixed (bd95010)
+- [x] A waiting task told to go to “Next” under Move chose a topic whose name holds “Next” instead — fixed (51496b7)
 
 ### Verification
 
 - Pass 1 at b0f24d4 (fresh-context subagent): no blocking finding, one actionable. Its three notes were fixed too, in bd95010
 - CI passed at b0f24d4: `scripts/check.sh` with the Python planner's tests, and the browser tests in WebKit
 - At bd95010: 187 browser tests and 94 client unit tests passed locally
+- Pass 2 at bd95010 (fresh-context subagent): no blocking finding, one actionable. Its two notes were fixed too, in 51496b7
+- CI passed at bd95010
+- At 6578297, with the owner's changes: 189 browser tests and 94 client unit tests passed locally

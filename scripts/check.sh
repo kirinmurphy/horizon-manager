@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs every check: Python planner, Go service, web client, browser tests and
-# the scripts that update an installed copy and look for a new version.
+# the scripts that update an installed copy, keep an always-on Mac current and
+# look for a new version.
 # Set PYTHON to use a particular interpreter (it needs requirements.txt), and
 # HORIZON_E2E_CHROMIUM to use a Chromium that is already installed.
 set -u
@@ -28,6 +29,8 @@ node --test scripts/update-installed.test.mjs >"$logs/update" 2>&1 &
 update_job=$!
 node --test scripts/check-version.test.mjs >"$logs/version" 2>&1 &
 version_job=$!
+node --test scripts/update-host.test.mjs >"$logs/host" 2>&1 &
+host_job=$!
 
 failed=0
 report() {
@@ -45,5 +48,6 @@ report web "$web_job"
 report browser "$browser_job"
 report update "$update_job"
 report version "$version_job"
+report host "$host_job"
 rm -rf "${logs:?}"
 exit "$failed"

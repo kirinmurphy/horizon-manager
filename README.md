@@ -16,6 +16,7 @@ database, and never writes to it. Importing makes a copy; it does not switch any
 - [Run Horizon v1](#run-horizon-v1)
 - [Use it every day](#use-it-every-day)
 - [Reach it from your phone](#reach-it-from-your-phone)
+- [Run it on an always-on Mac](#run-it-on-an-always-on-mac)
 - [Privacy](#privacy)
 - [Back up and recover](#back-up-and-recover)
 - [Move from the Python planner](#move-from-the-python-planner)
@@ -32,6 +33,10 @@ cd web && npm ci && npm run build && cd ..
 go build -o bin/ ./cmd/horizon
 ./bin/horizon
 ```
+
+One Mac runs Horizon and holds its data: the **host**. Every other device is a client that opens the host's page in a
+browser and needs nothing installed. The host can be the Mac you work on. To use Horizon while that Mac sleeps, make
+[an always-on Mac](#run-it-on-an-always-on-mac) the host instead. Never run two hosts on copies of the same planner.
 
 Open <http://localhost:8790>. To try it without touching your real directory, add `--data-dir` with a new
 folder outside this repository.
@@ -77,7 +82,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 
 | To | Do this |
 | --- | --- |
-| Use a new build | Nothing, after a merge: closing a merged change runs `node scripts/update-installed.mjs`, which updates this copy. You can also run it yourself, in this folder on an up-to-date `main`. Add `--check` to see what it would do without changing anything |
+| Use a new build | Nothing, after a merge: closing a merged change on this Mac runs `node scripts/update-installed.mjs`, which updates this copy. An always-on Mac [updates by itself](#update-the-always-on-mac-by-itself). You can also run it yourself, in this folder on an up-to-date `main`. Add `--check` to see what it would do without changing anything |
 | Stop it, until the next login | `launchctl bootout gui/$(id -u)/local.horizon` |
 | Stop starting it at login | Stop it, then delete `~/Library/LaunchAgents/local.horizon.plist` |
 | See why it did not start | Read `~/Library/Logs/Horizon.log` |
@@ -170,7 +175,7 @@ tasks, and the notice for yearly dates.
 
 | You see | What happened | What to do |
 | --- | --- | --- |
-| “Horizon can’t be reached” | Horizon is not running. On another device, the Mac may also be asleep, off, or not on Tailscale | [Start Horizon](#run-horizon-v1) or wake the Mac, then choose Reconnect |
+| “Horizon can’t be reached” | Horizon is not running. On another device, the host may also be asleep, off, restarted without anyone logging in, or not on Tailscale; or this device is not | Check that Tailscale is on here. [Start Horizon](#run-horizon-v1), or wake the host and log in, then choose Reconnect. Keep the page open. Never start a second Horizon to get around it |
 | “Saving…” | The service has not answered yet | Wait. After 15 seconds the change is listed as not saved |
 | “Not saved yet” | A change was never confirmed | Keep the page open and choose Retry. It is never saved twice, and never retried for you. If Horizon refuses it, it stays listed with the reason until you discard it |
 | “Changed on another device” | Someone saved a newer version first | Compare the two, then apply yours or keep the latest |
@@ -181,10 +186,11 @@ Closing the page loses unsaved changes. Working offline is not supported yet.
 ## Reach it from your phone
 
 [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) gives your own devices a private HTTPS
-address for the Mac. Horizon has no login: **anyone who can reach the address can read and change everything.**
-Do these steps yourself, in this order, before adding personal data.
+address for the host. Horizon has no login: **anyone who can reach the address can read and change everything.**
+Do these steps yourself, in this order, and use [made-up tasks](#rehearse-with-made-up-tasks) until every check passes.
+Keep your real addresses, names and rules out of this repository.
 
-1. **Check the Mac's name.** Turning on HTTPS publishes the machine name and your network's name in a public
+1. **Check the host's name.** Turning on HTTPS publishes the machine name and your network's name in a public
    certificate ledger, permanently. Your tasks stay private. Look at the name, and rename the Mac in the
    Tailscale admin console first if it reveals anything:
 
@@ -192,27 +198,75 @@ Do these steps yourself, in this order, before adding personal data.
    tailscale status --self --peers=false
    ```
 
+   If this command fails, solve that first: open the Tailscale app and sign in. Do not go on without it.
+
 2. **Turn on HTTPS.** In the admin console's [DNS page](https://console.tailscale.com/admin/dns), enable
    MagicDNS, then choose Enable HTTPS.
 
-3. **Limit who can connect.** In the access controls, allow only your own devices to reach port 443 on the
-   Mac. Rules only add access, so also remove any broader rule, including the default one that allows
-   everything. Use each device's `100.x` Tailscale address:
+3. **Look for an address already in use.** Neither command may show port 443 in use, or `Funnel on`:
+
+   ```bash
+   tailscale serve status
+   ```
+
+   ```bash
+   tailscale funnel status
+   ```
+
+4. **Give the phone a login of its own.** Create a separate Tailscale user that is not an admin, and do not sign the
+   phone in yet. Keep your admin login, its password and its recovery codes off the phone: a stolen phone could
+   otherwise change the rules below.
+
+5. **Limit who can connect.** Save a private copy of the current access controls first. Rules only add access, so a
+   narrow rule does nothing while a broader one remains: remove the default one that allows everything, and any that names
+   all users, a user, a group or `*` where that would include the phone or give another device Horizon. A rule for a user
+   covers every device signed in as that user, including new ones, so name devices by address instead. List both
+   addresses of each device, the `100.x` one and the `fd7a:` one:
 
    ```json
    {
-     "hosts": { "my-phone": "100.64.0.1", "my-mac": "100.64.0.2" },
-     "grants": [{ "src": ["my-phone", "my-mac"], "dst": ["my-mac"], "ip": ["tcp:443"] }]
+     "hosts": {
+       "host-mac": "100.64.0.1", "host-mac-6": "fd7a:115c:a1e0::1",
+       "laptop": "100.64.0.2", "laptop-6": "fd7a:115c:a1e0::2",
+       "phone": "100.64.0.3", "phone-6": "fd7a:115c:a1e0::3"
+     },
+     "grants": [
+       { "src": ["laptop", "laptop-6", "phone", "phone-6"], "dst": ["host-mac", "host-mac-6"], "ip": ["tcp:443"] },
+       { "src": ["laptop", "laptop-6"], "dst": ["host-mac", "host-mac-6"], "ip": ["tcp:22", "tcp:5900"] }
+     ],
+     "tests": [
+       { "src": "phone", "proto": "tcp", "accept": ["host-mac:443"], "deny": ["host-mac:22", "host-mac:445", "host-mac:5900", "host-mac:8790", "laptop:22", "laptop:443"] },
+       { "src": "phone-6", "proto": "tcp", "accept": ["host-mac-6:443"], "deny": ["host-mac-6:22", "laptop-6:22"] },
+       { "src": "laptop", "proto": "tcp", "accept": ["host-mac:443", "host-mac:22"], "deny": ["host-mac:8790"] },
+       { "src": "host-mac", "proto": "tcp", "deny": ["laptop:22", "laptop:443"] },
+       { "src": "phone-user@example.com", "proto": "tcp", "deny": ["host-mac:443", "laptop:22"] }
+     ]
    }
    ```
 
-4. **Start Horizon with its Tailscale name.** Without it, Horizon rejects the address:
+   The second grant is only an example of what a laptop may need to look after the host; leave it out if you use neither
+   remote shell nor screen sharing. Tailscale refuses to save rules whose tests fail. Add a test for every other machine,
+   home network or exit node you have. The last test stands for a new device under the phone's login.
+
+   Leave the phone's names, its grant and its tests out until step 6 gives you its addresses. Review the `ssh` section
+   too: the phone's user must not appear in it, directly or through `autogroup:member`.
+
+6. **Sign the phone in** with its own login, once the rules without it are saved. Check that it reaches nothing yet. On the
+   laptop, read its two addresses in the admin console, then add its names, grant and tests. **Stop if** the phone's user
+   can open the admin console's settings, or the phone reaches anything else.
+
+7. **Start Horizon with its Tailscale name.** Without it, Horizon rejects the address:
 
    ```bash
    HORIZON_V1_HOSTS=my-mac.example-tailnet.ts.net ./bin/horizon
    ```
 
-   If Horizon [starts at login](#start-it-at-login), give the name to the login item instead, then load it again:
+   If Horizon [starts at login](#start-it-at-login), give the name to the login item instead. This replaces every
+   variable the item has, so look first, and include the ones it shows:
+
+   ```bash
+   plutil -p ~/Library/LaunchAgents/local.horizon.plist
+   ```
 
    ```bash
    plutil -replace EnvironmentVariables -json '{"HORIZON_V1_HOSTS":"my-mac.example-tailnet.ts.net"}' ~/Library/LaunchAgents/local.horizon.plist
@@ -226,39 +280,267 @@ Do these steps yourself, in this order, before adding personal data.
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
    ```
 
-5. **Start Serve.** It keeps running after a restart. Horizon does too only if it starts at login.
+8. **Start Serve.** It keeps running after a restart. Horizon does too only if it starts at login.
 
    ```bash
-   tailscale serve --bg 8790
+   tailscale serve --bg --https=443 http://127.0.0.1:8790
    ```
 
-6. **Check it.** The first command should show the address going to `http://127.0.0.1:8790`. The second may
-   repeat that address, marked `tailnet only`. It must never say `Funnel on`: Funnel would make Horizon
-   public, so never use it.
+   Look again with the two commands of step 3. The first should show the address going to `http://127.0.0.1:8790`. The
+   second may repeat that address, marked `tailnet only`. It must never say `Funnel on`: Funnel would make Horizon public,
+   so never use it.
 
-   ```bash
-   tailscale serve status
-   ```
+9. **Do every check below.** If any fails, stop sharing at once, correct the rule, and start the checks again.
 
-   ```bash
-   tailscale funnel status
-   ```
+| From | Try | Has to happen |
+| --- | --- | --- |
+| The phone, on mobile data with Tailscale on | The address, and the address with `/api/health` | The page loads, and the second one names `horizon` |
+| The phone, the same way | Something that answers your laptop on another machine, on another port of the host, and on your home network | Nothing loads. First see it answer the laptop: a service that is off proves nothing |
+| The phone, on mobile data with Tailscale off | The address, and `/api/health` | Neither loads |
+| A device you have not allowed | The address, and `/api/health` | Neither loads. An error message from Horizon is a failure too: it means that the network let the device through |
+| A laptop | The address, and `http://<the host's 100.x address>:8790` | The first loads. The second does not |
+| The phone, after you take its grant away for a moment | The address, in a new tab | It does not load, while the laptop still works. Put the grant back, and it loads again |
 
-7. **Check from a device that should be refused**, and from your phone with Tailscale off. Neither
-   should load the page or `/api/health`.
+If the address does not load where it should, try the host's `100.x` address with `tailscale ping`. If that works,
+the fault is in MagicDNS or the device's DNS. If it does not, look at the rules, at whether the device is signed in, and
+at whether its key has expired. Keys expire after 180 days by default. “Horizon does not answer to this address” means that the name
+in step 7 is wrong.
 
 **Install it.** On the iPhone, open the address in Safari, then choose Share and Add to Home Screen. On a
 desktop, use the browser's install option: Install in Chrome's address bar, or Add to Dock in Safari's File menu.
 
-To stop sharing:
+**If you lose a device,** remove it in the admin console at once, from another device. Then take its names and grant out of the
+rules, and check that it is refused before you give its replacement access. A replacement has new addresses. An unlocked
+phone can read, change and export the planner until you do this.
+
+To stop sharing, run this, then check that the address no longer loads. It leaves anything else you serve alone:
 
 ```bash
 tailscale serve --https=443 off
 ```
 
+These rules cover Tailscale only. They do not limit what the phone reaches over your home Wi-Fi.
+
+## Run it on an always-on Mac
+
+The host has to be a Mac that only you use: every program on it can reach Horizon. Your everyday Mac then becomes a
+client like the phone. Do the parts below in order, and go on only when each check passes.
+
+| Check on the always-on Mac | How | Stop if |
+| --- | --- | --- |
+| It stays awake with its lid as you will leave it | System Settings, Battery or Energy: prevent sleeping on power. Leave it for an hour, then `tailscale ping` it | It does not answer |
+| It is locked when you leave it, and FileVault is on | System Settings, Lock Screen, and Privacy & Security | Either is off |
+| Tailscale starts at login and is signed in | `tailscale status --self --peers=false` | It reports an error |
+| Its tools are new enough | `go version` (1.27), `node --version` (26), `npm --version`, `git --version` | One is missing or older |
+| There is room, and a private folder that no cloud service syncs | `df -h ~` | Less than 5 GB is free |
+| Nothing else makes its ports public | Your router's port forwards, and any other proxy on the Mac | One leads to this Mac |
+
+After a restart, **you have to log in on that Mac** before Horizon and Tailscale run. Locking the screen afterwards is
+fine. Do not turn on automatic login.
+
+### Rehearse with made-up tasks
+
+Build Horizon there as in [Run Horizon v1](#run-horizon-v1). Start it on another port with a new folder, under the name
+from step 7 above:
+
+```bash
+HORIZON_V1_HOSTS=my-mac.example-tailnet.ts.net ./bin/horizon --port 8791 --data-dir ~/horizon-rehearsal
+```
+
+Follow [Reach it from your phone](#reach-it-from-your-phone), but share the rehearsal:
+
+```bash
+tailscale serve --bg --https=443 http://127.0.0.1:8791
+```
+
+After its checks, use it with one hand. Refresh the other device after each action:
+
+| On | Do | See |
+| --- | --- | --- |
+| iPhone | Add “Measure the office” to Next and highlight it | It joins the highlighted tasks |
+| Laptop | Add “Order a desk”, to follow it with no wait | It waits in Soon |
+| iPhone | Complete “Measure the office” | “Order a desk” shows Ready in Soon |
+| Laptop | Reopen “Measure the office” | “Order a desk” waits again. The history shows one completion and one reversal |
+| iPhone | Add two more tasks to Next, reorder them, then drag one by its handle onto the Soon tab, and choose Undo | The tab lights up, and Undo brings the task back. The laptop shows the same |
+
+Then stop sharing, check that the address no longer loads, stop Horizon with Ctrl-C and delete `~/horizon-rehearsal`.
+
+### Move the planner
+
+Only one Mac may run the planner at any moment. Until the last step, the everyday Mac still holds everything, and going back is easy.
+
+1. On both Macs, check that Horizon was built from the same merged commit. Look for `vcs.revision`, and for
+   `vcs.modified=false`:
+
+   ```bash
+   go version -m ~/.local/bin/horizon
+   ```
+
+   On the always-on Mac, put the program and the login item in place as in [Start it at login](#start-it-at-login), but
+   **do not run its `launchctl bootstrap` command yet**.
+
+2. On the everyday Mac, see where the planner is. Look for `--data-dir` or `HORIZON_V1_DATA_DIR`; without either it is
+   `~/Library/Application Support/Horizon`:
+
+   ```bash
+   plutil -p ~/Library/LaunchAgents/local.horizon.plist
+   ```
+
+3. Close no merged change until you have finished. Save or discard anything “Not saved yet”, and close every
+   Horizon page but one. Note the counts of tasks and history entries in Settings, choose **Back up now**, note the file's
+   name, and close the page.
+
+4. Stop the everyday Mac's Horizon, and keep it from starting again:
+
+   ```bash
+   launchctl bootout gui/$(id -u)/local.horizon
+   ```
+
+   ```bash
+   mv ~/Library/LaunchAgents/local.horizon.plist ~/horizon-login-item-before-move.plist
+   ```
+
+   `http://localhost:8790` must not load any more. If you changed something after the backup, undo this step and return to step 3.
+
+5. Copy that one file out of `backups/` to the always-on Mac, with AirDrop or an encrypted drive. Never copy
+   `planner.db`. Keep another private copy on a third disk. Run this on both Macs. The two results must match:
+
+   ```bash
+   shasum -a 256 <backup file>
+   ```
+
+6. On the always-on Mac, restore it into a folder that does not exist yet. The second half proves that a planner is
+   there: Horizon started on an empty folder would show an empty planner.
+
+   ```bash
+   ./bin/horizon restore --backup <backup file> --to ~/horizon-data && test -s ~/horizon-data/planner.db && echo READY
+   ```
+
+   **Stop unless it says `READY`.** Delete the folder you just made, and try again with the backup, or go back.
+
+7. Give the login item the folder and the private name together, then start it. Use full paths:
+
+   ```bash
+   plutil -replace EnvironmentVariables -json "{\"HORIZON_V1_DATA_DIR\":\"$HOME/horizon-data\",\"HORIZON_V1_HOSTS\":\"my-mac.example-tailnet.ts.net\"}" ~/Library/LaunchAgents/local.horizon.plist
+   ```
+
+   ```bash
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
+   ```
+
+8. Open `http://localhost:8790` there, and change nothing. Compare the counts with step 3, then the last thing you
+   changed, a few tasks with links and notes, topics, yearly dates, contacts, history, and the time zone in Settings.
+   **Stop if anything differs.**
+
+9. Share it with step 8 of [Reach it from your phone](#reach-it-from-your-phone), and repeat that section's checks. Then
+   make one change on the phone and see it on a laptop. **From this first change on, only the always-on Mac is right**, even
+   if saving seemed to fail.
+
+10. On the everyday Mac, replace shortcuts to `localhost:8790` with the private address. Keep the old folder, unused,
+    until you are sure. This must say that Horizon is not installed as a login item:
+
+    ```bash
+    node scripts/update-installed.mjs --check
+    ```
+
+**To go back before step 9's change:** stop sharing, stop Horizon on the always-on Mac, and move the login item back on the
+everyday Mac:
+
+```bash
+mv ~/horizon-login-item-before-move.plist ~/Library/LaunchAgents/local.horizon.plist
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
+```
+
+**To go back after it,** the old folder is out of date. Make a backup on the always-on Mac, stop Horizon there, and
+restore that backup into another new folder on the everyday Mac, as in steps 4 to 8. If you cannot make one, keep both
+copies and change nothing until you know which edits each has.
+
+**Then practice recovery.** Make a backup on the always-on Mac, copy it to another disk, and restore it into a new
+folder. Start that one on port 8791, and look for your latest change and its history. Delete the folder afterwards.
+
+### Update the always-on Mac by itself
+
+Closing a merged change updates only the Mac you do it on. A second login item keeps the always-on Mac current: at login, and
+every 15 minutes while it is awake, it installs what was merged to `main` on GitHub. It uses
+`scripts/update-installed.mjs`, so it backs up first and goes back if the new version does not work. Merged code runs
+on that Mac as you, so turn this on only if you trust everyone who can merge. Turn it on after the recovery practice above.
+
+1. Make a clone that only updates use. Never work in it:
+
+   ```bash
+   git clone https://github.com/kirinmurphy/horizon-manager.git ~/horizon-host
+   ```
+
+   If the repository needs a login, use a key or token that can only read this repository, kept by Git's own
+   keychain helper or SSH. Never put it in the address. It has to work without a question.
+
+2. Put the updater in its own folder. It runs from there, so that a changed clone cannot change the checks made on it:
+
+   ```bash
+   mkdir -p -m 700 ~/.local/share/horizon-update && install -m 600 ~/horizon-host/scripts/update-host.mjs ~/.local/share/horizon-update/
+   ```
+
+3. Write down what it should find. Each value has to be the same as in Horizon's login item:
+
+   ```bash
+   cat > ~/.local/share/horizon-update/config.json <<EOF
+   {
+     "repository": "https://github.com/kirinmurphy/horizon-manager.git",
+     "clone": "$HOME/horizon-host",
+     "loginItem": "local.horizon",
+     "port": "8790",
+     "dataDir": "$HOME/horizon-data",
+     "hosts": "my-mac.example-tailnet.ts.net"
+   }
+   EOF
+   ```
+
+4. Fill in the login item's template:
+
+   ```bash
+   sed -e "s|@NODE@|$(which node)|" -e "s|@FOLDER@|$HOME/.local/share/horizon-update|" -e "s|@PATH@|$(dirname "$(which node)"):$(dirname "$(which go)"):$(dirname "$(which git)"):/usr/bin:/bin:/usr/sbin:/sbin|" ~/horizon-host/scripts/local.horizon-update.plist > ~/Library/LaunchAgents/local.horizon-update.plist
+   ```
+
+5. Check it. This changes nothing. **Stop unless it says that Horizon is running and the clone is ready:**
+
+   ```bash
+   node ~/.local/share/horizon-update/update-host.mjs --check
+   ```
+
+6. Turn it on. The first check starts at once:
+
+   ```bash
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon-update.plist
+   ```
+
+| To | Do this |
+| --- | --- |
+| See what the last checks did | `tail ~/.local/share/horizon-update/update.log` |
+| See which commit is installed | `go version -m ~/.local/bin/horizon` |
+| Pause, before moving or repairing anything, or merging a change that needs care | `node ~/.local/share/horizon-update/update-host.mjs --pause`. It returns once no update is running |
+| Continue | The same with `--resume` |
+| Replace the updater when the log says that a newer one was merged | Pause, run the command of step 2 again, `--check`, then `--resume` |
+| Turn it off for good | Pause, `launchctl bootout gui/$(id -u)/local.horizon-update`, then delete `~/Library/LaunchAgents/local.horizon-update.plist` and `~/.local/share/horizon-update`. Horizon keeps running |
+
+The first word of each line in the log says how a check ended. The log never holds tasks.
+
+| Word | Meaning | Do |
+| --- | --- | --- |
+| `current`, `updated` | All is well | Nothing. Reload open pages after an update |
+| `failed` | GitHub did not answer, or the new version could not be built. Horizon was left alone | Nothing at first: every check tries again. If it goes on, run `node ~/horizon-host/scripts/update-installed.mjs` to see why |
+| `paused` | You paused updates, or an update went back to earlier data | Read the reason in the line. For the second, compare the folder it names [as described below](#after-an-update-that-failed), then `--resume` |
+| `blocked` | Something is not as expected, such as a stopped Horizon, a changed clone, a rewritten `main` or an update that was cut off | Read the reason. Nothing is repaired for you. If the clone is at fault, pause, delete it, and make it again with step 1 |
+
+If the log has no new line for an hour while the Mac is awake, look in `errors.log` beside it.
+
 ## Privacy
 
-- Horizon listens only on this Mac. It rejects unknown addresses and changes started by other websites.
+- Horizon listens only on its host. It rejects unknown addresses and changes started by other websites. It cannot tell
+  people apart: Tailscale's rules alone decide which devices reach it.
+- Turning on Tailscale's HTTPS publishes the host's name, and nothing else, in a public ledger.
 - It contacts no outside service and uses no AI. Opening a link from a note does contact that site; showing the
   link does not.
 - The browser is told not to keep any of your data. The app's own code may be cached.
@@ -277,7 +559,9 @@ tailscale serve --https=443 off
 
 Horizon backs up daily, before any database upgrade, and when you choose Back up now in Settings. Each backup is
 kept for 30 days in `backups/` inside the data directory. They are on the same disk, so also keep a private copy
-elsewhere. Copy files from `backups/`, not `planner.db`: a running planner's file can be incomplete on its own.
+elsewhere, such as an encrypted drive, and renew it regularly: if the host's disk fails, you lose what changed since that
+copy. Copies you keep elsewhere do not expire, and still hold what you deleted since. Copy files from `backups/`, not
+`planner.db`: a running planner's file can be incomplete on its own.
 
 To go back, choose Restore in Settings. It replaces later changes and brings back anything you deleted permanently
 since then. Horizon backs up the current state first.
@@ -304,6 +588,17 @@ does not work, it puts the previous one back and says so. Reload any Horizon pag
 | `horizon.previous` beside the installed program | The program from before the last update |
 
 Both folders hold your tasks. Horizon never removes them: delete them once Horizon looks right.
+
+A `failed-update-<time>/` folder can hold changes made in the moments after the update, which the planner that runs
+now does not have. To compare, wait for a version that works, or use the commit that failed, and start it on a copy
+of the folder:
+
+```bash
+cp -R <the failed-update folder> ~/horizon-compare && ./bin/horizon serve --data-dir ~/horizon-compare --port 8791
+```
+
+Add what is missing to the planner by hand. On an always-on Mac, updates stay paused until you have done this and run
+`--resume`.
 
 An update that was cut off, by a power loss for example, blocks later ones until you have looked at it. The script
 then lists the files it kept.
@@ -395,6 +690,7 @@ cd web && npx playwright install chromium
 | Client labels, deadlines, links and order | `npm test` in `web/` |
 | The built app in two browser sessions, one phone-sized | `npm run e2e` in `web/` |
 | Updating an installed copy, with stand-ins for `launchctl` | `node --test scripts/update-installed.test.mjs` |
+| Keeping an always-on Mac current, with a stand-in for GitHub too | `node --test scripts/update-host.test.mjs` |
 | Whether your change has the new version it needs | `node scripts/check-version.mjs`, after `git fetch` |
 | That check itself | `node --test scripts/check-version.test.mjs` |
 
@@ -402,7 +698,12 @@ Every change to the program needs a new version: see “Versions” in [AGENTS.m
 
 `scripts/check.sh` also runs the Python tests; set `PYTHON` to an interpreter that has `requirements.txt`.
 Several tests open local ports. All use disposable directories and made-up tasks. On a Mac, set
-`HORIZON_TEST_REAL_LAUNCHD=1` to also test updating through the real `launchctl`, with a throwaway login item.
+`HORIZON_TEST_REAL_LAUNCHD=1` to also test updating through the real `launchctl`, with throwaway login items.
+
+Two scripts update an installed Horizon. `scripts/update-installed.mjs` replaces the program on the Mac it runs on, and
+owns the backup, the swap and going back. `.roborepo/post-merge.json` runs it when a merged change is closed.
+`scripts/update-host.mjs` only decides whether an always-on Mac may run the first one: it checks the clone, the login
+item and GitHub's `main`. It is installed outside the clone, so it can import nothing from this repository.
 
 GitHub runs `scripts/check.sh` on every pull request and on `main`, and `scripts/check-version.mjs` beside it on pull
 requests. It also runs the browser tests in WebKit, the

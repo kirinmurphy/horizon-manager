@@ -57,7 +57,7 @@ export function restoreFocus(candidates: () => Candidate[]) {
 /** A task's rows, wherever the page shows them now. A task can be in two lists,
  * and all lists but one are hidden. */
 export function rowControls(taskId: string, within: ParentNode = document): Candidate[] {
-  return [...within.querySelectorAll(`[data-row="${CSS.escape(taskId)}"]`)].map((row) => row.querySelector<HTMLElement>("input, button"));
+  return [...within.querySelectorAll(`[data-row="${CSS.escape(taskId)}"]`)].map((row) => row.querySelector<HTMLElement>("input:not(:disabled), button"));
 }
 
 /** When a list takes another's place on screen, focus that was lost moves to its tab. */

@@ -1,7 +1,7 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 import type { ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, dueOf, homeKey, homeLabel, isHighlighted, neededLabel } from "./labels.ts";
+import { blockerLabel, dueOf, homeKey, homeLabel, isHighlighted, neededLabel, topicsOf } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { NoteMark } from "./NoteLinks.tsx";
 import { stepTarget, taskRow } from "./order.ts";
@@ -30,7 +30,8 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const shownInNext = active && task.inNow && list.home.kind !== "now";
   // An open topic or set of linked tasks shows what waits for what, and so does a topic's badge.
   const holdsUp = inTopic || task.home.kind === "topic" ? 0 : (task.queue?.length ?? 0);
-  const { topicId } = task.home;
+  // An archived topic cannot be opened.
+  const topicId = topicsOf(board).find(({ id }) => id === task.home.topicId)?.id;
 
   const lit = (other: Task) => isHighlighted(other, now, zone);
   const step = (by: -1 | 1) => {

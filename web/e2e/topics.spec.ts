@@ -352,6 +352,34 @@ test("the keyboard follows a task to its list", async ({ horizon, desktop }) => 
   await expect(tab(page, "Soon")).toBeFocused();
 });
 
+test("the keyboard stays on a task that starts to wait", async ({ horizon, desktop }) => {
+  const { tasks } = await horizon.topic("Trip", "soon", "Alpha", "Bravo", "Charlie");
+  const [alpha = ""] = tasks;
+  const page = await desktop();
+  await openTopic(page, "Soon", "Trip");
+  await card(page, "Trip").getByRole("button", { name: "Actions for Alpha" }).press("Enter");
+  await page.getByRole("button", { name: "Wait for another task…" }).press("Enter");
+  await page.getByRole("dialog").last().getByRole("button", { name: /^Charlie/ }).press("Enter");
+  await page.getByRole("button", { name: "Link them" }).press("Enter");
+  await expect(await waiting(page, "Trip")).toHaveText([/Alpha.*Waits for Charlie/]);
+  await expect(page.locator(`[data-row="${alpha}"] :focus`)).toHaveCount(1);
+});
+
+test("the badge of an archived topic is not a button", async ({ horizon, desktop }) => {
+  const { id, home, tasks } = await horizon.topic("Bicycle", "soon", "Collect it");
+  const [collect = ""] = tasks;
+  await horizon.act({ type: "move", taskId: collect, rev: await horizon.rev(collect), home: { kind: "now" } });
+  const page = await desktop();
+  await page.getByRole("checkbox", { name: "Complete Collect it" }).filter({ visible: true }).click();
+  const done = list(page, "Next", "Completed");
+  await expect(done.getByRole("button", { name: "Open the topic Bicycle" })).toBeVisible();
+  const { topic } = await horizon.get<{ topic: { rev: number } }>(`/api/topics/${home.topicId}`);
+  await horizon.act({ type: "archive_topic", topicId: id, rev: topic.rev });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(done.getByRole("button", { name: "Open the topic Bicycle" })).toHaveCount(0);
+  await expect(done).toHaveText([/Collect it.*Bicycle/]);
+});
+
 test("a finished topic is archived with one press, and restored from the Archive", async ({ horizon, desktop }) => {
   await horizon.topic("Bicycle", "soon", "Collect it");
   const page = await desktop();

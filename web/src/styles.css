@@ -681,7 +681,6 @@ label.task .body {
   margin-bottom: 0.4rem;
 }
 
-/* Its drawing fills 0.8 of its box, so beside text the box is lowered to stand on the line. */
 /* The part to press is larger than the part to see. */
 .task .press {
   display: flex;

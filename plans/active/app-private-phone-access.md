@@ -1,6 +1,6 @@
 ---
 id: p7r4m2qd
-next_action: Finish the independent check of the host updater and the setup guide with /plan-execute, then review it with the always-on Mac and iPhone at hand.
+next_action: Review the finished updater and guide with /plan-review, with the always-on Mac and iPhone at hand for the checks only the owner can make.
 blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
 related: [xk8h19n5, 7j678juq, 994084a8]
@@ -286,3 +286,10 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] Two passages disagreed on what turning on HTTPS makes public — corrected
 - [x] The guide named the SSH key only after the clone that needs it — one clone command now carries the key and keeps it
 - [x] Comparing after a second failed update could show the first one's data, because an old copy was reused — the command now refuses an old copy, and the guide says to delete it
+- [x] The guide assumed the `tailscale` command, which the Mac apps do not set up by themselves — it now says how to get it for each app
+
+### Verification
+- Validation: ended at the soft limit of 8 passes (fresh-context subagents). Pass 8, at bcac59d, reported nothing blocking and one guide fix. That fix and two smaller guide corrections were made afterwards and not validated again; they touch only `README.md`
+- Updater tests at f78508d, the last commit that changed code: 23 passed. Real `launchctl` tests at e1122da: 3 passed
+- Guide rehearsal with made-up tasks at f78508d: 24 checks passed. The SSH clone and compare commands, changed later, were run separately with stand-in programs and passed
+- CI at f78508d and e55f153: `scripts/check.sh` and the WebKit browser tests passed

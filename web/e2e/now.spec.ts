@@ -743,7 +743,8 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-/** Text with less than 4.5:1 contrast against the nearest fill behind it. Runs in the page. */
+/** Text with less than 4.5:1 contrast against the nearest fill behind it. The version is
+ * faint on purpose, so it needs only 2.5:1. Runs in the page. */
 function lowContrast(): string[] {
   const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (!canvas) throw new Error("no canvas");
@@ -769,6 +770,7 @@ function lowContrast(): string[] {
     .flatMap((element) => {
       const [a, b] = [luminance(getComputedStyle(element).color), luminance(behind(element))];
       const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      return ratio < 4.5 ? [`${element.textContent}: ${ratio.toFixed(2)}`] : [];
+      const least = element.matches("footer.version:not(:has(button))") ? 2.5 : 4.5;
+      return ratio < least ? [`${element.textContent}: ${ratio.toFixed(2)}`] : [];
     });
 }

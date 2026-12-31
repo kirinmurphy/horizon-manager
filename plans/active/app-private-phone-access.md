@@ -278,3 +278,5 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] Withdrawing a grant could not be saved while its tests remained — the guide now removes both together
 - [x] The move compared builds before one was installed — reordered
 - [x] Pausing and resuming did not repeat why updates had stopped, so a warning about later edits could be cleared unseen — both now print it, with a test
+- [x] The updater ignored an SSH key set up for its own clone — it now uses that key, with a test
+- [x] Pausing during an update that then went back did not say so — it now reads the reason after waiting, with a test

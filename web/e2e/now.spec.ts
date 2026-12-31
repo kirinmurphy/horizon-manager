@@ -449,6 +449,55 @@ test("the tasks a task is linked to are ordinary rows in its panel", async ({ ho
   await expect(card(page, "Desk")).toBeVisible();
 });
 
+test("a removed task still shows what it waits for", async ({ horizon, desktop }) => {
+  const { tasks } = await horizon.topic("Desk", "soon", "Measure", "Order");
+  const [measure = "", order = ""] = tasks;
+  await horizon.act({ type: "link", taskId: order, rev: await horizon.rev(order), prereqId: measure });
+  await horizon.act({ type: "remove", taskId: order, rev: await horizon.rev(order) });
+  const page = await desktop();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.getByText("Removed tasks").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Order" }).click();
+  const dialog = page.getByRole("dialog", { name: "Task" });
+  const before = dialog.getByRole("list", { name: "Waits for" }).getByRole("listitem");
+  await expect(before).toHaveText(["Measure"]);
+  await dialog.getByRole("button", { name: "Restore" }).click();
+  await expect(before).toHaveText([/Measure.*Desk.*Unlink/]);
+});
+
+test("the places to move to do not open again after a task is deleted and restored", async ({ horizon, desktop }) => {
+  await horizon.addNow("Alpha");
+  const page = await desktop();
+  const dialog = await panel(page, "Alpha");
+  // Unsaved text keeps the panel open.
+  await dialog.getByLabel("Note").fill("Ask first");
+  const move = dialog.getByRole("button", { name: "Move", exact: true });
+  await move.click();
+  await dialog.getByRole("button", { name: "Delete Task" }).click();
+  await dialog.getByRole("button", { name: "Restore" }).click();
+  await expect(move).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a task opens together with what it is linked to", async ({ horizon, desktop }) => {
+  const { tasks } = await horizon.topic("Desk", "soon", "Measure", "Order");
+  const [measure = "", order = ""] = tasks;
+  await horizon.act({ type: "link", taskId: order, rev: await horizon.rev(order), prereqId: measure });
+  const page = await desktop();
+  await openTopic(page, "Soon", "Desk");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/tasks/*/linked", async (route) => (await held, route.continue()));
+  const answered = page.waitForResponse(`**/api/tasks/${order}`);
+  await list(page, "Desk", "Waiting").getByRole("button", { name: "Order", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Task" });
+  await answered;
+  await expect(dialog.getByText("Loading…")).toBeVisible();
+  await expect(dialog.getByLabel("Note")).toHaveCount(0);
+  release();
+  await expect(dialog.getByLabel("Note")).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Waits for" })).toBeVisible();
+});
+
 test("the keyboard keeps its place as a task is reopened", async ({ horizon, desktop }) => {
   const [alpha = ""] = await horizon.addNow("Alpha");
   await horizon.act({ type: "complete", taskId: alpha, rev: await horizon.rev(alpha) });

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { api, type ListView, type Task } from "./api.ts";
+import { api, Refusal, type ListView, type Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { isTouchFirst, submitOnEnter } from "./enter.ts";
@@ -24,13 +24,15 @@ import { useTaskActions } from "./useTaskActions.ts";
  * from, and `move` opens the places it can go to at once. */
 export function TaskPanel({ taskId, from, move = false }: { taskId: string; from?: ListView; move?: boolean }) {
   const { open } = useNavigation();
-  const { value: detail, missing } = useLoaded(() => api.task(taskId), taskId);
+  const { value: detail, missing } = useLoaded(() => loadTask(taskId), taskId);
   const list = useCurrentList(from);
   const actions = useTaskActions();
   const openDrafts = useRef(0);
+  const [moving, setMoving] = useState(move);
   // What takes the task elsewhere closes the panel, unless something typed in it is
   // not saved yet.
   const leave = (action: () => Promise<unknown>) => {
+    setMoving(false);
     if (openDrafts.current === 0) open(null);
     void action();
   };
@@ -48,8 +50,8 @@ export function TaskPanel({ taskId, from, move = false }: { taskId: string; from
         <>
           {!missing && (
             <>
-              <About task={detail.task} list={list} move={move} leave={leave} />
-              <TaskLinks task={detail.task} openDrafts={openDrafts} />
+              <About task={detail.task} list={list} moving={moving} onMoving={setMoving} leave={leave} />
+              <TaskLinks task={detail.task} linked={detail.linked} openDrafts={openDrafts} />
             </>
           )}
           <EditForm task={detail.task} gone={missing !== null} openDrafts={openDrafts} />
@@ -64,6 +66,18 @@ export function TaskPanel({ taskId, from, move = false }: { taskId: string; from
       )}
     </Dialog>
   );
+}
+
+/** A task with those it is linked to. They come together, so that the panel does not
+ * grow under a finger that is about to press something. */
+async function loadTask(id: string) {
+  const linked = api.linked(id).catch((error: unknown) => {
+    // It refuses for a removed task, which can still be opened.
+    if (error instanceof Refusal) return [];
+    throw error;
+  });
+  const [detail, tasks] = await Promise.all([api.task(id), linked]);
+  return { ...detail, linked: tasks };
 }
 
 /** A list as it is now: it may have changed since the task was opened from it. */
@@ -121,11 +135,20 @@ function Placement({ task }: { task: Task }) {
   );
 }
 
+interface AboutProps {
+  task: Task;
+  list: ListView | undefined;
+  /** Whether the places it can go to are shown. */
+  moving: boolean;
+  onMoving: (moving: boolean) => void;
+  /** Does what takes the task elsewhere. */
+  leave: (action: () => Promise<unknown>) => void;
+}
+
 /** Where a task is, and the most used actions. */
-function About({ task, list, move, leave }: { task: Task; list: ListView | undefined; move: boolean; leave: (action: () => Promise<unknown>) => void }) {
+function About({ task, list, moving, onMoving, leave }: AboutProps) {
   const { board, now, busyWith } = usePlanner();
   const actions = useTaskActions();
-  const [moving, setMoving] = useState(move);
   const moveButton = useRef<HTMLButtonElement>(null);
   const active = isActive(task);
   const levelOf = levelsAt(now, board.settings.timeZone);
@@ -138,7 +161,7 @@ function About({ task, list, move, leave }: { task: Task; list: ListView | undef
         {/* One takes the place of another, and its keyboard focus with it. */}
         <div>
           {active && (
-            <button ref={moveButton} type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>
+            <button ref={moveButton} type="button" aria-expanded={moving} onClick={() => onMoving(!moving)}>
               Move <span aria-hidden="true">▾</span>
             </button>
           )}
@@ -155,14 +178,8 @@ function About({ task, list, move, leave }: { task: Task; list: ListView | undef
         </div>
       </div>
       {active && moving && (
-        <Layer onClose={() => setMoving(false)} className="opened" opener={moveButton}>
-          <MoveList
-            task={task}
-            run={(action) => {
-              setMoving(false);
-              leave(action);
-            }}
-          />
+        <Layer onClose={() => onMoving(false)} className="opened" opener={moveButton}>
+          <MoveList task={task} run={leave} />
         </Layer>
       )}
       {active && (

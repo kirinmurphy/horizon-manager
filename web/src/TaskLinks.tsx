@@ -1,13 +1,14 @@
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
-import { api, type Blocker, type Delay, type Task } from "./api.ts";
+import { type Blocker, type Delay, type Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { delayLabel, homeLabel, instantLabel, inTheWay, isActive, LIST_NAMES } from "./labels.ts";
 import { Layer } from "./Layer.tsx";
 import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
 import { UNORDERED } from "./order.ts";
+import { useNavigation } from "./navigation.ts";
 import { DelayFields, NO_DELAY, TaskPicker } from "./pickers.tsx";
 import { TaskRow } from "./TaskRow.tsx";
-import { useLoaded, usePlanner } from "./usePlanner.ts";
+import { usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 import { WaitAnswer } from "./WaitAnswer.tsx";
@@ -21,13 +22,13 @@ interface FormProps {
 /** The forms that link a task to another, by the button that opens each. */
 const FORMS = { "Add a follow up task": FollowUp, "Add a task to do first": AddBefore, "Link to a task to do first": WaitForTask };
 
-/** What a task waits for and what waits for it, with what adds to either. */
-export function TaskLinks({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
+/** What a task waits for and what waits for it, with what adds to either. `linked` has
+ * the tasks at the other end. */
+export function TaskLinks({ task, linked, openDrafts }: { task: Task; linked: Task[]; openDrafts: OpenDrafts }) {
   // More than one can be open, so that opening another drops nothing typed.
   const [opened, setOpened] = useState<string[]>([]);
-  const { value: linked } = useLoaded(() => api.linked(task.id), task.id);
-  const behind = linked?.filter(({ id }) => task.dependents?.includes(id)) ?? [];
-  const ahead = linked ? (task.blockers ?? []) : [];
+  const behind = linked.filter(({ id }) => task.dependents?.includes(id));
+  const ahead = task.blockers ?? [];
   const active = isActive(task);
   const close = (name: string) => setOpened((names) => names.filter((other) => other !== name));
   if (!active && opened.length + behind.length + ahead.length === 0) return null;
@@ -42,7 +43,7 @@ export function TaskLinks({ task, openDrafts }: { task: Task; openDrafts: OpenDr
                 key={blocker.linkId}
                 task={task}
                 blocker={blocker}
-                prereq={linked?.find(({ id }) => id === blocker.prereqId)}
+                prereq={linked.find(({ id }) => id === blocker.prereqId)}
                 openDrafts={openDrafts}
               />
             ))}
@@ -102,6 +103,7 @@ function Unlink({ next, blocker }: { next: Task; blocker: Blocker }) {
 /** A task that this one waits for, with the wait after it. */
 function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blocker; prereq: Task | undefined; openDrafts: OpenDrafts }) {
   const { board } = usePlanner();
+  const { open } = useNavigation();
   const { on } = useTaskActions();
   // The draft keeps the version of the task it started from, so that a newer one is
   // never overwritten unseen.
@@ -110,8 +112,6 @@ function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blo
   const savedDelay = blocker.delay ?? NO_DELAY;
   // A draft counts only when it says something else than what is saved.
   useOpenDraft(delay !== null && delayLabel(delay.value) !== delayLabel(savedDelay), openDrafts);
-  // A new link can be here before the task it leads to.
-  if (!prereq) return null;
   const { linkId, text } = blocker;
   const change = savedDelay.n > 0 ? "Change the wait" : "Add a wait";
   const wait = waitLabel(blocker, board.settings.timeZone);
@@ -152,7 +152,22 @@ function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blo
       )}
     </div>
   );
-  return <TaskRow task={prereq} list={UNORDERED} link={{ end: active && <Unlink next={task} blocker={blocker} />, below }} />;
+  const end = active && <Unlink next={task} blocker={blocker} />;
+  if (prereq) return <TaskRow task={prereq} list={UNORDERED} link={{ end, below }} />;
+  // A removed task keeps what it waits for, but the service lists nothing linked to it.
+  return (
+    <li>
+      <div className="task">
+        <div className="body">
+          <button type="button" className="text" onClick={() => open({ kind: "task", taskId: blocker.prereqId })}>
+            {text}
+          </button>
+        </div>
+        {end}
+      </div>
+      {below}
+    </li>
+  );
 }
 
 /** The wait after a task that comes first, if there is one. */

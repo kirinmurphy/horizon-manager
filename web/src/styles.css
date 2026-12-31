@@ -1310,8 +1310,12 @@ dialog footer {
   border-bottom: 0;
 }
 
+/* The name of a removed task's link has no checkbox before it. */
+.task:not(:has(.check)) + .below {
+  padding-inline-start: var(--gutter);
+}
+
 .below p {
-  margin-top: -0.6rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

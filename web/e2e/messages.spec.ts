@@ -3,7 +3,7 @@ import { card, closeTopic, details, expect, list, menu, openTopic, tab, test } f
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
   await tab(page, "Soon").tap();
-  await page.getByRole("button", { name: "New topic" }).filter({ visible: true }).tap();
+  await page.getByRole("button", { name: "Add topic" }).filter({ visible: true }).tap();
   const dialog = page.getByRole("dialog", { name: "New topic in Soon" });
   await dialog.getByLabel("Name").fill("   ");
   await dialog.getByRole("button", { name: "Create topic" }).tap();

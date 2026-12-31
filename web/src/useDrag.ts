@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { Annual, Home, ListView, Task, TopicList, TopicRow } from "./api.ts";
-import { isIn, parseHome } from "./labels.ts";
+import type { Annual, Home, ListKind, ListView, Task, TopicRow } from "./api.ts";
+import { isIn, LIST_NAMES, parseHome } from "./labels.ts";
 import { dropPlace, type LevelOf, type Place, type Row } from "./order.ts";
 
 const START_PX = 6;
@@ -34,7 +34,7 @@ interface Drops {
   onLink: (task: Task, prereqId: string) => void;
   onHome: (task: Task, home: Home) => void;
   onTopicOrder: (topic: TopicRow, list: ListView, place: Place) => void;
-  onTopicList: (topic: TopicRow, list: TopicList) => void;
+  onTopicList: (topic: TopicRow, list: ListKind) => void;
   onAnnualOrder: (annual: Annual, list: ListView, place: Place) => void;
 }
 
@@ -150,7 +150,7 @@ function targetAt(x: number, y: number, { row, list }: Dragged, canLink: boolean
 function canGoInto(row: Row, key: string): boolean {
   if (row.task) return !isIn(row.task, parseHome(key));
   if (row.annual) return false;
-  return (key === "soon" || key === "eventually") && key !== row.topic.list;
+  return key in LIST_NAMES && key !== row.topic.list;
 }
 
 /** How far down a row a point is, from 0 to 1. */
@@ -167,7 +167,7 @@ function drop({ dragged: { row, list }, target }: Dragging, drops: Drops) {
   }
   if (row.topic) {
     if (target.kind === "order") drops.onTopicOrder(row.topic, list, target.place);
-    else if (target.kind === "home") drops.onTopicList(row.topic, target.key as TopicList);
+    else if (target.kind === "home") drops.onTopicList(row.topic, target.key as ListKind);
     return;
   }
   if (target.kind === "order") drops.onOrder(row.task, list, target.place);

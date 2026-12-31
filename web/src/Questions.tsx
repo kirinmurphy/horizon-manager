@@ -20,13 +20,15 @@ export function QuestionDialog({ question }: { question: Question }) {
 /** A topic with open tasks is archived only once the owner says where they go. */
 function OpenTasksQuestion({ question }: { question: Question }) {
   const { ids } = question.refusal.details as { ids: string[] };
+  const { board } = usePlanner();
+  const inNext = board.lists[0].topics.some(({ id }) => id === question.command.topicId);
   const count = ids.length;
   const choose = (choice: "keep" | "remove") => question.answer({ ...question.command, choice, seen: ids });
   return (
     <Dialog title="This topic still has open tasks" onClose={() => question.answer(null)}>
       <p>
         {count === 1 ? "One task is" : `${count} tasks are`} not done. Kept tasks become single tasks in the topic’s list, and those in Next stay
-        in Next.
+        in Next.{inNext && " Those that have to wait go to Soon."}
       </p>
       <footer>
         <button type="button" onClick={() => choose("keep")}>

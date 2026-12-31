@@ -16,10 +16,11 @@ func (p *Planner) recordTopic(t *Topic, action string, e Event) {
 }
 
 func checkTopicList(list HomeKind) error {
-	if list != Soon && list != Eventually {
-		return refuse(CodeInvalid, "A topic goes in Soon or Eventually.")
+	switch list {
+	case Now, Soon, Eventually:
+		return nil
 	}
-	return nil
+	return refuse(CodeInvalid, "A topic goes in one of the lists.")
 }
 
 func (p *Planner) newTopic(name *string, list HomeKind) (*Topic, error) {
@@ -77,12 +78,12 @@ func (p *Planner) moveTopic(c Command) (string, error) {
 	return t.ID, nil
 }
 
-// placeTopic puts a topic before a task or another topic of a list, or last when
-// that one is no longer there.
+// placeTopic puts a topic before another row of a list, or last when that one has no
+// place there any more.
 func (p *Planner) placeTopic(t *Topic, list HomeKind, beforeID string) {
 	h := Home{Kind: list}
 	position := p.endOf(h)
-	rows := p.rows(h)
+	rows := p.placed(h)
 	if i := indexOf(rows, beforeID); i >= 0 {
 		position = *rows[i].positionIn(h)
 		p.makeRoom(t.ID, h, position)

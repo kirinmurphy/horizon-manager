@@ -3,7 +3,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, devices, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import type { Board, Command, Home, RunningVersion, TaskDetail, TopicList } from "../src/api.ts";
+import type { Board, Command, Home, ListKind, RunningVersion, TaskDetail } from "../src/api.ts";
 
 export { expect };
 
@@ -101,7 +101,7 @@ export class Horizon {
   addNow = (...texts: string[]) => this.add({ kind: "now" }, ...texts);
 
   /** Creates a topic with tasks, and returns the topic with their IDs. */
-  async topic(name: string, list: TopicList, ...texts: string[]) {
+  async topic(name: string, list: ListKind, ...texts: string[]) {
     const id = await this.act({ type: "save_topic", name, list });
     const home: Home = { kind: "topic", topicId: id };
     return { id, home, tasks: await this.add(home, ...texts) };
@@ -225,7 +225,7 @@ export async function openReminders(page: Page, group: Parameters<typeof reminde
 }
 
 /** Opens a topic from its list. */
-export async function openTopic(page: Page, listName: "Soon" | "Eventually", topic: string) {
+export async function openTopic(page: Page, listName: "Next" | "Soon" | "Eventually", topic: string) {
   await tab(page, listName).click();
   await list(page, listName, "To do").getByRole("button", { name: topic, exact: true }).click();
   await expect(card(page, topic)).toBeVisible();

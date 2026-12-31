@@ -303,7 +303,7 @@ func TestTopicsMoveAndReorder(t *testing.T) {
 	r.onTopic(a, planner.Command{Type: "move_topic", List: planner.Eventually})
 	equal(t, "moved", []any{names(inSoon), names(inEventually)}, []any{[]string{"C", "B"}, []string{"A"}})
 	r.wantHome(task, a)
-	r.refused(planner.CodeInvalid, planner.Command{Type: "move_topic", TopicID: a.TopicID, Rev: ptr(r.topic(a).Topic.Rev), List: planner.Now})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "move_topic", TopicID: a.TopicID, Rev: ptr(r.topic(a).Topic.Rev), List: planner.InTopic})
 	r.onTopic(a, planner.Command{Type: "move_topic", List: planner.Soon, BeforeID: b.TopicID})
 	equal(t, "back in its place", names(inSoon), []string{"C", "A", "B"})
 	r.onTopic(c, planner.Command{Type: "archive_topic"})
@@ -424,6 +424,73 @@ func TestArchivingATopicAsksAboutOpenTasks(t *testing.T) {
 	r.refused(planner.CodeInvalid, planner.Command{Type: "move", TaskID: later, Rev: ptr(r.task(later).Rev), Home: &topic})
 	r.onTopic(topic, planner.Command{Type: "restore_topic"})
 	equal(t, "returns with finished work", ids(r.topic(topic).Completed), []string{done})
+}
+
+func TestATopicInNow(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	order := func() []string { return r.list(inNow).Order }
+	single := r.add(inNow, "Single")
+	trip := r.newTopic("Fictional trip", planner.Now)
+	photos := r.add(trip, "Photos")
+	visa := r.add(trip, "Visa", after(photos, planner.Delay{}))
+	equal(t, "created", order(), []string{single, trip.TopicID})
+	equal(t, "its tasks are in the topic only", ids(r.list(inNow).Open), []string{single})
+
+	// A task that is in Next too has a row of its own.
+	r.move(photos, inNow)
+	equal(t, "and its task", order(), []string{single, trip.TopicID, photos})
+	r.do(planner.Command{Type: "reorder_topic", TopicID: trip.TopicID, BeforeID: single, ListRev: r.list(inNow).Rev})
+	r.do(planner.Command{Type: "reorder", TaskID: photos, Home: &inNow, BeforeID: single, ListRev: r.list(inNow).Rev})
+	equal(t, "ordered", order(), []string{trip.TopicID, photos, single})
+	r.on(single, planner.Command{Type: "mark", Level: ptr(planner.Priority)})
+	r.refused(planner.CodeInvalid, planner.Command{Type: "reorder_topic", TopicID: trip.TopicID, BeforeID: single, ListRev: r.list(inNow).Rev})
+	r.on(single, planner.Command{Type: "mark", Level: ptr(planner.NoLevel)})
+
+	// Out of Next and back before the same row, also when that is a yearly date.
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Eventually})
+	equal(t, "moved out", [][]string{order(), r.list(inEventually).Order}, [][]string{{photos, single}, {trip.TopicID}})
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Now, BeforeID: single})
+	equal(t, "moved in", order(), []string{photos, trip.TopicID, single})
+	sam := r.saveAnnual("Sam Example", 3, 5, ptr(10))
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Soon})
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Now, BeforeID: sam})
+	equal(t, "before a yearly date without a place", order(), []string{photos, single, trip.TopicID, sam})
+
+	// Tasks that stay when it is archived are single ones, and one that waits is not in Next.
+	passport := r.add(trip, "Passport")
+	r.onTopic(trip, planner.Command{Type: "archive_topic", Choice: "keep"})
+	for id, h := range map[string]planner.Home{photos: inNow, passport: inNow, visa: inSoon} {
+		r.wantHome(id, h)
+	}
+	equal(t, "archived", order(), []string{photos, single, passport, sam})
+	r.onTopic(trip, planner.Command{Type: "restore_topic", BeforeID: single})
+	equal(t, "restored", order(), []string{photos, trip.TopicID, single, passport, sam})
+}
+
+func TestWorkOfAnArchivedTopicInNow(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	trip := r.newTopic("Fictional trip", planner.Now)
+	pack, visa := r.add(trip, "Pack"), r.add(trip, "Visa")
+	complete(r, pack)
+	complete(r, visa)
+	r.onTopic(trip, planner.Command{Type: "archive_topic"})
+	noHome := func(c *planner.Command) { c.Home = nil }
+	next := r.add(planner.Home{}, "Unpack", noHome, after(pack, planner.Delay{Kind: planner.DelayDays, N: 1}))
+	r.wantHome(next, inSoon)
+	ready := r.add(planner.Home{}, "Send a card", noHome, after(pack, planner.Delay{}))
+	r.wantHome(ready, inSoon)
+	r.on(pack, planner.Command{Type: "reopen"})
+	r.wantHome(pack, inNow)
+	r.on(visa, planner.Command{Type: "remove"})
+	r.on(visa, planner.Command{Type: "restore"})
+	r.wantHome(visa, inNow)
+}
+
+func TestATopicMadeFromAnotherInNowGoesInSoon(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	id := r.add(r.newTopic("Fictional trip", planner.Now), "Paint the hall")
+	r.on(id, planner.Command{Type: "move", Home: &planner.Home{Kind: planner.InTopic}, Name: ptr("Painting")})
+	equal(t, "topics", []any{r.list(inNow).Topics[0].Name, r.list(inSoon).Topics[0].Name}, []any{"Fictional trip", "Painting"})
 }
 
 func TestArchivingATopicCanRemoveItsTasks(t *testing.T) {

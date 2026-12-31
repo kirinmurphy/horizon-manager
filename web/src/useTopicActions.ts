@@ -1,4 +1,4 @@
-import type { ListView, TopicList, TopicRow } from "./api.ts";
+import type { ListKind, ListView, TopicRow } from "./api.ts";
 import { LIST_NAMES } from "./labels.ts";
 import type { Place } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
@@ -13,11 +13,11 @@ export function useTopicActions() {
     return order[order.indexOf(topic.id) + 1];
   };
 
-  const move = (topic: TopicRow, list: TopicList, beforeId?: string) =>
+  const move = (topic: TopicRow, list: ListKind, beforeId?: string) =>
     act({ type: "move_topic", topicId: topic.id, rev: topic.rev, list, beforeId }, `Move “${topic.name}” to ${LIST_NAMES[list]}`);
 
   return {
-    move: async (topic: TopicRow, list: TopicList) => {
+    move: async (topic: TopicRow, list: ListKind) => {
       const beforeId = nextTo(topic);
       const outcome = await move(topic, list);
       if (outcome.state === "saved") {

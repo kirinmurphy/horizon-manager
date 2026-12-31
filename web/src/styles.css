@@ -459,24 +459,6 @@ dialog .toast {
   display: block;
 }
 
-.list-head {
-  display: flex;
-  align-items: center;
-  justify-content: end;
-  min-height: calc(var(--tap) + 0.5rem);
-  margin-top: -0.25rem;
-}
-
-/* With nothing to press, it only keeps the first row off the tabs. */
-.list-head:empty {
-  min-height: 1.25rem;
-  margin-top: 0;
-}
-
-.list-head button {
-  font-size: 0.85rem;
-}
-
 .offer {
   margin-block: 0.5rem;
 }

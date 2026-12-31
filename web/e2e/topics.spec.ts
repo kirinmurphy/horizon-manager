@@ -3,7 +3,7 @@ import { card, closeTopic, details, drag, expect, list, menu, openTopic, setLeve
 test("a topic is made on the phone, filled, and shown in its list", async ({ phone }) => {
   const page = await phone();
   await tab(page, "Soon").tap();
-  await card(page, "Soon").getByRole("button", { name: "New topic" }).tap();
+  await card(page, "Soon").getByRole("button", { name: "Add topic" }).tap();
   const dialog = page.getByRole("dialog", { name: "New topic in Soon" });
   await dialog.getByLabel("Name").fill("Home office");
   await dialog.getByRole("button", { name: "Create topic" }).tap();
@@ -15,6 +15,75 @@ test("a topic is made on the phone, filled, and shown in its list", async ({ pho
   await expect(list(page, "Home office", "To do")).toHaveText([/Measure the room/, /Choose a lamp/]);
   await closeTopic(page, "Home office");
   await expect(list(page, "Soon", "To do")).toHaveText([/^\s*Home office\s*⋯\s*⠿\s*$/]);
+});
+
+test("a topic is added to Next, and moved and dragged between the lists", async ({ horizon, desktop, phone }) => {
+  await horizon.addNow("Alpha");
+  const page = await desktop();
+  const rows = list(page, "Next", "To do");
+  const row = (text: string) => rows.filter({ hasText: text });
+  await card(page, "Next").getByRole("button", { name: "Add topic" }).click();
+  await page.getByRole("dialog", { name: "New topic in Next" }).getByLabel("Name").fill("Trip");
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Trip")).toBeVisible();
+  await page.getByLabel("Add a task to Trip").fill("Pack the bags");
+  await page.keyboard.press("Enter");
+  await expect(list(page, "Trip", "To do")).toHaveText([/Pack the bags/]);
+  // A topic adds no topics.
+  await expect(card(page, "Trip").getByRole("button", { name: "Add topic" })).toHaveCount(0);
+  await menu(page, "Pack the bags", "Put in Next");
+  await closeTopic(page, "Trip");
+  await expect(rows).toHaveText([/Alpha/, /Trip/, /Pack the bags\s*Trip/]);
+  await drag(page, row("Alpha"), row("Pack the bags"), 0.9);
+  await expect(rows).toHaveText([/Trip/, /Pack the bags/, /Alpha/]);
+
+  await drag(page, rows.first(), tab(page, "Eventually"), 0.5);
+  await expect(rows).toHaveText([/Pack the bags/, /Alpha/]);
+  await tab(page, "Eventually").click();
+  const there = list(page, "Eventually", "To do");
+  await drag(page, there.first(), tab(page, "Next"), 0.5);
+  await expect(there).toHaveCount(0);
+  await tab(page, "Next").click();
+  await expect(rows).toHaveText([/Pack the bags/, /Alpha/, /^(?!.*Pack).*Trip/s]);
+
+  const onPhone = await phone();
+  const inNext = list(onPhone, "Next", "To do");
+  await menu(onPhone, "Trip");
+  await expect(onPhone.getByRole("dialog").getByRole("button", { name: /^Move to/ })).toHaveText(["Move to Soon", "Move to Eventually"]);
+  await onPhone.getByRole("button", { name: "Move to Soon" }).tap();
+  await expect(inNext).toHaveCount(2);
+  await onPhone.getByRole("button", { name: "Undo" }).tap();
+  await expect(inNext).toHaveCount(3);
+});
+
+test("the box that adds has its buttons in one row, also on a phone", async ({ phone, desktop }) => {
+  for (const page of [await phone(), await desktop()]) {
+    for (const name of ["Next", "Soon", "Eventually"]) {
+      await tab(page, name).click();
+      const box = async (part: string) => {
+        const found = await card(page, name).getByRole("button", { name: part, exact: true }).boundingBox();
+        if (!found) throw new Error("not shown");
+        return found;
+      };
+      const [add, topic] = [await box("Add"), await box("Add topic")];
+      expect(topic.x).toBeGreaterThan(add.x + add.width);
+      expect(Math.abs(topic.y - add.y)).toBeLessThan(1);
+      const input = await card(page, name).getByLabel(`Add a task to ${name}`).boundingBox();
+      expect(input?.width).toBeGreaterThan(130);
+    }
+  }
+});
+
+test("archiving a topic of Next keeps its tasks there, but for those that wait", async ({ horizon, desktop }) => {
+  const { home, tasks } = await horizon.topic("Trip", "now", "Book the train");
+  const [book = ""] = tasks;
+  await horizon.act({ type: "create", text: "Pack the bags", home, prereqId: book });
+  const page = await desktop();
+  await menu(page, "Trip", "Archive…");
+  await expect(page.getByRole("dialog")).toContainText("Those that have to wait go to Soon.");
+  await page.getByRole("button", { name: "Keep them" }).click();
+  await expect(list(page, "Next", "To do")).toHaveText([/Book the train/]);
+  await expect(await waiting(page, "Soon")).toHaveText([/Pack the bags.*Waits for Book the train/]);
 });
 
 test("a topic's row gives its name, and the topic its waiting tasks", async ({ horizon, desktop }) => {
@@ -348,12 +417,12 @@ test("the keyboard keeps its place as topics open and go away", async ({ horizon
   const page = await desktop();
   await tab(page, "Soon").click();
   const soon = card(page, "Soon");
-  await soon.getByRole("button", { name: "New topic" }).press("Enter");
+  await soon.getByRole("button", { name: "Add topic" }).press("Enter");
   await page.getByRole("dialog").getByLabel("Name").fill("Trip");
   await page.keyboard.press("Enter");
   await expect(card(page, "Trip")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(soon.getByRole("button", { name: "New topic" })).toBeFocused();
+  await expect(soon.getByRole("button", { name: "Add topic" })).toBeFocused();
 
   await soon.getByRole("button", { name: "Actions for Trip" }).press("Enter");
   await page.getByRole("button", { name: "Move to Eventually" }).press("Enter");

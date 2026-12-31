@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type PointerEvent } from "react";
-import type { ListView, TopicList, TopicRow } from "./api.ts";
+import type { ListKind, ListView, TopicRow } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
@@ -95,7 +95,7 @@ export function TopicMenu({ topic }: { topic: TopicRow }) {
   const levelOf = levelsAt(now, board.settings.timeZone);
   const up = list && stepTarget(topic.id, list, -1, levelOf);
   const down = list && stepTarget(topic.id, list, 1, levelOf);
-  const other: TopicList = topic.list === "soon" ? "eventually" : "soon";
+  const others = (Object.keys(LIST_NAMES) as ListKind[]).filter((kind) => kind !== topic.list);
   const run = (action: () => Promise<unknown>) => () => {
     open(null);
     void action();
@@ -104,9 +104,11 @@ export function TopicMenu({ topic }: { topic: TopicRow }) {
     <Dialog title={topic.name} onClose={() => open(null)}>
       <TopicForm topic={topic} />
       <div className="menu">
-        <button type="button" onClick={run(() => actions.move(topic, other))}>
-          Move to {LIST_NAMES[other]}
-        </button>
+        {others.map((kind) => (
+          <button key={kind} type="button" onClick={run(() => actions.move(topic, kind))}>
+            Move to {LIST_NAMES[kind]}
+          </button>
+        ))}
         <div className="pair">
           <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(topic, list, up))}>
             Move up
@@ -123,7 +125,7 @@ export function TopicMenu({ topic }: { topic: TopicRow }) {
   );
 }
 
-export function NewTopic({ list }: { list: TopicList }) {
+export function NewTopic({ list }: { list: ListKind }) {
   const { open } = useNavigation();
   return (
     <Dialog title={`New topic in ${LIST_NAMES[list]}`} onClose={() => open(null)}>
@@ -133,7 +135,7 @@ export function NewTopic({ list }: { list: TopicList }) {
 }
 
 /** Names a topic: an existing one, or a new one in `list`. */
-function TopicForm({ topic, list }: { topic?: TopicRow; list?: TopicList }) {
+function TopicForm({ topic, list }: { topic?: TopicRow; list?: ListKind }) {
   const { act } = usePlanner();
   const { open, showTopic } = useNavigation();
   // The draft stays tied to the version it started from, so that a newer one is

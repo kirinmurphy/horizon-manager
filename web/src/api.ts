@@ -5,9 +5,6 @@ export type ListKind = "now" | "soon" | "eventually";
 /** How much a task stands out: 0 is no level, 1 Priority, and 2 Urgent. */
 export type Level = 0 | 1 | 2;
 
-/** The lists that hold topics. */
-export type TopicList = Exclude<ListKind, "now">;
-
 /** The one place a task lives: a list or a topic. */
 export interface Home {
   kind: ListKind | "topic";
@@ -77,7 +74,7 @@ export interface TopicRow {
   id: string;
   rev: number;
   name: string;
-  list: TopicList;
+  list: ListKind;
   archived?: boolean;
   toDo: number;
   done: number;
@@ -233,7 +230,7 @@ export interface Command {
   confirm?: boolean;
   undo?: boolean;
   topicId?: string;
-  list?: TopicList;
+  list?: ListKind;
   /** What happens to the open tasks of an archived topic. */
   choice?: "keep" | "remove";
   /** The open tasks the owner was asked about. */

@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { Home } from "./api.ts";
 import { homeKey } from "./labels.ts";
 import { usePlanner } from "./usePlanner.ts";
@@ -9,8 +9,18 @@ export interface Typed {
   set: Dispatch<SetStateAction<Record<string, string>>>;
 }
 
-/** The box that adds a task to a list or topic. */
-export function Capture({ home, label, typed: { all, set } }: { home: Home; label: string; typed: Typed }) {
+/** The box that adds a task to a list or topic, with what else can be added there. */
+export function Capture({
+  home,
+  label,
+  typed: { all, set },
+  children,
+}: {
+  home: Home;
+  label: string;
+  typed: Typed;
+  children?: ReactNode;
+}) {
   const { act } = usePlanner();
   const key = homeKey(home);
   const text = all[key] ?? "";
@@ -40,6 +50,7 @@ export function Capture({ home, label, typed: { all, set } }: { home: Home; labe
       <button type="submit" disabled={!text.trim()}>
         Add
       </button>
+      {children}
     </form>
   );
 }

@@ -82,10 +82,11 @@ func (p *Planner) followUpHome(prereqID string) *Home {
 		return nil
 	}
 	h := t.Home
+	if topic := p.State.Topics[h.TopicID]; topic != nil && topic.Archived {
+		h = Home{Kind: topic.List}
+	}
 	if h.Kind == Now {
 		h = Home{Kind: Soon}
-	} else if topic := p.State.Topics[h.TopicID]; topic != nil && topic.Archived {
-		h = Home{Kind: topic.List}
 	}
 	return &h
 }
@@ -155,15 +156,17 @@ func (p *Planner) move(c Command) (string, error) {
 	return t.ID, nil
 }
 
-// listFor is the list where a new topic made from a task belongs.
+// listFor is the list where a new topic made from a task belongs. Only the owner puts
+// a topic in Now.
 func (p *Planner) listFor(t *Task) HomeKind {
-	switch t.Home.Kind {
-	case InTopic:
-		return p.State.Topics[t.Home.TopicID].List
-	case Eventually:
-		return Eventually
+	list := t.Home.Kind
+	if list == InTopic {
+		list = p.State.Topics[t.Home.TopicID].List
 	}
-	return Soon
+	if list == Now {
+		return Soon
+	}
+	return list
 }
 
 // placeOf is where a task is before the current action moves it.

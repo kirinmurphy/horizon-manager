@@ -95,11 +95,11 @@ func (t *Task) Open() bool { return !t.Done && !t.Archived }
 // ShownInNow reports whether the owner put this task in Now.
 func (t *Task) ShownInNow() bool { return t.Home.Kind == Now || t.InNow }
 
-// Topic groups the tasks of one goal, and is a row in Soon or Eventually.
+// Topic groups the tasks of one goal, and is a row in one of the three lists.
 type Topic struct {
 	ID   string
 	Name string
-	List HomeKind // Soon or Eventually
+	List HomeKind // Now, Soon or Eventually
 	// Position is in one sequence with those of the tasks whose home is the list.
 	Position int
 	Archived bool

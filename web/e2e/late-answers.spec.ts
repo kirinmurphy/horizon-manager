@@ -504,7 +504,7 @@ test("a topic created late does not open over what the owner went on to", async 
   await horizon.addNow("Alpha");
   const page = await desktop();
   await tab(page, "Soon").click();
-  await page.getByRole("button", { name: "New topic" }).click();
+  await page.getByRole("button", { name: "Add topic" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Trip");
   const release = await holdNextChange(page);
   await page.keyboard.press("Enter");

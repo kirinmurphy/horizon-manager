@@ -1,5 +1,5 @@
 import { createContext, useContext, type PointerEvent } from "react";
-import type { Annual, Home, ListView, Task, TopicList, TopicRow } from "./api.ts";
+import type { Annual, Home, ListKind, ListView, Task, TopicRow } from "./api.ts";
 import type { Dragged, DropTarget } from "./useDrag.ts";
 
 export type Overlay =
@@ -8,7 +8,7 @@ export type Overlay =
   | { kind: "link"; task: Task; prereq: Task }
   | { kind: "topic"; topic: TopicRow }
   | { kind: "annual"; annual: Annual }
-  | { kind: "new-topic"; list: TopicList }
+  | { kind: "new-topic"; list: ListKind }
   | { kind: "archive" }
   | { kind: "data" };
 
@@ -23,7 +23,7 @@ export interface Navigation {
   /** Brings a list or a topic in use on screen. */
   showHome: (home: Home) => void;
   /** Opens a topic over its list. It may be too new for the board at hand. */
-  showTopic: (list: TopicList, id: string) => void;
+  showTopic: (list: ListKind, id: string) => void;
   /** Opens a topic over whatever list is on screen. */
   popTopic: (id: string) => void;
   /** Opens a task with all it is linked to, over whatever list is on screen. */

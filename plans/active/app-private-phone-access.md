@@ -275,3 +275,6 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] Errors that could not reach the updater's log were lost under the login item — they now go to `errors.log`, with a test
 - [x] The steps for going back after the move never put the login item back — added, with a warning not to start it too early
 - [x] The example access rules failed their own test when the optional grant was left out — the guide says what to remove with it
+- [x] Withdrawing a grant could not be saved while its tests remained — the guide now removes both together
+- [x] The move compared builds before one was installed — reordered
+- [x] Pausing and resuming did not repeat why updates had stopped, so a warning about later edits could be cleared unseen — both now print it, with a test

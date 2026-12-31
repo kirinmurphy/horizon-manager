@@ -1,6 +1,6 @@
 ---
 id: 6becwqjo
-next_action: Run /plan-execute to build the two urgency levels, topics in Next and the single task panel
+next_action: The work is built and pushed. Check it with a fresh reviewer, fix what that finds, then hand off the pull request for /plan-review
 blocked_by: []
 depends_on: []
 related: [t4k9w2zb, p7r4m2qd]
@@ -250,49 +250,49 @@ One pull request, with at least one commit for each of three steps, in this orde
 
 ### 1. Levels and yearly events
 
-- [ ] Add a store test that converts highlighted tasks and yearly events from the current schema, and see it fail.
-- [ ] Make `TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic` in `internal/store/convert_test.go` start from a database
+- [x] Add a store test that converts highlighted tasks and yearly events from the current schema, and see it fail.
+- [x] Make `TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic` in `internal/store/convert_test.go` start from a database
       of the version before the step it tests. It now marks a current database as one version old, which works only while
       that step is the last.
-- [ ] Add the schema step, and load, save and export the new fields. Leave an event's position out of what changes its
+- [x] Add the schema step, and load, save and export the new fields. Leave an event's position out of what changes its
       revision.
-- [ ] Replace `Circled` with the level in the planner, commands, API and `internal/legacy/import.go`. An imported
+- [x] Replace `Circled` with the level in the planner, commands, API and `internal/legacy/import.go`. An imported
       high-priority task becomes Priority.
-- [ ] Work out the shown level from the owner's level and the date, in Go and in `web/src/labels.ts`, and sort by it.
+- [x] Work out the shown level from the owner's level and the date, in Go and in `web/src/labels.ts`, and sort by it.
       Give both the same table of cases.
-- [ ] Include yearly events in the rows, order and list revision of Next, and in reordering, with a command of their own
+- [x] Include yearly events in the rows, order and list revision of Next, and in reordering, with a command of their own
       as topics have. A yearly event is a third kind of `row` in `internal/planner/order.go` and of `Row` in
       `web/src/order.ts`. Everything that now takes a row that is not a task for a topic has to know it: `useDrag.ts`,
       the dragged copy in `App.tsx`, and `CurrentOrder` and the choice of question in `Questions.tsx`.
-- [ ] Apply the drag rule in `web/src/order.ts`, and refuse in the service a level that does not fit.
-- [ ] Show both levels, and yearly events as rows with a popup to edit them. Remove `CheckedItem` and the block above
+- [x] Apply the drag rule in `web/src/order.ts`, and refuse in the service a level that does not fit.
+- [x] Show both levels, and yearly events as rows with a popup to edit them. Remove `CheckedItem` and the block above
       the list.
 
 ### 2. Topics in Next and the Add row
 
-- [ ] Allow Next as a topic's list, in the service and in the client's `TopicList` type. Keep new topics made from a task
+- [x] Allow Next as a topic's list, in the service and in the client's `TopicList` type. Keep new topics made from a task
       out of Next: `listFor` gives Soon when the task's topic is in Next. Make
       `followUpHome` give Soon for an archived topic that was in Next. Test every way a task falls back to
       its topic's list: archiving, restoring, reopening and adding a follow-up.
-- [ ] Offer Next in the topic menu, and accept a topic dropped on the Next tab.
-- [ ] Rename the New topic button to “Add topic”, and move it into the add form's row, in Next, Soon and
+- [x] Offer Next in the topic menu, and accept a topic dropped on the Next tab.
+- [x] Rename the New topic button to “Add topic”, and move it into the add form's row, in Next, Soon and
       Eventually. Remove the empty space above the list.
 
 ### 3. Task panel, Enter and Escape
 
-- [ ] Build the panel in place of `TaskMenu` and `TaskDetails`, and point every way of opening either at it. Give it the
+- [x] Build the panel in place of `TaskMenu` and `TaskDetails`, and point every way of opening either at it. Give it the
       list it was opened from, kept up to date as `CurrentTaskMenu` in `App.tsx` does, for Up and Down. Keep what others
       use from those files: `LinkForm`, which dropping a task on another opens, and `Confirm`, which the Archive, Settings
       and Annually use.
-- [ ] Count every form opened in the panel as unsaved while it holds something typed, as `web/src/openDrafts.ts` does for
+- [x] Count every form opened in the panel as unsaved while it holds something typed, as `web/src/openDrafts.ts` does for
       waits, so that moving and removing know when to keep the panel open.
-- [ ] Point the browser tests' shared `menu` helper in `web/e2e/horizon.ts` at the panel. Many tests reach a task's
+- [x] Point the browser tests' shared `menu` helper in `web/e2e/horizon.ts` at the panel. Many tests reach a task's
       actions through it.
-- [ ] Build the Move list, usable by keyboard and by touch.
-- [ ] Remove the ⋯ button from task rows, and the menu steps and styles that nothing uses any more.
-- [ ] Submit the task search and the question about waiting tasks with Enter. The search appears inside that question, and
+- [x] Build the Move list, usable by keyboard and by touch.
+- [x] Remove the ⋯ button from task rows, and the menu steps and styles that nothing uses any more.
+- [x] Submit the task search and the question about waiting tasks with Enter. The search appears inside that question, and
       one form cannot hold another, so the search handles its own Enter there. Also give Cancel the focus in confirmations.
-- [ ] Try Enter in every form and Escape in every popup, and fix what differs from the table above.
+- [x] Try Enter in every form and Escape in every popup, and fix what differs from the table above.
 
 The pull request adds one entry to `internal/version/CHANGES.md`. Its level is Breaking: the ⋯ button that the owner
 uses to reach every task action goes away. `AGENTS.md` has the rule, and the owner can overrule the level before merging.
@@ -331,6 +331,30 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 | An older conversion step breaks because of the renamed column | Released steps name their own columns and run before the new one. The conversion tests cover them |
 | Removing ⋯ hides an action the owner relies on | The checks cover every action the old menu had |
 | The panel is too tall on a phone | Look at it at 375 pixels wide. Links and history take one line each when there is nothing in them |
+
+## Decision Log
+
+| Decision | Alternative | Reason |
+| --- | --- | --- |
+| Next's view carries each yearly event whole | Send only its name and date | Its popup opens without another request |
+| Reordering stores the place of every row shown | Store only what moved | Yearly events have no place until then, and must get one |
+| Alt+arrows, and Up and Down, stay within a level. Only dragging changes it | Let a step cross levels | A single key press should not change a level unseen |
+| An Urgent row has a “!” and a wider bar as well as its color. Priority has its own color and a thinner bar | Color alone | Levels must not depend on color |
+| Submitting a link form in the panel closes only the form; the new link then shows in the panel | Close the panel, as the menu did | The owner sees the result, and nothing else typed there is lost |
+| Several forms can be open in the panel at once | One at a time | Opening another drops nothing typed |
+| Topic names are compared without regard to capitals when offering to create one | Exact capitals | “garden” beside “Garden” is a mistake more often than a wish |
+| Text in the Move field and in the task search does not count as unsaved | Count it | It is a search, not something to save |
+| On touch screens the Move field does not take the focus by itself | Focus it everywhere | The keyboard would cover the places |
+| Escape on the page itself closes a form opened there only when the focus is in it or nowhere | Always close it | Escape in the add box has nothing to do with it |
+| Closing the search in the question about waiting tasks, without a pick, clears that answer | Keep it chosen, with nothing picked | The question could not be submitted, without saying why |
+| Keeping the tasks of a topic in Next says beforehand that those that wait go to Soon | Say nothing | They leave the list the owner is looking at |
+| After Reopen, the focus goes to Move, which takes its place | The link to its list | It is the nearest action |
+
+## Not tested
+
+- [ ] The panel on a real iPhone. Open a task, press Move and check that the places show without the keyboard. Type a
+      name for a new topic and press the keyboard's button to create it. In a note, Return adds a line. In a task's name,
+      it saves. Expected: each does so, and no keyboard covers what is being chosen. Needs a person: a physical device.
 
 ## Post-merge checks
 

@@ -1,10 +1,10 @@
 ---
 id: 7j678juq
-next_action: Wait for the priority lists and topics change (pull request 5) to merge, then run /plan-promote on this plan to prepare it for building.
+next_action: Run /plan-execute on this plan to build the version footer; the page it goes on is merged and the plan was checked against it.
 blocked_by: []
 depends_on: [t4k9w2zb]
-related: [1y5gy448, xk8h19n5]
-reviewed_commit: 5eef7e57d34cf90d94da60c6e9b2100d7610cab5
+related: [1y5gy448, xk8h19n5, p7r4m2qd]
+reviewed_commit: a63db129f6fc72580c4f8d7c6620a3ebbee03a38
 worktree:
 case_study: skip
 ---
@@ -52,11 +52,11 @@ This plan gives every change to the program a version number and shows it, with 
 | When a copy is updated | Only when program source changed. A merge of documents alone leaves the earlier program running | `PROGRAM_SOURCES` in `scripts/update-installed.mjs` |
 | API | `GET /api/health` names the service. The update script reads only that name. No address gives a version | `internal/httpapi/server.go` |
 | Page footer | None. The only `<footer>` elements are in dialogs | `web/src/App.tsx` |
-| Bottom of the screen | On a phone the tabs and the add box are fixed there. On a desktop they are not | `web/src/styles.css` |
+| Bottom of the screen | On a phone the add box is fixed there. On a desktop it is not. The tabs are at the top on both | `web/src/styles.css` |
 | Refreshing | A visible page reloads its data every 30 seconds but keeps running the code it was opened with | `web/src/usePlanner.ts` |
 | Agent instructions | The repository has no `AGENTS.md` or `CLAUDE.md` | |
 
-The priority lists and topics plan (`t4k9w2zb`, pull request 5) rewrites `App.tsx`, `styles.css`, `usePlanner.ts` and the browser tests. It should land first: this plan adds little code and is easy to fit to the new page, while the reverse would add conflicts to a large change. The page details below describe the page as that pull request leaves it. They were last checked on 2026-12-30 at commit `51cd0f5` of its branch, `claude/priority-lists-and-topics`, while it was still an open draft. Check them again once it merges.
+The priority lists and topics plan (`t4k9w2zb`, pull request 5) rebuilt this page and is merged. The page details here were checked against `main` at commit `a63db12`.
 
 ## Proposed design
 
@@ -74,7 +74,7 @@ The footer is small, faint text at the end of the page, after the list. It uses 
 
 | Screen | Where it goes |
 | --- | --- |
-| Phone | After the last task, reached by scrolling. The space that keeps the list clear of the fixed tabs and add box, now the bottom padding of `.board`, moves below the footer, so they never cover it |
+| Phone | After the last task, reached by scrolling. The space that keeps the list clear of the fixed add box, now the bottom padding of `.board`, moves below the footer, so the box never covers it |
 | Desktop | Below the list card, in the same column |
 | Dialogs, the topic popup, “Opening Horizon…” and “can’t be reached” | Not shown |
 
@@ -100,7 +100,7 @@ flowchart LR
 Fix: the page shows which version is running and when it was merged. This is the first numbered version, and includes everything merged before it.
 ```
 
-The file starts with this one entry. The owner chose 0.1.1 both for what is already merged and for this change, so one entry covers both, including pull request 5, which merges first. Changes merged before it get no numbers of their own. The unused `version` field, which says `1.0.0`, leaves `web/package.json` and its lock file, so there is one version to maintain.
+The file starts with this one entry. The owner chose 0.1.1 both for what is already merged and for this change, so one entry covers both, including pull request 5. Changes merged before it get no numbers of their own. The unused `version` field, which says `1.0.0`, leaves `web/package.json` and its lock file, so there is one version to maintain.
 
 The file is under `internal/`, so it is program source. Raising the version alone would therefore also update the installed copy.
 
@@ -151,7 +151,7 @@ The list of program source moves from `scripts/update-installed.mjs` to `scripts
 
 ### What the date means
 
-The date is the build stamp's commit time, shown as a day in the owner's planning time zone, with the year when it is not the current one. GitHub creates the commit on `main` when a pull request is merged, so this is the day of the merge. It is not the day this Mac's copy was replaced; the two differ when a change is closed on a later day.
+The date is the build stamp's commit time, shown as a day in the owner's planning time zone, with the year only when it is a year or more away, as the page's other dates do (`farYear` in `web/src/labels.ts`). GitHub creates the commit on `main` when a pull request is merged, so this is the day of the merge. It is not the day this Mac's copy was replaced; the two differ when a change is closed on a later day.
 
 If a documents-only change merges between a program change and its close, the date is that later merge, because the program is built from the newest commit.
 
@@ -226,18 +226,18 @@ Tests use disposable directories, made-up tasks and other ports. None contacts p
 | `GET /api/health` returns the configured version and still names the service | `internal/httpapi` |
 | Every row of the check's table, plus a new file not yet added to Git, a malformed entry, a skipped number, a level that does not match, a missing older entry, a breaking change below and above 1.0.0, and 1.0.0 with and without “Release:” | `scripts/check-version.test.mjs`, in throwaway repositories |
 | The installed copy still updates, and still ignores changes to tests and documents | `scripts/update-installed.test.mjs` |
-| The date's wording: the planning time zone near midnight, and the year only for an earlier year | `web/src/labels.test.ts` |
+| The date's wording: the planning time zone near midnight, and the year only for a date a year or more ago | `web/src/labels.test.ts` |
 | Every entry in the real `CHANGES.md` can be read | `internal/version` |
-| The footer shows the version and the day in the planning time zone, the year for an earlier year, and a development build | `web/e2e` |
+| The footer shows the version and the day in the planning time zone, the year for a date a year or more ago, and a development build | `web/e2e` |
 | After the service restarts with another version, an open page offers Reload, and reloading clears the offer | `web/e2e` |
-| On a phone with a long list, the footer can be scrolled fully clear of the tabs and add box | `web/e2e`, in Chromium and WebKit |
+| On a phone with a long list, the footer can be scrolled fully clear of the add box | `web/e2e`, in Chromium and WebKit |
 
 This change touches CI, so `scripts/check.sh` runs once in full before delivery, and `node scripts/check-version.mjs` runs on the branch itself.
 
 ## Post-merge checks
 
 - [ ] The installed copy reports the new version. After closing the change, run `curl -s http://localhost:8790/api/health`, which returns no task content. Expected: this change's version, the merged commit and `"development":false`. Needs the merge: the update script installs only merged code.
-- [ ] The footer reads quietly on the owner's phone and desktop. Open Horizon on each and scroll to the end. Expected: version and date, legible but not distracting. Needs the merge: the owner's phone reaches only the installed copy. Needs a person: how it looks is a human judgment.
+- [ ] The footer reads quietly in the owner's Horizon. Open it on the Mac and scroll to the end. Expected: version and date, legible but not distracting. The phone layout is covered by the browser tests, because the owner's phone cannot reach Horizon until “Use Horizon from your phone over a private connection” (p7r4m2qd) is done. Needs the merge: the installed copy is built only from merged code. Needs a person: how it looks is a human judgment.
 
 ## Documentation impact
 

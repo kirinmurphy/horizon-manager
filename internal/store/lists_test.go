@@ -485,6 +485,26 @@ func TestReorderingMovesNothingElse(t *testing.T) {
 	equal(t, "a raised task back in its place", order(), []string{a, b, c, x, y})
 }
 
+func TestATaskPutAboveATopicLeavesTheOtherTasksInOrder(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	b, c, urgent := r.add(inSoon, "B"), r.add(inSoon, "C"), r.add(inSoon, "Urgent")
+	trip := r.newTopic("Trip", planner.Soon).TopicID
+	a := r.add(inSoon, "A")
+	order := func() []string { return r.list(inSoon).Order }
+	mark := func(id string, level planner.Level) { r.on(id, planner.Command{Type: "mark", Level: &level}) }
+	mark(b, planner.Priority)
+	mark(urgent, planner.Urgent)
+	for _, before := range []string{urgent, b} {
+		r.do(planner.Command{Type: "reorder_topic", TopicID: trip, BeforeID: before, Level: ptr(planner.Urgent), ListRev: r.list(inSoon).Rev})
+	}
+	complete(r, urgent)
+	equal(t, "before", order(), []string{trip, b, c, a})
+	r.do(planner.Command{Type: "reorder", TaskID: a, Home: &inSoon, BeforeID: trip, Level: ptr(planner.Priority), ListRev: r.list(inSoon).Rev})
+	equal(t, "put first", order(), []string{a, trip, b, c})
+	mark(c, planner.Priority)
+	equal(t, "once both have one level", order(), []string{a, trip, b, c})
+}
+
 func TestArchivingATopicAsksAboutOpenTasks(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	topic := r.newTopic("Fictional trip", planner.Eventually)

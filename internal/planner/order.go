@@ -150,37 +150,50 @@ func (p *Planner) putBefore(h Home, id, beforeID string) error {
 	} else if level < lowest || level > highest {
 		return refuse(CodeInvalid, "Its level does not fit between those rows.")
 	}
+	// Those that need another place in the stored order: this row, and each topic that
+	// gets its level just now, which can be stored in another order than it is shown.
+	moving := map[string]bool{id: true}
 	for i, r := range order {
-		if r.topic != nil && i < at {
-			r.topic.Level = max(r.topic.Level, level)
-		} else if r.topic != nil && i > at {
-			r.topic.Level = min(r.topic.Level, level)
+		if r.topic == nil || i == at {
+			continue
+		}
+		fits := max(r.topic.Level, level)
+		if i > at {
+			fits = min(r.topic.Level, level)
+		}
+		if fits != r.topic.Level {
+			r.topic.Level, moving[r.id()] = fits, true
 		}
 	}
-	// Only this row moves in the stored order, next to one of its level. Beside
-	// another level, display order says nothing about places, except that a topic put
-	// first stays there.
-	alike := func(i int) bool { return i >= 0 && i < len(order) && p.levelOf(order[i]) == level }
-	rest := p.rows(h)
-	to := indexOf(rest, id)
-	rest = slices.Delete(rest, to, to+1)
-	switch {
-	case moved.topic != nil && at == 0:
-		to = 0
-	case alike(at + 1):
-		to = indexOf(rest, order[at+1].id())
-	case alike(at - 1):
-		to = indexOf(rest, order[at-1].id()) + 1
+	var rest []row
+	to := 0
+	for _, r := range p.rows(h) {
+		if !moving[r.id()] {
+			rest = append(rest, r)
+		} else if r.id() == id {
+			to = len(rest)
+		}
 	}
-	rest = slices.Insert(rest, to, moved)
-	// A topic that got this level just now can be stored in another order than it is shown.
+	// Each goes next to one of its level, before the next one or else after the last that
+	// stays. Beside another level, display order says nothing about places, except that a
+	// topic put first stays there.
 	alikes := slices.DeleteFunc(slices.Clone(order), func(r row) bool { return p.levelOf(r) != level })
-	next := 0
-	for i, r := range rest {
-		if indexOf(alikes, r.id()) >= 0 {
-			rest[i] = alikes[next]
-			next++
+	for _, r := range alikes {
+		if !moving[r.id()] {
+			to = indexOf(rest, r.id()) + 1
 		}
+	}
+	for i, r := range slices.Backward(alikes) {
+		if !moving[r.id()] {
+			continue
+		}
+		if i+1 < len(alikes) {
+			to = indexOf(rest, alikes[i+1].id())
+		}
+		if moved.topic != nil && at == 0 && r.id() == id {
+			to = 0
+		}
+		rest = slices.Insert(rest, to, r)
 	}
 	for i, r := range rest {
 		*r.positionIn(h) = i

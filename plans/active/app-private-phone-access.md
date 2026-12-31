@@ -292,4 +292,4 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - Validation: ended at the soft limit of 8 passes (fresh-context subagents). Pass 8, at bcac59d, reported nothing blocking and one guide fix. That fix and two smaller guide corrections were made afterwards and not validated again; they touch only `README.md`
 - Updater tests at f78508d, the last commit that changed code: 23 passed. Real `launchctl` tests at e1122da: 3 passed
 - Guide rehearsal with made-up tasks at f78508d: 24 checks passed. The SSH clone and compare commands, changed later, were run separately with stand-in programs and passed
-- CI at f78508d and e55f153: `scripts/check.sh` and the WebKit browser tests passed
+- CI at 6817a86, the final commit: `scripts/check.sh` and the WebKit browser tests passed

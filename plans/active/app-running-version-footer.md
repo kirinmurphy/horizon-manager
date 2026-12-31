@@ -261,12 +261,18 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 | An update that is rolled back leaves the page showing the earlier version | Correct: that is what is running |
 | The page takes the first answer as its own version. A page kept on the phone for offline use, which “Add and complete tasks offline on iPhone” (xk8h19n5) plans, could be older than that answer | Not possible today, because the page is fetched again each time it opens. If that plan adds offline opening, the page will need to carry its own version |
 
+## Open Questions
+
+- **May the bot account's GitHub token change workflow files?** GitHub refused `git push -u origin claude/app-running-version-footer` because the token lacks that permission, and this plan has to edit `.github/workflows/check.yml`. Only the owner can grant it. It blocks the push, the pull request, its checks and the move to review; everything else is done at 60af4c7.
+  - Grant it: agents can then also change workflows in later work. Recommended, because this plan and later changes to the checks need it.
+  - Push this branch once from the owner's own account: the token stays as it is, and the next workflow change stops here again.
+
 ## Decision Log
 
 | Decision | Alternatives | Why |
 | --- | --- | --- |
 | “Release:” and 1.0.0 belong together in every entry of the file, not only the first | Check the pair only when the version is new | The two rules in the table become one, and an old entry cannot be changed to break it |
-| Entries must go down in number, and all of the base's versions must stay below a new one | Check only the entry right below | A badly resolved conflict can neither reorder the list nor drop an old version unnoticed |
+| Entries must go down in number, and all of the base's versions must stay below a new one | Check only the entry right below | A badly resolved conflict can neither reorder the list nor drop an old version as a new one is added. A change to the wording alone still passes without this comparison, as the check's table says |
 | The version step is the last one in its job and runs even after a failure | Put it first and let the others continue after it fails | One condition on one step, and `scripts/check.sh` cannot be affected |
 | A build stamp without a commit time counts as a development build | Show a version without a date | It is not a build the update script would install, and the footer keeps its three forms |
 | The footer is its own file, `web/src/VersionFooter.tsx`, shown by `App.tsx` | Write it inside `App.tsx` | Each part of the page has its own file |
@@ -283,4 +289,4 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 
 - `scripts/check.sh` passed in full at 32fc9d2: Python 85, Go, web client 54, browser 168, update script 29 (2 need the real launchctl), version check 13
 - After the fixes of pass 1, at 60af4c7: browser 169, web client 54 and version check 13 passed
-- Validation: pass 1 at 32fc9d2 found no blocking and 3 actionable findings (fresh-context subagent)
+- Validation: pass 1 at 32fc9d2 found no blocking and 3 actionable findings; clean on pass 2 at 60af4c7 (fresh-context subagents)

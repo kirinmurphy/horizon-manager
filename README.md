@@ -190,7 +190,7 @@ address for the host. Horizon has no login: **anyone who can reach the address c
 Do these steps yourself, in this order, and use [made-up tasks](#rehearse-with-made-up-tasks) until every check passes.
 Keep your real addresses, names and rules out of this repository.
 
-1. **Check the host's name.** Turning on HTTPS publishes the machine name and your network's name in a public
+1. **Check the host's name**, on the host. Turning on HTTPS publishes the machine name and your network's name in a public
    certificate ledger, permanently. Your tasks stay private. Look at the name, and rename the Mac in the
    Tailscale admin console first if it reveals anything:
 
@@ -203,7 +203,7 @@ Keep your real addresses, names and rules out of this repository.
 2. **Turn on HTTPS.** In the admin console's [DNS page](https://console.tailscale.com/admin/dns), enable
    MagicDNS, then choose Enable HTTPS.
 
-3. **Look for an address already in use.** Neither command may show port 443 in use, or `Funnel on`:
+3. **Look for an address already in use**, on the host. Neither command may show port 443 in use, or `Funnel on`:
 
    ```bash
    tailscale serve status
@@ -443,8 +443,8 @@ Only one Mac may run the planner at any moment. Until the last step, the everyda
     node scripts/update-installed.mjs --check
     ```
 
-**To go back before step 9's change:** stop sharing, stop Horizon on the always-on Mac, and move the login item back on the
-everyday Mac:
+**To go back before step 9's change:** stop sharing. On the always-on Mac, stop Horizon and move its login item away with the
+two commands of step 4, or it starts again at the next login. Then move the login item back on the everyday Mac:
 
 ```bash
 mv ~/horizon-login-item-before-move.plist ~/Library/LaunchAgents/local.horizon.plist
@@ -454,9 +454,18 @@ mv ~/horizon-login-item-before-move.plist ~/Library/LaunchAgents/local.horizon.p
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 ```
 
-**To go back after it,** the old folder is out of date. Make a backup on the always-on Mac, stop Horizon there, and
-restore that backup into another new folder on the everyday Mac, as in steps 4 to 8. If you cannot make one, keep both
-copies and change nothing until you know which edits each has.
+**To go back after it,** the old folder on the everyday Mac is out of date, so move the planner again in the other direction:
+
+1. [Pause updates](#update-the-always-on-mac-by-itself) on the always-on Mac, if you turned them on.
+2. Save or discard anything “Not saved yet” on every device, and close every page but one on the always-on Mac.
+3. Stop sharing, and check that the address no longer loads. No device can make a change now.
+4. On the always-on Mac, note the counts, choose **Back up now**, and close the page. Then stop Horizon and move its login
+   item away, with the two commands of step 4 above.
+5. On the everyday Mac, install the same commit that the always-on Mac runs, or a newer one. An older program refuses a
+   backup from a newer one.
+6. Restore the backup there into another new folder, as in steps 5 to 8 above, and point the login item at that folder.
+
+If you cannot make a backup, keep both copies and change nothing until you know which edits each has.
 
 **Then practice recovery.** Make a backup on the always-on Mac, copy it to another disk, and restore it into a new
 folder. Start that one on port 8791, and look for your latest change and its history. Delete the folder afterwards.
@@ -530,9 +539,24 @@ The first word of each line in the log says how a check ended. The log never hol
 | Word | Meaning | Do |
 | --- | --- | --- |
 | `current`, `updated` | All is well | Nothing. Reload open pages after an update |
-| `failed` | GitHub did not answer, or the new version could not be built. Horizon was left alone | Nothing at first: every check tries again. If it goes on, run `node ~/horizon-host/scripts/update-installed.mjs` to see why |
-| `paused` | You paused updates, or an update went back to earlier data | Read the reason in the line. For the second, compare the folder it names [as described below](#after-an-update-that-failed), then `--resume` |
+| `failed` | GitHub did not answer, or the new version could not be built. Horizon was left alone | Nothing at first: every check tries again. If it lasts a day, see below |
+| `paused` | You paused updates, or one failed in a way that needs you | Read the reason in the line. If it names a folder, compare that [as described below](#after-an-update-that-failed). If Horizon could not be replaced, check that it works and make a backup. Then `--resume` |
 | `blocked` | Something is not as expected, such as a stopped Horizon, a changed clone, a rewritten `main` or an update that was cut off | Read the reason. Nothing is repaired for you. If the clone is at fault, pause, delete it, and make it again with step 1 |
+
+When `failed` lasts, the reason in the line says where to look:
+
+- **GitHub could not be read.** This shows Git's own message, such as a sign-in that has expired. If it prints a commit
+  instead, the clone is at fault: pause, delete `~/horizon-host`, and make it again with step 1.
+
+  ```bash
+  git -C ~/horizon-host ls-remote origin main
+  ```
+
+- **Anything else.** This tries the update while you watch:
+
+  ```bash
+  node ~/horizon-host/scripts/update-installed.mjs
+  ```
 
 If the log has no new line for an hour while the Mac is awake, look in `errors.log` beside it.
 

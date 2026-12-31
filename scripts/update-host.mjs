@@ -9,7 +9,7 @@
 // repository. Its log holds outcomes only, never the output of other commands.
 import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, readdir, rename, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
@@ -35,8 +35,8 @@ const LIMITS = {
   command: 20_000,
   network: 120_000,
   health: 5000,
-  // Longer than the installer's own limit of 8 minutes 15 seconds.
-  pause: 600_000,
+  // Longer than one whole check: the download, then up to 8 minutes 15 seconds of installing.
+  pause: 900_000,
 };
 
 /** An expected result that ends the run. `outcome` is its first word in the log. */
@@ -84,17 +84,23 @@ function signalGroup(child, signal) {
   }
 }
 
-/** Runs a command in its own process group. Without `limit` it may take as long as it needs. */
-async function run(command, args, { cwd = FOLDER, limit, env = childEnv } = {}) {
-  if (stopSignal) throw failed(`Stopped by ${stopSignal}.`);
+/**
+ * Runs a command in its own process group. Without `limit` it may take as long as
+ * it needs. `evenIfStopped` is for finding out what an installation did.
+ */
+async function run(command, args, { cwd = FOLDER, limit, env = childEnv, evenIfStopped = false } = {}) {
+  if (stopSignal && !evenIfStopped) throw failed(`Stopped by ${stopSignal}.`);
   const child = spawn(command, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "ignore"] });
   running = child;
   let out = "";
   child.stdout.on("data", (chunk) => (out = (out + chunk).slice(-1024 * 1024)));
   let timedOut = false;
+  let force;
   const timer = limit && setTimeout(() => {
     timedOut = true;
-    signalGroup(child, "SIGKILL");
+    // Asked first, so that Git can remove its lock files.
+    signalGroup(child, "SIGTERM");
+    force = setTimeout(() => signalGroup(child, "SIGKILL"), 2000);
   }, limit);
   try {
     const code = await new Promise((resolve, reject) => {
@@ -104,6 +110,7 @@ async function run(command, args, { cwd = FOLDER, limit, env = childEnv } = {}) 
     return { ok: code === 0 && !timedOut, code, out: out.trim(), timedOut };
   } finally {
     clearTimeout(timer);
+    clearTimeout(force);
     running = null;
   }
 }
@@ -246,7 +253,7 @@ async function checkRunning(config) {
 }
 
 async function installedCommit(program) {
-  const result = await run("go", ["version", "-m", program], { limit: LIMITS.command });
+  const result = await run("go", ["version", "-m", program], { limit: LIMITS.command, evenIfStopped: true });
   return /^\s*build\s+vcs\.revision=(\w+)$/m.exec(result.out)?.[1] ?? null;
 }
 
@@ -279,9 +286,11 @@ async function checkEarlierUpdate(horizon) {
  */
 async function suspend(aside) {
   const reason = `The last update failed, and Horizon went back to its earlier data. ${aside} may hold later edits.`;
-  if (!checking) await writeState({ ...(await readState()), paused: { at: new Date().toISOString(), reason, aside } });
+  if (!checking) await pauseFor(reason, aside);
   return blocked(reason, "Compare it with Horizon, then run this with --resume.");
 }
+
+const pauseFor = async (reason, aside) => writeState({ ...(await readState()), paused: { at: new Date().toISOString(), reason, aside } });
 
 // ---- The clone ----
 
@@ -337,9 +346,12 @@ async function advance(config) {
 
 // ---- Installing ----
 
+/** The backups made on request. The installer makes one just before it stops Horizon. */
+const requestedBackups = async (config) => (await readdir(join(config.dataDir, "backups")).catch(() => [])).filter((name) => name.includes("manual"));
+
 /** Runs the clone's installer, and returns what happened as an outcome and a message. */
 async function install(config, horizon, commit) {
-  const earlier = { commit: await installedCommit(horizon.program), state: await readInstallerState(horizon) };
+  const earlier = { commit: await installedCommit(horizon.program), state: await readInstallerState(horizon), backups: await requestedBackups(config) };
   const { ok } = await run(process.execPath, [join(config.clone, "scripts/update-installed.mjs")], {
     cwd: config.clone,
     env: { ...process.env, HORIZON_UPDATE_LABEL: config.loginItem },
@@ -352,6 +364,12 @@ async function install(config, horizon, commit) {
     const aside = state.kept?.failed;
     if (aside && existsSync(aside)) throw await suspend(aside);
     throw blocked(`The update to ${short(state.commit)} failed, and the earlier Horizon is running again with its current data. A newer version is tried when it is merged.`);
+  }
+  if (!ok && (await requestedBackups(config)).some((name) => !earlier.backups.includes(name))) {
+    // Trying again would interrupt Horizon at every check.
+    const reason = "The last update stopped at the point of replacing Horizon, which was not replaced. Horizon may not stop properly, or its database may be damaged.";
+    await pauseFor(reason);
+    throw blocked(reason, "Check Horizon, then run this with --resume.", details);
   }
   if (!ok && state) throw failed(`Not updated. The update to ${short(state.commit)} failed earlier, and no newer version could be installed.`, details);
   if (!ok) throw failed("The update could not be prepared. Horizon was left as it was.", details);
@@ -426,7 +444,7 @@ async function pause() {
   if (busy()) say("Waiting for a running update to finish");
   while (busy()) {
     if (stopSignal) throw failed("Updates are paused, but one is still running.");
-    if (Date.now() > end) throw blocked("Updates are paused, but one is still running after 10 minutes.");
+    if (Date.now() > end) throw blocked("Updates are paused, but one is still running after 15 minutes.");
     await sleep(500);
   }
   say("Updates are paused, and none is running.");

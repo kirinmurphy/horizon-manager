@@ -116,6 +116,21 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     assert.equal(host.runningCommit(), commit);
   });
 
+  scenario("pauses after an update that had to put Horizon back before replacing it", async (host) => {
+    const commit = host.merge("works");
+    const start = host.runningCommit();
+    const helper = join(host.data, "planner.db-wal");
+    host.flag("leave-helper", helper);
+    await host.fails(/^blocked: The last update stopped at the point of replacing Horizon/m);
+    host.unflag("leave-helper");
+    assert.equal(host.runningCommit(), start);
+    assert.deepEqual(await host.tasks(), TASKS);
+    await untouched(host, async () => assert.match((await host.succeeds()).tail, /^paused:.*may be damaged/m));
+    await host.succeeds("--resume");
+    await host.succeeds();
+    assert.equal(host.runningCommit(), commit);
+  });
+
   scenario("refuses a clone that is not an unedited main of the expected repository", async (host) => {
     host.merge("works");
     const start = host.commit();
@@ -334,7 +349,8 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     const { child, ended } = host.spawnUpdate();
     await until("the swap starts", () => host.state(), 60_000);
     child.kill("SIGTERM");
-    await ended;
+    assert.equal((await ended).code, 0);
+    assert.match(host.log().at(-1), new RegExp(` updated: .* to ${commit.slice(0, 7)}`));
     assert.equal(host.runningCommit(), commit);
     assert.equal(host.state(), null);
     assert.deepEqual(await host.tasks(), TASKS);

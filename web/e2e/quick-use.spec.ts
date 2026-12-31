@@ -286,6 +286,21 @@ test("Escape closes the explanation of a wait before the form around it", async 
   await icon.press("Enter");
   await expect(form.getByRole("tooltip")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(form.getByRole("tooltip")).toBeHidden();
+
+  // Also when it is only pointed at, and what is typed has the focus.
+  await form.getByLabel("Follow-up task").focus();
+  await icon.hover();
+  await expect(form.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(form.getByRole("tooltip")).toBeHidden();
+  await expect(form.getByLabel("Follow-up task")).toBeFocused();
+  // Hidden, it stays so while the icon keeps the focus.
+  await icon.click();
+  await expect(form.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await form.getByLabel("Follow-up task").hover();
+  await expect(form.getByRole("tooltip")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(form).toHaveCount(0);
 });

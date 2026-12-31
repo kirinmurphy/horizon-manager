@@ -1,6 +1,6 @@
 ---
 id: 6becwqjo
-next_action: The work is built and pushed. Check it with a fresh reviewer, fix what that finds, then hand off the pull request for /plan-review
+next_action: The work is built, reviewed and pushed. Try it yourself and approve it with /plan-review on this plan
 blocked_by: []
 depends_on: []
 related: [t4k9w2zb, p7r4m2qd]
@@ -411,3 +411,5 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 - Pass 5 at 0edf6ec (fresh-context subagent), over everything since 2a53c7b: no blocking finding, two actionable, fixed in 0a474da. In 84 random walks through the service, every Undo of a topic's move or archiving restored the order
 - CI passed at 0edf6ec
 - At 0a474da: 198 browser tests and 97 client unit tests passed locally
+- CI passed at 0a474da
+- Pass 6 at 0a474da (fresh-context subagent), over the fixes of pass 5: clean, no blocking or actionable finding. 9,942 random moves through the service changed the order of no other row. Of its two notes, the missing test of the focus in a new topic's popup was added. The other stays: on a screen only 320 pixels wide, the unit of a wait is cut to “hou” in “Change the wait”

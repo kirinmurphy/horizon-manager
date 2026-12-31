@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Finish the owner's round of tweaks, then run a validation pass over the changes since 51f8b0d, which none has covered. After that, /plan-review. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
+next_action: Run /plan-review. It must check the changes since 51f8b0d in full, because no validation pass has covered them. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -682,3 +682,4 @@ None.
 - Tweaks at dee04b3: Go, web unit (51) and browser (158, in Chromium) tests passed on the owner's Mac. The link form was looked at in light and dark, on a phone and a desktop. No validation pass has covered the changes since 51f8b0d.
 - GitHub checks passed at dee04b3, including browser tests in WebKit.
 - Tweaks at 4dc178e: web unit (51) and browser (158, in Chromium) tests passed on the owner's Mac; no Go code changed. Next, Soon, a topic and the linked tasks were looked at in light and dark, on a phone and a desktop. This commit changes only the header's space and the count's color, but by mistake has the same message as dee04b3.
+- GitHub checks passed at 4dc178e, including browser tests in WebKit.

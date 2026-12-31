@@ -1150,6 +1150,11 @@ details.panel {
   color: inherit;
 }
 
+/* A long name wraps, so that its date and buttons stay beside it on a phone. */
+.annual .line > :first-child {
+  flex-basis: 8rem;
+}
+
 /* A yearly date that is almost here. */
 .annual .close {
   color: var(--accent);

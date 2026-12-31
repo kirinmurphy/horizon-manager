@@ -489,6 +489,16 @@ test("a yearly date can be corrected and deleted", async ({ horizon, desktop }) 
   await expect(list(page, "Annually", "Yearly dates")).toHaveCount(0);
 });
 
+test("a yearly date keeps its buttons beside a long name on a phone", async ({ horizon, phone }) => {
+  await horizon.act({ type: "save_annual", name: "Renew the travel insurance", month: 9, day: 20 });
+  const page = await phone();
+  await tab(page, "Annually").tap();
+  const annual = card(page, "Annually");
+  const name = await annual.getByText("Renew the travel insurance").boundingBox();
+  const button = await annual.getByRole("button", { name: "Edit Renew the travel insurance" }).boundingBox();
+  expect(button?.x).toBeGreaterThan((name?.x ?? Infinity) + (name?.width ?? 0));
+});
+
 test("yearly dates are ticked off like tasks", async ({ horizon, phone }) => {
   await horizon.act({ type: "save_annual", name: "Robin Birthday", month: 3, day: 3 });
   await horizon.act({ type: "save_annual", name: "Dan and Em Anniversary", month: 3, day: 4 });

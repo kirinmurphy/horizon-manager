@@ -292,6 +292,32 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     }
   });
 
+  scenario("says why updates stopped when the update that --pause waited for went back", async (host) => {
+    host.merge("upgradesThenFails");
+    const first = host.spawnUpdate();
+    await until("the swap starts", () => host.state(), 60_000);
+    assert.match((await host.succeeds("--pause")).tail, /none is running\.\nThey also wait for you: .*may hold later edits/);
+    assert.equal((await first.ended).code, 1);
+    assert.ok(host.paused().aside);
+  });
+
+  scenario("uses the SSH key that the clone is set up with", async (host) => {
+    const commit = host.merge("works");
+    // Stands in for ssh: runs the last argument, GitHub's side of the connection, on this machine.
+    const ssh = join(host.home, "ssh-with-key");
+    writeFileSync(ssh, `#!/bin/sh\necho "$@" >>"${ssh}.calls"\nfor last; do :; done\neval "git \${last#git-}"\n`, { mode: 0o755 });
+    const repository = `ssh://git@example.invalid${host.github}`;
+    host.configure({ repository });
+    host.git("remote", "set-url", "origin", repository);
+    host.git("config", "core.sshCommand", ssh);
+    host.git("config", "ssh.variant", "ssh");
+    delete host.env.GIT_SSH_COMMAND;
+    await host.succeeds("--check");
+    await host.succeeds();
+    assert.equal(host.runningCommit(), commit);
+    assert.match(readFileSync(`${ssh}.calls`, "utf8"), /BatchMode=yes/);
+  });
+
   scenario("goes back when a version will not start, and installs the next one that works", async (host) => {
     const start = host.runningCommit();
     host.merge("wontStart");

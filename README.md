@@ -373,7 +373,8 @@ Then stop sharing, check that the address no longer loads, stop Horizon with Ctr
 Only one Mac may run the planner at any moment. Until the last step, the everyday Mac still holds everything, and going back is easy.
 
 1. On the always-on Mac, put the program and the login item in place as in [Start it at login](#start-it-at-login), but
-   **do not run its `launchctl bootstrap` command yet**. Then check on both Macs that Horizon was built from the same
+   **do not run its `launchctl bootstrap` command yet**, and do not restart that Mac or log out before step 7: the login
+   item would start an empty planner. If it did, run the `launchctl bootout` command of step 4 there first. Then check on both Macs that Horizon was built from the same
    merged commit. Look for `vcs.revision`, and for `vcs.modified=false`:
 
    ```bash

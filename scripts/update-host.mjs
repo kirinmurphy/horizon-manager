@@ -61,7 +61,6 @@ const childEnv = {
   // Nobody is there to answer a question.
   GIT_TERMINAL_PROMPT: "0",
   GIT_ASKPASS: "/usr/bin/false",
-  GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes -o ConnectTimeout=20",
 };
 for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"]) delete childEnv[name];
 
@@ -108,6 +107,8 @@ async function run(command, args, { cwd = FOLDER, limit, env = childEnv, evenIfS
       child.on("error", (error) => reject(blocked(`Could not run ${command} (${error.code}). Check the PATH in the login item.`)));
       child.on("close", resolve);
     });
+    // What a stopped command answered means nothing.
+    if (stopSignal && !evenIfStopped) throw failed(`Stopped by ${stopSignal}.`);
     return { ok: code === 0 && !timedOut, code, out: out.trim(), timedOut };
   } finally {
     clearTimeout(timer);
@@ -300,7 +301,14 @@ const gitOptions = [
   "-c", "credential.interactive=false", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30",
 ];
 
-const tryGit = (config, args, limit = LIMITS.command) => run("git", [...gitOptions, ...args], { cwd: config.clone, limit });
+const tryGit = (config, args) => run("git", [...gitOptions, ...args], { cwd: config.clone, limit: LIMITS.command });
+
+/** Runs a Git command that talks to GitHub, with the SSH key the clone is set up to use, if any. */
+async function remoteGit(config, args) {
+  const ssh = (await tryGit(config, ["config", "--get", "core.sshCommand"])).out || "ssh";
+  const env = { ...childEnv, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? `${ssh} -o BatchMode=yes -o ConnectTimeout=20` };
+  return run("git", [...gitOptions, ...args], { cwd: config.clone, limit: LIMITS.network, env });
+}
 
 async function git(config, ...args) {
   const result = await tryGit(config, args);
@@ -320,16 +328,20 @@ async function checkClone(config) {
   return git(config, "rev-parse", "HEAD");
 }
 
-const isAncestor = async (config, older, newer) => (await tryGit(config, ["merge-base", "--is-ancestor", older, newer])).ok;
+async function isAncestor(config, older, newer) {
+  const { code, timedOut } = await tryGit(config, ["merge-base", "--is-ancestor", older, newer]);
+  if (timedOut || (code !== 0 && code !== 1)) throw failed(`Git could not compare the versions in ${config.clone}.`);
+  return code === 0;
+}
 
 /** Brings the clone to GitHub's main, only ever forward. Returns the commit. */
 async function advance(config) {
   const local = await checkClone(config);
   try {
     // By address and to a ref of its own: origin/main moves only after the checks below.
-    const fetched = await tryGit(config, [
+    const fetched = await remoteGit(config, [
       "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--refmap=", config.repository, `+refs/heads/main:${INCOMING}`,
-    ], LIMITS.network);
+    ]);
     if (!fetched.ok) throw failed(`GitHub could not be ${fetched.timedOut ? "reached in time" : "read"}.`);
     const incoming = await git(config, "rev-parse", "--verify", `${INCOMING}^{commit}`);
     const trusted = await git(config, "rev-parse", "--verify", `${TRACKING}^{commit}`);
@@ -354,8 +366,10 @@ const requestedBackups = async (config) => (await readdir(join(config.dataDir, "
 /** Runs the clone's installer, and returns what happened as an outcome and a message. */
 async function install(config, horizon, commit) {
   const earlier = { commit: await installedCommit(horizon.program), state: await readInstallerState(horizon), backups: await requestedBackups(config) };
+  if (stopSignal) throw failed(`Stopped by ${stopSignal}.`);
   const { ok } = await run(process.execPath, [join(config.clone, "scripts/update-installed.mjs")], {
     cwd: config.clone,
+    evenIfStopped: true,
     env: { ...process.env, HORIZON_UPDATE_LABEL: config.loginItem },
   });
   const raw = await readInstallerState(horizon);
@@ -424,7 +438,7 @@ async function check() {
   if (isLocked(FILES.lock)) throw failed("Another check is running.");
   const { config, horizon } = await preflight();
   const local = await checkClone(config);
-  const remote = await tryGit(config, ["ls-remote", "--exit-code", config.repository, "refs/heads/main"], LIMITS.network);
+  const remote = await remoteGit(config, ["ls-remote", "--exit-code", config.repository, "refs/heads/main"]);
   if (!remote.ok) throw failed(`GitHub could not be ${remote.timedOut ? "reached in time" : "read"}.`);
   const commit = remote.out.split(/\s/)[0];
   say("Horizon is running, and the clone is ready.");
@@ -436,10 +450,11 @@ async function check() {
   if (note) say(note.trim());
 }
 
+const OWN_PAUSE = "You paused them.";
+
 async function pause() {
-  const state = await readState();
   // Never replaces the reason of a pause that needs the owner.
-  if (!state.paused) await writeState({ ...state, paused: { at: new Date().toISOString(), reason: "You paused them." } });
+  if (!(await readState()).paused) await pauseFor(OWN_PAUSE);
   const end = Date.now() + LIMITS.pause;
   const config = await readConfig().catch(() => null);
   const horizon = config && (await readLoginItem(config).catch(() => null));
@@ -451,7 +466,9 @@ async function pause() {
     await sleep(500);
   }
   say("Updates are paused, and none is running.");
-  if (state.paused) say(`They already were. ${state.paused.reason}`);
+  // Read again: the update waited for may have stopped updates itself.
+  const { reason } = (await readState()).paused;
+  if (reason !== OWN_PAUSE) say(`They also wait for you: ${reason}`);
 }
 
 async function resume() {

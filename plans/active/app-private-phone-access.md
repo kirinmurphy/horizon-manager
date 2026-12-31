@@ -214,7 +214,7 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 ## Not tested
 
 - [ ] The always-on Mac is ready. Steps: do each row of the table that opens “Run it on an always-on Mac” in the README. Expected: no row reaches its “Stop if”. Needs a person: it is a physical device the agent cannot reach.
-- [ ] Access rules hold before any device is added. Steps: README “Reach it from your phone”, steps 1 to 6, on a trusted laptop. Expected: Tailscale saves the rules with their tests passing, the phone's user cannot open admin settings, and the phone reaches nothing before its grant. Needs a person: it uses the owner's Tailscale account, which an agent must not change.
+- [ ] Access rules hold before any device is added. Steps: README “Reach it from your phone”, steps 1 to 6: steps 1 and 3 on the host, the rest on a trusted laptop. Expected: Tailscale saves the rules with their tests passing, the phone's user cannot open admin settings, and the phone reaches nothing before its grant. Needs a person: it uses the owner's Tailscale account, which an agent must not change.
 - [ ] Only allowed devices reach Horizon. Steps: share the rehearsal copy on port 8791 as in “Rehearse with made-up tasks”, then do every row of the check table in “Reach it from your phone”, including mobile data, the refused device and the withdrawn grant. Expected: the last column of each row. Needs a person: it takes physical devices and the owner's account.
 - [ ] The planner works with one hand on the iPhone, opened from the Home Screen. Steps: the five-row table in “Rehearse with made-up tasks”. Expected: the See column, with readable text and a drag that lights up the tab. Needs a person: it needs a physical iPhone and judgment of feel.
 
@@ -262,3 +262,13 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - The guide names devices by both their IPv4 and IPv6 addresses, because the Tailscale documentation does not say that one covers the other.
 - Checks that need the owner's account or devices moved from the task list to Not tested. The agent cannot do them, and the review walks the owner through them before approval.
 - No new version number: nothing that ends up in the program changed.
+- An update that fails after its backup but before replacing Horizon pauses updates. Alternative: trying again at every check, which would interrupt Horizon and add a backup every 15 minutes.
+
+## Review
+
+### Findings
+- [x] A swap that failed before replacing anything was logged as harmless and repeated every 15 minutes — updates now pause, with a test
+- [x] The guide's advice for a lasting GitHub failure could not show its cause — it now shows Git's own message
+- [x] A stop request during a successful swap was logged as a failure — the result is now recorded, with a test
+- [x] Going back after the move left a gap for lost edits and an older program — rewritten as ordered steps
+- [x] Going back before the first change left a second planner that would start at login — its login item is now moved away

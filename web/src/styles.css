@@ -962,8 +962,10 @@ dialog .panel li:last-child {
  * fixed add box. */
 .version {
   padding: 0.9rem 1rem calc(5rem + env(safe-area-inset-bottom));
-  color: var(--faint);
-  font-size: 0.8rem;
+  /* As faint as text can be here and stay readable, at a contrast of 4.5. */
+  color: light-dark(#5d6a7a, #76869a);
+  font-size: 0.75rem;
+  text-align: end;
 }
 
 .tabs {

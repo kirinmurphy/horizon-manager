@@ -505,11 +505,11 @@ on that Mac as you, so turn this on only if you trust everyone who can merge. Tu
    ```
 
    If the repository needs a login, use a key or token that can only read this repository. Never put it in the address, and
-   it has to work without a question. Keep a token in Git's keychain helper. For an SSH key, use the repository's SSH address
-   here and in step 3, and tell the clone which key to use:
+   it has to work without a question. Keep a token in Git's keychain helper. For an SSH key, clone with this command instead,
+   which also makes the clone remember the key, and use the same address in step 3:
 
    ```bash
-   git -C ~/horizon-host config core.sshCommand "ssh -i ~/.ssh/<key> -o IdentitiesOnly=yes"
+   git clone -c core.sshCommand="ssh -i ~/.ssh/<key> -o IdentitiesOnly=yes" git@github.com:kirinmurphy/horizon-manager.git ~/horizon-host
    ```
 
 2. Put the updater in its own folder. It runs from there, so that a changed clone cannot change the checks made on it:
@@ -552,6 +552,16 @@ on that Mac as you, so turn this on only if you trust everyone who can merge. Tu
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon-update.plist
    ```
 
+7. Look at its first result. It can take a few minutes if there is something to install:
+
+   ```bash
+   tail ~/.local/share/horizon-update/update.log
+   ```
+
+   The newest line has to start with `current` or `updated`. If it starts with another word, see the second table below. If
+   there is none after 15 minutes, look at the paths in `~/Library/LaunchAgents/local.horizon-update.plist`: the login item
+   may not find Node, Go or Git there.
+
 | To | Do this |
 | --- | --- |
 | See what the last checks did | `tail ~/.local/share/horizon-update/update.log` |
@@ -589,7 +599,7 @@ If the log has no new line for an hour while the Mac is awake, look in `errors.l
 
 #### Make the clone again
 
-Pause, delete `~/horizon-host`, and repeat step 1, with its key if you gave it one. Run the updater with `--check`, and when
+Pause, delete `~/horizon-host`, and repeat step 1, with the same address as before. Run the updater with `--check`, and when
 that says that the clone is ready, with `--resume`.
 
 ## Privacy

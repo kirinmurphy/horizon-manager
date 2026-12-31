@@ -1,10 +1,10 @@
 ---
 id: p7r4m2qd
-next_action: Run /plan-promote to verify the always-on Mac setup and automatic update proposal against the latest merged Horizon before implementation.
+next_action: Run /plan-execute to prepare the host updater and rehearse private access and recovery with fictional data before moving the live planner.
 blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
 related: [xk8h19n5, 7j678juq]
-reviewed_commit: a63db129f6fc72580c4f8d7c6620a3ebbee03a38
+reviewed_commit: 948f27152be8dcce911877ef961c0446771d5da1
 worktree:
 case_study: write
 ---
@@ -28,7 +28,7 @@ The laptop runs the existing Go program with its built-in web app and a local SQ
 
 ## Current state
 
-The checked-out main at 5eef7e5 and the Mac's installed binary at the time of review used dated cards. Remote main at a63db12 has since replaced them with Next, Soon, Eventually and Annually. The walkthrough targets that merged code. Check the actual installation again before moving any data.
+Local and remote main matched at 948f271. The priority lists landed in a63db12 and the owner confirmed conversion on December 30. The later sky change affects the web app. Verify the installed build separately before moving data.
 
 | Existing behavior | Evidence |
 | --- | --- |
@@ -38,7 +38,7 @@ The checked-out main at 5eef7e5 and the Mac's installed binary at the time of re
 | The visible page refreshes every 30 seconds and on return. A failed save needs manual retry while the page stays open. A stale edit requires a choice. | `web/src/usePlanner.ts`, `web/e2e/two-devices.spec.ts` |
 | Closing merged changes runs a local Mac updater. It reads that Mac's login item, builds from a clean primary checkout on current main, backs up and can roll back. With no login item it skips the update. | `.roborepo/post-merge.json`, `scripts/update-installed.mjs` and its test |
 
-The everyday Mac has the Horizon login item and Tailscale installed. A local Tailscale status check reported “Failed to load preferences.” That leaves sign-in, connectivity and policy unknown. The laptop's readiness and iPhone behavior still need proof.
+An earlier check found that the everyday Mac had the Horizon login item and Tailscale installed. A local Tailscale status check reported “Failed to load preferences.” That leaves sign-in, connectivity and policy unknown. The laptop's readiness and iPhone behavior still need proof.
 
 ## Proposed design
 
@@ -64,9 +64,9 @@ Use the README's `local.horizon` login item on the always-on Mac. Set its explic
 
 The owner makes all account, network and live data changes. Give them exact commands, expected results and recovery steps. Keep real identifiers, policy files, credentials, backups and task text out of the repository, screenshots and reports.
 
-1. Open Tailscale on the laptop and clients. Check the signed-in account, network and device list in the admin console. Identify stale or lost devices and resolve them before granting access. Check [key expiry](https://tailscale.com/docs/features/access-control/key-expiry) and reauthenticate as needed. Confirm the host and clients are online. If the CLI fails, verify the app and CLI pairing and sign-in before continuing.
+1. Open Tailscale on the laptop and clients. Check the signed-in account, network and device list in the admin console. Identify stale or lost devices and resolve them before granting access. Check [key expiry](https://tailscale.com/docs/features/access-control/key-expiry) and reauthenticate as needed. Confirm the host and clients are online. If the CLI fails, verify the app and CLI pairing and sign-in before continuing. Check the host by Tailscale IP and then full DNS name. For name-only failure inspect MagicDNS and client DNS. If both fail check device approval, expiry, connectivity and policy without broadening access.
 2. Record the current policy privately, preserve administrative access and inspect existing Serve and Funnel routes. Stop on a conflicting listener or public route. Check the host and network names before requesting a certificate. The [certificate name enters a public log](https://tailscale.com/docs/how-to/set-up-https-certificates). Choose a neutral machine name first and confirm MagicDNS and HTTPS in DNS settings.
-3. Use the owner's exact [user selector](https://tailscale.com/docs/reference/syntax/grants) as source and one host alias for the laptop's Tailscale IP as destination on TCP 443. Review [all matching grants and older ACLs](https://tailscale.com/docs/features/access-control/grants/grants-explained) together. Narrow overlapping access, including default allow-all, preserving unrelated services. Test the proposed policy before saving. If isolation would break other uses, stop with Horizon unshared.
+3. Use the owner's exact [user selector](https://tailscale.com/docs/reference/syntax/grants) as source and one host alias for the laptop's Tailscale IP as destination on TCP 443. Review [all matching grants and older ACLs](https://tailscale.com/docs/features/access-control/grants/grants-explained) together. Narrow overlapping access, including default allow-all, preserving unrelated services. Test before saving and verify the effective policy afterward, including both address families where available. Remove Horizon’s route and verify it is gone before reverting to any broader policy. If isolation would break other uses, stop with Horizon unshared.
 4. Start Horizon on port 8791 with `--data-dir` pointing at a new disposable directory outside Git. Use fictional data. Allow the laptop's full Tailscale DNS name without a scheme or path in Horizon. Keep the backend on loopback. Use [Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) only after the rules pass. Never enable public Funnel for Horizon.
 
 ```sh
@@ -75,7 +75,7 @@ tailscale serve status
 tailscale funnel status
 ```
 
-Run the status commands on the host before and after the change. For a free HTTPS listener, rehearse on an unused loopback port with an isolated data directory. Stop the rehearsal route before switching to the installed service.
+Run the status commands on the host before and after the change. Reserve an unused HTTPS listener on 443 for Horizon alone. Confirm the local port belongs to the expected process before each Serve change. Stop the rehearsal route before switching to the installed service.
 
 ```sh
 tailscale serve --bg --https=443 http://127.0.0.1:8791
@@ -91,8 +91,8 @@ Verify the installed client's help and the exact off command during rehearsal. R
 
 ### Move the planner once
 
-1. Verify the source build and its actual data directory. Finish the priority-list upgrade and its owner checks separately. Use matching merged program versions at both ends. Pause updates and edits, resolve unsaved work and close every old client except Settings.
-2. Record task and history counts privately from `/api/data`. Choose **Back up now** in Settings, note the exact completed file, close the page and stop the Mac login item. Verify the process stopped. Temporarily move its configuration outside LaunchAgents to prevent relaunch and keep the original directory intact. Repeat the snapshot if a later write occurred.
+1. Verify the source build and its actual data directory. Check the loaded login item, flags and environment to exclude old trial directories. Compare clean build stamps with `go version -m` on both Macs and use the same merged revision. Wait for any update to finish, suspend scheduled runs and local merge closures, pause edits, resolve unsaved work and close every old client except Settings.
+2. Record task and history counts privately from `/api/data`. Choose **Back up now** in Settings, note the exact completed file, close the page and stop the Mac login item. Verify the process stopped. Temporarily move its configuration outside LaunchAgents to prevent relaunch and keep the original directory intact. If the last save is uncertain or another write occurred, resume only the source and repeat. Keep this shutdown reversible until acceptance.
 3. Transfer that file over an authenticated encrypted connection or encrypted removable drive. Compare checksums. Keep a private copy off the laptop. Never sync the live database or copy a running `planner.db`. Existing backup history stays private on the Mac. A restore transfers the planner in the selected snapshot only.
 4. Set `SNAPSHOT` to the transferred file and `NEW_DIR` to an unused private local directory outside Git. Restore the snapshot on the laptop.
 
@@ -100,21 +100,21 @@ Verify the installed client's help and the exact off command during rehearsal. R
 ./bin/horizon restore --backup "$SNAPSHOT" --to "$NEW_DIR"
 ```
 
-Only after a successful restore, verify that `planner.db` exists and start the service with that exact directory. Check locally before sharing. Compare counts, planning time zone, representative tasks, links, topics, annual dates and history. Investigate any discrepancy before accepting writes. A successful health response alone could be an empty planner. Recheck the access rules and then enable private access.
+Keep the new login item unloaded until restore succeeds and `$NEW_DIR/planner.db` exists. Check the effective flags and environment against that directory before loading it. On failure leave the destination offline and retry in a fresh directory. Check locally before sharing. Compare task and event counts, the last saved change, planning time zone, contacts, representative tasks, links, topics, annual dates and history. Compare checksums only before restore because restore changes record revisions. Investigate any discrepancy before accepting writes. A successful health response alone could be an empty planner. Recheck the access rules and then enable private access.
 
 ```sh
 tailscale serve --bg --https=443 http://127.0.0.1:8790
 ```
 
-Repeat the access checks, replace old localhost bookmarks and installed shortcuts with the private URL, and have the owner verify the same planner. Leave the old login item disabled and verify the local updater now skips it. Keep the old data protected and inactive. Enable updates on the laptop only.
+With edits paused, repeat the access checks and verify the same planner on the phone and another client. Close trial pages and reopen from the private URL. Once accepted, save one change and verify it on the other client. From the first attempted write onward, treat the host as authoritative even if the reply was lost. Then retire the old service, keep its data inactive, replace localhost shortcuts and confirm `node scripts/update-installed.mjs --check` on the everyday Mac reports no login item. Enable updates on the host only after the recovery drill.
 
 ### Failure and recovery
 
 | Situation | Action |
 | --- | --- |
 | A refused client connects | Stop sharing immediately, confirm the address is unreachable, correct the rule or route and repeat the negative tests with fictional data. |
-| The move fails before anyone edits on the laptop | Stop sharing and stop the new service. Restore the old login item and verify the unchanged Mac planner before reopening it. |
-| A return is needed after laptop edits | Freeze edits and take a fresh laptop backup. Recover that version with a compatible build into another unused directory on the Mac. Verify it before switching back. If unavailable, preserve both copies and resolve the recovery point with the owner. Never silently fall back to stale data. |
+| The move fails before any attempted edit on the laptop | Stop sharing and stop the new service. Restore the old login item and verify the unchanged Mac planner before reopening it. |
+| A return is needed after a possible laptop edit | Freeze edits and take a fresh laptop backup. Recover that version with a compatible build into another unused directory on the Mac. Verify it before switching back. If unavailable, preserve both copies and resolve the recovery point with the owner. Never silently fall back to stale data. |
 | Laptop or network unavailable | Reconnect and retry manually. Keep drafts open. Closing loses unconfirmed changes. Never start a second planner to work around an outage. |
 | Laptop disk fails | Recover the latest verified off-host snapshot to a new directory and report the gap since that snapshot. Local backups expire after 30 days. Separately retained copies can still contain deleted records. |
 
@@ -122,7 +122,7 @@ Repeat the access checks, replace old localhost bookmarks and installed shortcut
 
 The owner wants merged fixes to reach the planner without having to install them. The existing post-merge command updates only the machine where it runs. Once the everyday Mac's login item is retired, closing a change there will skip the local installation.
 
-**Proposed trigger for promotion review.** Give the host its own scheduled macOS login item, separate from Horizon. Check for changes at login and every 15 minutes while awake. This changes the timing from a local update at close to a host check after merge. The owner chose automatic updates with backups and rollback. Review the timing before promotion because a merge can reach the laptop before a change is formally closed.
+Use a separate, opt-in macOS LaunchAgent with RunAtLoad and a 900-second StartInterval. Check at login and every 15 minutes while awake, with no promise of an exact delivery time. A merge to the trusted repository's main branch authorizes installation, even before formal closure. Pause before merging a change that requires coordinated maintenance.
 
 ```mermaid
 flowchart LR
@@ -135,17 +135,24 @@ flowchart LR
 
 | Responsibility | Required behavior |
 | --- | --- |
-| Host setup | Use a separate primary clone on the host reserved for updates, outside the data directory. Verify the intended origin, noninteractive read access, Git, Go, Node and npm under the login item's environment. Keep credentials out of the job definition and logs. No incoming deployment port or remote shell is required. |
-| Scheduled command | Add a small Node command under `scripts/` with a read-only `--check` mode. Serialize runs including source refresh. Require a clean dedicated clone on main, the expected repository and a running installation. Fetch only the intended main and advance only by fast-forward. Stop if the histories diverge, the fetch fails, the login item is missing or the path is unexpected. The read-only check compares the remote revision without advancing the clone. Never reset local changes or touch the everyday checkout. |
-| Existing installer | Run `node scripts/update-installed.mjs` from that synchronized clone. Keep its lock, unchanged-program skip, clean build check, pre-update backup, stopped database copy, restart, health and record checks and recovery of the prior executable and compatible data. Keep the same host name, port and data location across updates. Leave `.roborepo/post-merge.json` usable for local installations. |
+| Host setup | Use a separate primary clone on the host reserved for updates, outside the data directory. Verify the intended origin, noninteractive read access, Git, Go 1.27, Node 26 with `node:sqlite` and npm under the login item's environment. Use absolute paths and an explicit PATH. Pin the expected repository outside the clone. Use repository-only read access without prompts. Keep credentials out of URLs, job definitions and logs. Merged scripts and package build steps run with the host user’s privileges. Confirm trust in who can merge before enabling the job. No incoming deployment port or remote shell is required. |
+| Scheduled command | Add `scripts/update-host.mjs` with a read-only `--check` mode. Serialize runs including source refresh. Require a clean dedicated clone on main, the expected repository and a running installation. Fetch only the intended main and advance only by fast-forward. Stop if the histories diverge, the fetch fails, the login item is missing or the path is unexpected. The read-only check compares the remote revision without advancing the clone. Never reset local changes or touch the everyday checkout. |
+| Existing installer | Run `node scripts/update-installed.mjs` from that synchronized clone on every eligible check, even when the remote has not moved. A prior build may have failed after fetching. Keep its lock, unchanged-program skip, clean build check, pre-update backup, stopped database copy, restart, health and record checks and recovery of the prior executable and compatible data. Keep the same host name, port and data location across updates. Leave `.roborepo/post-merge.json` usable for local installations. |
 | Failures | A network or build failure leaves the running copy alone. Try again at the next check when safe. Honor recorded failures and interrupted updates. Never schedule `--retry` or `--clear-interrupted`. Give the owner a private status log and instructions for checking the installed revision, pausing the job, reviewing kept copies, recovering and resuming. |
 | Recovery limits | Keep the update job paused throughout the move or a manual recovery. If an upgrade rolls back to older data, protect the failed copy and reconcile any later writes before discarding it. Refresh open pages after resolving unsaved edits. |
 
+### What the scheduled command must verify
+
+1. Install the trusted scheduler outside the clone so a dirty checkout cannot run its own validation code. Document how to refresh it while paused. Hold one host lock from preflight through installer exit. Reject linked worktrees, tracked or untracked changes, unexpected paths, the wrong branch or origin, and unexpected service configuration. Confirm the expected login item, process, database and loopback health separately. The installer skips an absent item and may skip unchanged code before checking health.
+2. Bound network waits. In check mode read the remote main tip with `git ls-remote`, report differences and leave Git, installation and scheduler state untouched. A different commit alone need not change the program.
+3. For a real run fetch main into a temporary ref and validate it before advancing `refs/remotes/origin/main`. Require the previous tracking tip and local main to be ancestors of the fetched commit. Reject rewrites before replacing the trusted tracking tip. Advance by fast-forward only and recheck clean HEAD, tracking ref and fetched revision for equality before installation. The existing installer checks local refs only. Leave program comparison to it.
+4. Record the installed revision and outcome without raw command output. Distinguish preparation failures from recorded rollbacks. The installer blocks an unchanged failed program even across documentation merges, and blocks every interrupted swap until reviewed. If rollback sets aside a database that may contain acknowledged writes, suspend scheduled installs and flag the need to reconcile it before resuming. Preserve both copies. Pause by preventing new checks and waiting for an active swap to finish.
+
 ## Implementation plan
 
-- [ ] Recheck the merged revision, installed source and priority-list conversion record. Confirm the host Mac's login behavior, power settings, storage, trusted users, toolchain and existing Tailscale account. Resolve connectivity before making network changes.
+- [ ] Recheck the merged revision, installed source and actual data directory. Confirm the host Mac's login behavior, power settings, storage, trusted users, toolchain and existing Tailscale account. Resolve connectivity before making network changes.
 - [ ] Revise the README and prepare host setup and update steps. Keep the service and updater separate. Use the existing build and restore paths. Supply an owner checklist with a stop condition for each failed check.
-- [ ] Add the scheduled command and an opt-in macOS login item template with install, pause and removal instructions. Keep the existing installer responsible for swaps and recovery. Add adjacent Node tests for the schedule's command using disposable clones and a test login item.
+- [ ] Add the scheduled command and an opt-in macOS login item template with install, pause and removal instructions. Keep the existing installer responsible for swaps and recovery. Add `scripts/update-host.test.mjs` using disposable clones and a test login item. Include it beside the installer tests in `scripts/check.sh`.
 - [ ] Rehearse setup, restart, update, backup, transfer, restore and rollback in isolated directories with fictional data. Prove a failed restore cannot start an empty planner. Fix reproducible faults with a failing regression test first.
 - [ ] Guide the owner through the private setup with fictional tasks. Verify access and perform the walkthrough below. Stop the trial route and service. Resolve and retest any real iPhone issues.
 - [ ] Prepare the final move and recovery instructions. Keep trial files separate from real data. Record only build identifiers and sanitized results.
@@ -168,12 +175,15 @@ Use the merged priority-list interface. Rehearse the documented commands with th
 
 ### Update checks
 
-Run the new command's Node tests. For the installer run `node --test scripts/update-installed.test.mjs`. On a Mac use `HORIZON_TEST_REAL_LAUNCHD=1 node --test scripts/update-installed.test.mjs` for the existing real login-item tests. Exercise the proposed scheduler separately with a temporary label, test origin, unused port and fictional planner. No test may target the real installation.
+Run `node --test scripts/update-host.test.mjs` for the new command. For the installer run `node --test scripts/update-installed.test.mjs`. On a Mac use `HORIZON_TEST_REAL_LAUNCHD=1 node --test scripts/update-installed.test.mjs` for the existing real login-item tests. Exercise the proposed scheduler separately with a temporary label, test origin, unused port and fictional planner. No test may target the real installation.
 
 - A new merged program reaches the test host on its next check. Its build revision matches, a backup exists, the same address works, and tasks and history survive. A second check and a documentation-only change leave the process alone.
 - A dry run changes nothing. Offline, wrong-origin, dirty, divergent, missing-install and concurrent runs leave the planner and local edits intact. Recovery from a missed check requires no action once connectivity returns.
 - A failed backup prevents replacement. A broken upgrade brings back the previous program and compatible database. Later checks respect a recorded failure or interruption. Stopping the scheduler leaves the planner running.
-- If adding tests to `scripts/check.sh` or changing CI orchestration, run `scripts/check.sh` once in full before delivery.
+- Run `scripts/check.sh` once in full before delivery.
+
+- Simulate a fetch followed by a failed build, then recover with the same remote tip. A stopped service on an unchanged commit must be reported. Reject a rewritten remote, local commits ahead of main and a modified scheduler in the clone before running it. Check logs for fictional secrets.
+- Simulate a write during a failed upgrade. Verify that the edit survives or its recoverable copy is identified and further automatic installs stop pending reconciliation. Exercise an interrupted swap and a newer merge while blocked.
 
 ### One-handed walkthrough
 
@@ -211,13 +221,14 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 | --- | --- |
 | Horizon v1 on phone and desktop (6259697e) | Landed dependency at 5621427. This extends the original Mac-only deployment while preserving one writer and the browser safeguards. |
 | Update the installed Horizon automatically after a merge (1y5gy448) | Landed dependency at 5eef7e5. Its assumption that the everyday Mac will keep running the live copy ends at cutover. The local updater contract remains intact. |
-| Plan by priority and topic instead of by day (t4k9w2zb) | Landed on remote main at a63db12 with the same tree as reviewed 6853a7a. Stale active story at inspection, still in review with owner conversion checks open. Its updater note predates the merged updater. Leave that plan's checks and lifecycle to its own review. Use the merged lists and restore behavior here. |
+| Plan by priority and topic instead of by day (t4k9w2zb) | Landed dependency at a63db12, now completed. The owner confirmed conversion. Use the converted planner and the merged restore behavior. |
 | Add and complete tasks offline on iPhone (xk8h19n5) | Unlanded downstream dependency. That plan depends on private access. Its Python, Mac and card references need refreshing against the Go host and lists when promoted. No offline work here. |
-| Show which version of Horizon is running, and when it was merged (7j678juq) | Resolved plan-vs-plan conflict over the verification target. After the move, check the installed build and health on the laptop. The footer is unlanded and unnecessary for this move. Recheck its localhost instructions when promoted. |
+| Show which version of Horizon is running, and when it was merged (7j678juq) | Resolved plan-vs-plan conflict over where to verify installation. The footer remains in review at 6186620 and is optional. Before cutover its localhost check applies on the everyday Mac, afterward on the host. If merged first, preserve its shared program-source list, test setup and version rules. |
 
 ## Decision Log
 
 - The owner split phone access out of v1 on 2026-12-29. The original plan assumed the everyday Mac would host the app.
 - The owner chose the separate always-on laptop over the VPS, moving the existing planner and retiring the old service after verification.
 - The owner chose all devices signed in as them over selecting individual devices. Review the whole account before sharing, including devices that have not been used recently.
-- The owner confirmed the always-on laptop is also a Mac and chose to keep automatic updates with backups and rollback. The host-side check is the proposed way to deliver those updates independently of the everyday Mac.
+- The owner confirmed the always-on laptop is also a Mac and chose to keep automatic updates with backups and rollback. The host checks merged main independently of the everyday Mac.
+- The 15-minute check separates installation from closure. It uses the existing installer so local and scheduled updates share backup, failure and rollback behavior.

@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: The review is finished except for one check only the owner can do, trying the conversion on a copy of their real tasks (the open entry under Not tested). Then run /plan-review to record that result and ask the owner for approval; pull request 5 is merged after that.
+next_action: Pull request 5 is merged and the owner confirmed the conversion on a copy of their real tasks. The owner still has to approve the reviewed version in /plan-review; then run /plan-close, which updates the installed Horizon and converts the real tasks.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -461,7 +461,7 @@ All tests use made-up tasks, disposable directories and a clock they control. No
 
 ## Not tested
 
-- [ ] The conversion of the owner's real tasks looks right before merging. The owner runs these with the program built from the branch, on a copy, while the installed Horizon keeps running: `./bin/horizon restore --backup <newest file in the data directory's backups folder> --to <new folder outside this repository>`, then `./bin/horizon serve --data-dir <that folder> --port 8791`, and opens `http://localhost:8791`. Expected: tasks from today and this week are in Next, project names are topics, linked tasks are still linked, anything you waited for outside Horizon is a task starting with “Get”, and birthdays are in Annually. Delete that folder afterwards, because it holds real tasks. Needs a person: agents must not read the owner's real tasks, and only the owner can recognize them.
+- [x] The conversion of the owner's real tasks looks right before merging. The owner runs these with the program built from the branch, on a copy, while the installed Horizon keeps running: `./bin/horizon restore --backup <newest file in the data directory's backups folder> --to <new folder outside this repository>`, then `./bin/horizon serve --data-dir <that folder> --port 8791`, and opens `http://localhost:8791`. Expected: tasks from today and this week are in Next, project names are topics, linked tasks are still linked, anything you waited for outside Horizon is a task starting with “Get”, and birthdays are in Annually. Delete that folder afterwards, because it holds real tasks. Needs a person: agents must not read the owner's real tasks, and only the owner can recognize them. — Confirmed by the user 2026-12-30: "It looks right"
 
 ## Post-merge checks
 
@@ -706,9 +706,10 @@ None.
 - Review, validation pass 4 at 6853a7a (fresh-context subagent): clean, no blocking or actionable findings. Both new tests fail on the code before the fix. Refused archivings change nothing.
 - Known limit, left as it is: when a removed task is replaced by one in Eventually, the task that waits for it stays in its list. Linking the two directly moves it to Eventually.
 - GitHub checks passed at 6853a7a, including browser tests in WebKit.
+- The owner merged pull request 5 at 6853a7a (merge commit a63db12) before approval was recorded here.
 
 ### Result
 
-- Status: pending
+- Status: complete
 - Reviewed implementation commit: 6853a7aac1982c5578b3a18510a67028c108a88d
 - Base commit: 5eef7e57d34cf90d94da60c6e9b2100d7610cab5

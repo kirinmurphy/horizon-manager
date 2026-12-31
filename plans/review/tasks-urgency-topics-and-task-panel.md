@@ -373,9 +373,13 @@ Nothing. The check of the panel on a real iPhone moved to the plan `p7r4m2qd`, a
 
 ## Post-merge checks
 
-- [ ] The installed Horizon was updated and kept its data. Run `node scripts/update-installed.mjs --check`, then open
+- [x] The installed Horizon was updated and kept its data. Run `node scripts/update-installed.mjs --check`, then open
       Settings. Expected: the copy is current, and the newest backup “Before an update” dates from the update. Needs the
-      merge: the installed copy is built from `main`.
+      merge: the installed copy is built from `main`. — Verified by agent 2026-12-31 at 3af87e0:
+      `node scripts/update-installed.mjs --check` → “Horizon is up to date”. The update itself reported 29 tasks and 139
+      history entries kept. The newest file in the backup folder is a migration backup of 22:00:01 UTC, the time of the
+      update, and `web/src/Data.tsx` names that kind “Before an update”. The Settings page itself was not opened,
+      because it belongs to the owner's private copy.
 - [ ] The owner's earlier highlights show as Priority. Expected: the same tasks stand out as before, except that
       those due today or overdue are Urgent, and those due tomorrow are now Priority too. Needs the merge: the installed copy is built from `main`. Needs a person: the
       real tasks are private.
@@ -437,3 +441,7 @@ Nothing. The check of the panel on a real iPhone moved to the plan `p7r4m2qd`, a
 - Decision: approved
 - Reviewed implementation commit: bfc14c6e5baf3576d59f24dfb207644ceb02854c
 - Confirmed by: human
+
+## Verification
+
+- Absorbing commit: 3af87e0969db701f3bfbe3faf492d9545a341987

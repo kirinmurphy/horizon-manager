@@ -5,7 +5,7 @@ blocked_by: []
 depends_on: []
 related: [t4k9w2zb, p7r4m2qd]
 reviewed_commit: 7258a602ee060205e6cdcc5636ee1f0c1f9881f1
-worktree:
+worktree: tasks-urgency-topics-and-task-panel
 case_study: skip
 ---
 

@@ -138,8 +138,8 @@ export function dateLevel(date: string | undefined, today: string): Level {
 
 /** The level a task is shown with: the owner's, or its deadline's when that is
  * higher. The service orders lists by the same rule. */
-export function levelOf(task: Pick<Task, "level" | "deadline">, now: number, zone: string): Level {
-  return Math.max(task.level, dateLevel(task.deadline, dateIn(now, zone))) as Level;
+export function levelOf(task: Pick<Task, "level" | "deadline">, today: string): Level {
+  return Math.max(task.level, dateLevel(task.deadline, today)) as Level;
 }
 
 /** Whole hours once there are two or more, never more than is left. */

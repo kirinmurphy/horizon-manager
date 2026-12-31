@@ -70,7 +70,8 @@ test("a deadline with a time counts down once it is near", () => {
 // The service puts lists in order by the same rule, so it is tested with the same cases.
 test.each(cases)("the level of $name", ({ now, zone, deadline, owner, next, want }) => {
   const at = Date.parse(now);
-  const level = next ? dateLevel(next, dateIn(at, zone)) : levelOf({ level: (owner ?? 0) as Task["level"], deadline }, at, zone);
+  const day = dateIn(at, zone);
+  const level = next ? dateLevel(next, day) : levelOf({ level: (owner ?? 0) as Task["level"], deadline }, day);
   expect(level).toBe(want);
 });
 

@@ -37,7 +37,9 @@ export interface Place {
 
 /** The levels of rows as of `now`. */
 export function levelsAt(now: number, zone: string): LevelOf {
-  return ({ task, topic, annual }) => (task ? levelOf(task, now, zone) : (topic?.level ?? dateLevel(annual?.next, dateIn(now, zone))));
+  // Working out the day is slow, and a drag asks for the levels of a whole list at every move.
+  const today = dateIn(now, zone);
+  return ({ task, topic, annual }) => (task ? levelOf(task, today) : (topic?.level ?? dateLevel(annual?.next, today)));
 }
 
 export function taskRow(task: Task): Row {

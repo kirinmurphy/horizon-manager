@@ -1,7 +1,7 @@
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import type { Level, ListKind, ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, dueOf, homeKey, homeLabel, inTheWay, isActive, levelOf, LIST_NAMES, neededLabel, topicsOf } from "./labels.ts";
+import { blockerLabel, dateIn, dueOf, homeKey, homeLabel, inTheWay, isActive, levelOf, LIST_NAMES, neededLabel, topicsOf } from "./labels.ts";
 import { LevelName } from "./levels.tsx";
 import { useNavigation } from "./navigation.ts";
 import { NoteMark } from "./NoteLinks.tsx";
@@ -32,7 +32,7 @@ export function TaskRow({ task, list, link }: { task: Task; list: ListView; link
   const active = isActive(task);
   // It always comes after the tasks that can start, so there is nowhere to drag it.
   const waits = task.status === "waiting";
-  const level = active ? levelOf(task, now, zone) : 0;
+  const level = active ? levelOf(task, dateIn(now, zone)) : 0;
   const due = active ? dueOf(task, now, zone) : null;
   const needed = active ? neededLabel(task, board.planningDate) : null;
   // The next row says what it waits for, so the name is only for a length of time or a second date.

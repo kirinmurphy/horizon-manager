@@ -1,42 +1,44 @@
 import { expect, test } from "vitest";
 import type { Task } from "./api.ts";
-import { blockerLabel, briefCardLabel, cardLabel, dateLabel, dueOf, nextFriday, stepCard } from "./labels.ts";
+import { blockerLabel, dateLabel, dayLabel, dueOf, historyLabel, homeKey, isIn, neededLabel, parseHome } from "./labels.ts";
 
 const today = "2027-03-03"; // a Wednesday
 
-test("cards are named relative to the planning date", () => {
-  expect(cardLabel({ kind: "day", period: "2027-03-04" }, today)).toBe("Tomorrow");
-  expect(cardLabel({ kind: "week", period: "2027-03-01" }, today)).toBe("This Week");
-  expect(cardLabel({ kind: "week", period: "2027-02-22" }, today)).toBe("Last Week");
-  expect(cardLabel({ kind: "month", period: "2027-03-01" }, today)).toBe("This Month");
-  expect(cardLabel({ kind: "someday" }, today)).toBe("Someday");
+test("dates are named relative to the planning date", () => {
+  expect(dateLabel("2027-03-04", today)).toBe("Tomorrow");
   expect(dateLabel("2027-03-02", today)).toBe("Yesterday");
+  expect(dateLabel("2027-03-12", today)).toBe("Fri, Mar 12");
+  expect(dayLabel("2027-03-04", today)).toBe("tomorrow");
+  expect(dayLabel("2027-03-06", today)).toBe("Saturday");
+  expect(dayLabel("2027-03-12", today)).toBe("Mar 12");
 });
 
-test("stepping crosses month and year ends", () => {
-  expect(stepCard({ kind: "day", period: "2027-03-01" }, -1).period).toBe("2027-02-28");
-  expect(stepCard({ kind: "month", period: "2027-01-01" }, -1).period).toBe("2026-12-01");
-  expect(stepCard({ kind: "week", period: "2026-12-28" }, 1).period).toBe("2027-01-04");
+test("a page address names a home and back", () => {
+  const topic = { kind: "topic", topicId: "0190-a" } as const;
+  expect(parseHome(homeKey(topic))).toEqual(topic);
+  expect(homeKey(parseHome("soon"))).toBe("soon");
 });
 
-test("the suggested check-in is the next Friday, never today", () => {
-  expect(nextFriday(today)).toBe("2027-03-05");
-  expect(nextFriday("2027-03-05")).toBe("2027-03-12");
-  expect(nextFriday("2027-03-06")).toBe("2027-03-12");
+test("a task in Next from a topic is in both", () => {
+  const topic = { kind: "topic", topicId: "a" } as const;
+  const both = { ...task, home: topic, inNow: true };
+  expect(isIn(both, { kind: "now" })).toBe(true);
+  expect(isIn(both, topic)).toBe(true);
+  expect(isIn(both, { kind: "topic", topicId: "b" })).toBe(false);
+  expect(isIn({ ...both, inNow: false }, { kind: "now" })).toBe(false);
 });
 
 test("a waiting line names the prerequisite and its delay", () => {
-  const link = { kind: "task", text: "Measure the office", satisfied: false } as const;
+  const link = { linkId: "l", prereqId: "p", text: "Measure the office", satisfied: false } as const;
   expect(blockerLabel(link, "UTC")).toBe("Waits for Measure the office");
-  expect(blockerLabel({ ...link, delay: { kind: "days", n: 1 } }, "UTC")).toBe(
-    "Waits for Measure the office, then the next day",
-  );
-  expect(blockerLabel({ kind: "external", text: "the estimate", satisfied: false }, "UTC")).toBe(
-    "Waiting for the estimate",
-  );
+  const after = (kind: "days" | "hours", n: number) => blockerLabel({ ...link, delay: { kind, n } }, "UTC");
+  expect(after("days", 1)).toBe("Can start 1 day after Measure the office");
+  expect(after("days", 10)).toBe("Can start 10 days after Measure the office");
+  expect(after("days", 14)).toBe("Can start 2 weeks after Measure the office");
+  expect(after("hours", 24)).toBe("Can start 24 hours after Measure the office");
 });
 
-const task: Task = { id: "1", rev: 1, text: "Send the form", card: { kind: "day", period: today }, circled: false, status: "open", carryovers: 0 };
+const task: Task = { id: "1", rev: 1, text: "Send the form", home: { kind: "now" }, circled: false, status: "open" };
 const NOON = Date.parse("2027-03-03T17:00:00Z"); // 12:00 in New York
 
 function due(deadline: string, dueAt?: string, now = NOON) {
@@ -50,7 +52,8 @@ test("a deadline reads as time from now", () => {
   expect(due("2027-03-05")?.text).toBe("Due Friday");
   expect(due("2027-03-09")?.text).toBe("Due Tuesday");
   expect(due("2027-03-10")?.text).toBe("Due Mar 10");
-  expect(due("2028-01-02")?.text).toBe("Due Jan 2, 2028");
+  expect(due("2028-01-02")?.text).toBe("Due Jan 2");
+  expect(due("2028-03-10")?.text).toBe("Due Mar 10, 2028");
 });
 
 test("a deadline with a time counts down once it is near", () => {
@@ -72,8 +75,37 @@ test("a passed deadline is overdue, by the planning time zone", () => {
   expect(due(today, undefined, Date.parse("2027-03-04T02:00:00Z"))?.text).toBe("Due today");
 });
 
-test("a week names its days briefly", () => {
-  expect(briefCardLabel({ kind: "day", period: "2027-03-04" }, today)).toBe("Tomorrow");
-  expect(briefCardLabel({ kind: "day", period: "2027-03-06" }, today)).toBe("Sat");
-  expect(briefCardLabel({ kind: "day", period: "2027-03-12" }, today)).toBe("Fri, Mar 12");
+test("a worked-out date names the task it comes from, with a short form that does not", () => {
+  const needed = (date: string) => neededLabel({ ...task, needed: { date, forId: "2", forText: "Book flights" } }, today);
+  expect(neededLabel({ ...task, deadline: today }, today)).toBeNull();
+  expect(needed("2027-03-05")).toEqual({ text: "Due Friday for Book flights", short: "Due Friday", urgent: false });
+  const waited = { ...task, needed: { date: "2027-03-10", forId: "2", forText: "Book flights", waitDays: 14 } };
+  expect(neededLabel(waited, today)?.text).toBe("Due Mar 10, 2 weeks before Book flights");
+  expect(needed(today)).toEqual({ text: "Due today for Book flights", short: "Due today", urgent: false });
+  expect(needed("2027-03-02")).toEqual({ text: "Overdue since yesterday for Book flights", short: "Overdue since yesterday", urgent: true });
+});
+
+const entry = { seq: 1, at: "2027-03-03T17:00:00Z", planningDate: today, source: "owner" } as const;
+
+test("history names lists, and topics by their current name", () => {
+  const moved = { ...entry, action: "moved", from: "soon", to: "topic:a" };
+  expect(historyLabel(moved, today, { a: "Brazil" })).toBe("Moved from Soon to Brazil");
+  expect(historyLabel(moved, today, {})).toBe("Moved from Soon to a deleted topic");
+  expect(historyLabel({ ...entry, action: "created", to: "now" }, today, {})).toBe("Created in Next");
+  expect(historyLabel({ ...entry, action: "put_in_now", from: "topic:a", to: "topic:a" }, today, { a: "Brazil" })).toBe("Put in Next");
+  expect(historyLabel({ ...entry, action: "left_now", from: "now", to: "soon" }, today, {})).toBe("Left Next because it has to wait");
+  expect(historyLabel({ ...entry, action: "waits_later", from: "now", to: "eventually" }, today, {})).toBe("Followed what it waits for from Next to Eventually");
+  expect(historyLabel({ ...entry, action: "edited", data: { fields: ["text", "note"] } }, today, {})).toBe("Edited the text and the note");
+});
+
+test("history from before the lists keeps its dated cards", () => {
+  const from = (card: string) => historyLabel({ ...entry, action: "converted", from: card, to: "now" }, today, {});
+  expect(from("day:2027-03-04")).toBe("Moved from its card to the new lists: from Tomorrow to Next");
+  const dated = { ...entry, action: "converted", from: "day:2027-03-12", to: "soon", data: { deadline: "2027-03-12" } };
+  expect(historyLabel(dated, today, {})).toBe("Moved from its card to the new lists: from Fri, Mar 12 to Soon, with that day as its deadline");
+  const inBoth = { ...entry, action: "converted", from: "day:2027-03-04", to: "topic:a", data: { inNow: true } };
+  expect(historyLabel(inBoth, today, { a: "Brazil" })).toBe("Moved from its card to the new lists: from Tomorrow to Brazil, and put in Next");
+  expect(from("week:2027-03-01")).toBe("Moved from its card to the new lists: from the week of Mar 1, 2027 to Next");
+  expect(from("month:2027-03-01")).toBe("Moved from its card to the new lists: from March 2027 to Next");
+  expect(from("someday")).toBe("Moved from its card to the new lists: from Someday to Next");
 });

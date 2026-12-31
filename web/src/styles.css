@@ -7,44 +7,43 @@
   --ink: light-dark(#1c2632, #e3eaf2);
   --faint: light-dark(#526071, #a3b1c0);
   --rule: light-dark(#d5dee7, #33404d);
+  --left: light-dark(#1c2632, #6b7c8f);
   --edge: light-dark(#b9c6d3, #45566a);
   --field: light-dark(#78879a, #7d8ea1);
   --accent: light-dark(#1b6e45, #7ed3a3);
   --highlight: light-dark(#cdeed9, #1f4d36);
   --danger: light-dark(#a8261c, #ff9d92);
   --target: light-dark(#d6e6f7, #2a435c);
-  --today: light-dark(#1b8050, #5cc48c);
-  --tomorrow: light-dark(#2468ad, #82b8ee);
-  --week: light-dark(#6a4fb3, #b7a3ee);
-  --month: light-dark(#0d7480, #67c6d1);
-  --someday: light-dark(#5a6878, #a3b1c0);
+  --now: light-dark(#1b8050, #5cc48c);
+  --soon: light-dark(#2468ad, #82b8ee);
+  --eventually: light-dark(#6a4fb3, #b7a3ee);
+  --annually: light-dark(#0d7480, #67c6d1);
+  --topic: light-dark(#5a6878, #a3b1c0);
   --tap: 2.75rem;
-  --tabs: calc(3.4rem + env(safe-area-inset-bottom));
   font: 1rem/1.4 system-ui, sans-serif;
   color: var(--ink);
   background: var(--desk);
 }
 
-/* Each card keeps one color, wherever it is named. */
-[data-kind="today"] {
-  --hue: var(--today);
+/* Each list keeps one color, wherever it is named. */
+[data-kind="now"] {
+  --hue: var(--now);
 }
 
-[data-kind="tomorrow"],
-[data-kind="day"] {
-  --hue: var(--tomorrow);
+[data-kind="soon"] {
+  --hue: var(--soon);
 }
 
-[data-kind="week"] {
-  --hue: var(--week);
+[data-kind="eventually"] {
+  --hue: var(--eventually);
 }
 
-[data-kind="month"] {
-  --hue: var(--month);
+[data-kind="annually"] {
+  --hue: var(--annually);
 }
 
-[data-kind="someday"] {
-  --hue: var(--someday);
+[data-kind="topic"] {
+  --hue: var(--topic);
 }
 
 *,
@@ -69,6 +68,12 @@ dl,
 dd {
   margin: 0;
   padding: 0;
+}
+
+/* A long address or name breaks rather than widen the page. */
+main,
+dialog {
+  overflow-wrap: anywhere;
 }
 
 ul,
@@ -174,7 +179,23 @@ button.text {
   padding-inline: 0;
   border-inline-width: 0;
   text-align: start;
-  overflow-wrap: anywhere;
+}
+
+/* Reads as part of its line, with room above and below for a finger. */
+button.link {
+  display: inline;
+  min-height: 0;
+  padding: 0.7rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+button.link.beside {
+  margin-inline-start: 0.9rem;
 }
 
 .danger {
@@ -263,10 +284,6 @@ form {
   flex: 0 1 9.5rem;
 }
 
-.inline > .month {
-  flex: 0 1 8rem;
-}
-
 /* A short value beside its label instead of below it. */
 .field {
   display: flex;
@@ -319,15 +336,22 @@ form {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.4rem 1rem;
-}
-
-.top button {
-  background: var(--card);
+  /* As wide as the page, with what it holds over the list. */
+  padding-inline: max(1rem, 50% - 22rem);
+  margin-bottom: 0.6rem;
+  border-bottom: 2px solid var(--edge);
 }
 
 .top h1 {
+  align-self: end;
   margin-inline-end: auto;
+}
+
+/* The line under the header is its horizon. */
+.logo {
+  display: block;
+  height: 2rem;
+  fill: #d9822b;
 }
 
 .connection {
@@ -360,7 +384,7 @@ form {
 .toast {
   position: fixed;
   inset-inline: 0.75rem;
-  bottom: calc(var(--tabs) + 4.2rem);
+  bottom: calc(4.8rem + env(safe-area-inset-bottom));
   z-index: 3;
   pointer-events: none;
 }
@@ -401,95 +425,114 @@ dialog .toast {
   font-weight: 600;
 }
 
-/* ---- notecards ---- */
+/* ---- lists ---- */
 
 .card {
   display: none;
   align-content: start;
-  padding: 0.75rem 1rem 1rem;
-  border-top: 4px solid var(--hue);
+  --gutter: 1rem;
+  padding: 0.5rem var(--gutter) 1rem;
   background: var(--card);
+}
+
+/* Rows reach both edges of what holds them, and leave the gutter inside. */
+.tasks,
+.annual,
+.attention ul {
+  margin-inline: calc(-1 * var(--gutter, 0rem));
 }
 
 .card.active {
   display: block;
 }
 
-.card > header {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.card .title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.6rem;
-  min-width: 0;
-  /* Beside one row of buttons, a single line sits in their middle. */
-  padding-block: 0.5rem;
-}
-
-.card h2 {
-  color: var(--hue);
-}
-
-.card nav {
+.list-head {
   display: flex;
   align-items: center;
-  flex: none;
+  justify-content: end;
+  min-height: calc(var(--tap) + 0.5rem);
+  margin-top: -0.25rem;
 }
 
-.card nav button {
-  min-width: var(--tap);
-  padding-inline: 0;
-  font-size: 1.3rem;
+/* With nothing to press, it only keeps the first row off the tabs. */
+.list-head:empty {
+  min-height: 1.25rem;
+  margin-top: 0;
 }
 
-/* Safari on iPhone draws no icon in a date field, so an icon sits behind an
-   invisible field that still opens the date picker. */
-.go-to {
-  position: relative;
-  width: var(--tap);
-  height: var(--tap);
+.list-head button {
+  font-size: 0.85rem;
+}
+
+.offer {
+  margin-block: 0.5rem;
+}
+
+.annual li {
+  padding: 0.35rem var(--gutter);
+  border-bottom: 1px solid var(--rule);
+}
+
+/* The name takes all the room it can. When little is left, it gets a row of its own. */
+.annual-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.annual-form label {
   display: grid;
-  place-items: center;
+  font-size: 0.85rem;
+  white-space: nowrap;
 }
 
-.go-to::before {
-  content: "📅";
+.annual-form :is(input, select) {
+  font-size: 1rem;
 }
 
-.go-to:focus-within {
-  outline: 2px solid var(--accent);
+.annual-form .event {
+  flex: 999 1 15rem;
 }
 
-.go-to input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
+.annual-form .when {
+  display: flex;
+  flex: 1 0 auto;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.4rem;
+  max-width: 100%;
 }
 
-.go-to input::-webkit-calendar-picker-indicator {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+.annual-form select {
+  width: auto;
+  padding-inline-end: 1.75rem;
 }
 
-.card > button {
-  margin-top: 0.75rem;
+.annual-form .day input {
+  width: 3.25rem;
+}
+
+/* No wider than its label. */
+.annual-form .notice input {
+  width: 0;
+  min-width: 100%;
+}
+
+.annual-form button[type="submit"] {
+  margin-inline-start: auto;
+}
+
+.card > .panel {
+  margin-top: 1.25rem;
+}
+
+.card > .panel h3 {
+  margin-bottom: 0.5rem;
 }
 
 .card > .muted {
   margin-top: 0.75rem;
-}
-
-.past {
-  border-top-color: var(--edge);
 }
 
 .drop-here {
@@ -501,24 +544,54 @@ dialog .toast {
   align-items: start;
   gap: 0.25rem;
   position: relative;
-  padding-inline-start: 0.35rem;
+  padding-inline: var(--gutter, 0.35rem) max(0rem, var(--gutter, 0rem) - 0.5rem);
   border-bottom: 1px solid var(--rule);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
 
-/* Everything about a task shares its line until there is no more room. */
 .task .body {
   display: flex;
   flex: 1;
+  align-items: baseline;
+  align-content: center;
+  gap: 0 1rem;
+  min-width: 0;
+  /* As tall as the checkbox beside it, so their middles line up. */
+  min-height: 2.75rem;
+}
+
+label.task .body {
+  align-items: center;
+}
+
+/* Everything about a task shares its line until there is no more room. Its dates
+ * and counts are the first to go below, and its topic stays beside its name. */
+.task .main,
+.task .facts {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   align-content: center;
   gap: 0 0.6rem;
   min-width: 0;
-  /* As tall as the checkbox beside it, so their middles line up. */
-  min-height: 2.75rem;
+}
+
+.task .main {
+  flex: 1;
+}
+
+.task .facts:empty {
+  display: none;
+}
+
+.task .places {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 50%;
 }
 
 .task .text {
@@ -529,14 +602,78 @@ dialog .toast {
 .task small {
   /* On a line of its own, it sits close under the text. */
   margin-block: -0.3rem 0.1rem;
-  overflow-wrap: anywhere;
 }
 
-.task .place {
+.badge {
   padding: 0 0.45rem;
   border: 1px solid var(--hue);
-  border-radius: 0.6rem;
+  border-radius: 0.7rem;
   color: var(--hue);
+  background: color-mix(in srgb, var(--hue) 14%, var(--card));
+}
+
+.highlighted .badge {
+  color: inherit;
+}
+
+.task small.place,
+.press .badge {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ready {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.topic .text {
+  font-weight: 600;
+}
+
+.topic .state {
+  margin-inline-start: 0.4rem;
+  font-weight: 400;
+}
+
+.archive {
+  margin-block: -0.5rem;
+}
+
+.note-mark .mark {
+  width: 1rem;
+  height: 1rem;
+  margin-inline-start: 0.45rem;
+  vertical-align: -0.15em;
+}
+
+.mark {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.note-links a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--tap);
+  color: var(--accent);
+}
+
+.note-links span {
+  min-width: 0;
+}
+
+/* A note keeps the owner's line breaks. */
+.note {
+  white-space: pre-wrap;
 }
 
 .task .waits {
@@ -544,40 +681,43 @@ dialog .toast {
   margin-bottom: 0.4rem;
 }
 
-.queue-toggle {
-  display: inline-flex;
+/* The part to press is larger than the part to see. */
+.task .press {
+  display: flex;
   align-items: center;
-  gap: 0.3rem;
+  min-width: 2.75rem;
   min-height: 2.75rem;
-  /* The part to press is taller than the part to see. */
+  /* The extra room is part of the space around it. */
   margin-block: -0.5rem;
-  margin-inline-start: -0.3rem;
-  padding: 0 0.3rem;
+  padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
   font-size: 0.85rem;
+}
+
+.task .count {
+  --hue: var(--topic);
+  flex: none;
   font-weight: 600;
 }
 
-.queue-toggle::after {
-  content: "›";
-  font-size: 1.1rem;
-  line-height: 1;
+.task:has(> .check input:disabled),
+.check:has(input:disabled) {
+  cursor: default;
 }
 
-.queue-toggle[aria-expanded="true"]::after {
-  rotate: 90deg;
+/* Its room stays, to keep the menus of all rows in line. */
+.task:has(> .check input:disabled) > .grip {
+  visibility: hidden;
 }
 
-.queue {
-  margin-inline-start: 1.3rem;
-  border-inline-start: 3px solid var(--edge);
-  background: var(--panel);
+.check input:disabled {
+  appearance: none;
+  border: 1px dashed var(--field);
+  border-radius: 0.2rem;
 }
 
-.check,
-.blocked-mark {
+.check {
   display: grid;
   place-items: center;
   flex: none;
@@ -585,6 +725,21 @@ dialog .toast {
   min-height: 2.75rem;
   margin-inline-start: -0.6rem;
   cursor: pointer;
+}
+
+/* It takes the place of a task's checkbox. */
+.ring {
+  width: 1.55rem;
+  height: 1.55rem;
+  cursor: auto;
+  rotate: -90deg;
+  fill: none;
+  stroke: var(--left);
+  stroke-width: 3.5;
+}
+
+.ring .part {
+  stroke: var(--now);
 }
 
 .highlighted {
@@ -627,11 +782,11 @@ label.done .body,
   touch-action: none;
 }
 
-body:has(> #root > .carried) * {
+body:has(.carried) * {
   cursor: grabbing;
 }
 
-/* The space a task leaves behind while its copy is on the move. */
+/* The space a row leaves behind while its copy is on the move. */
 .dragging {
   opacity: 0.3;
 }
@@ -663,10 +818,9 @@ body:has(> #root > .carried) * {
   white-space: nowrap;
 }
 
-/* Over a tab it moves aside, so that the name of the tab stays readable: down
-   from the tabs at the top of a desktop, up from those at the bottom of a phone. */
-.carried.over-card {
-  margin-top: -4rem;
+/* Over a tab or topic it moves down, so that its name stays readable. */
+.carried.over-home {
+  margin-top: 3.5rem;
 }
 
 .task.drop-link {
@@ -701,24 +855,8 @@ summary {
   cursor: pointer;
 }
 
-.waiting > summary {
+.earlier > summary {
   color: var(--faint);
-}
-
-.notes {
-  margin-top: 0.75rem;
-}
-
-.notes button {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.6rem;
-  width: 100%;
-  padding-inline: 0;
-  border-inline-width: 0;
-  color: var(--faint);
-  text-align: start;
 }
 
 .attention .reminder {
@@ -762,7 +900,7 @@ summary {
 
 .reminder > summary small {
   flex: none;
-  max-width: 50%;
+  white-space: nowrap;
 }
 
 .reminder[open] {
@@ -770,7 +908,6 @@ summary {
 }
 
 .reminder[open] > summary span {
-  overflow-wrap: anywhere;
   white-space: normal;
 }
 
@@ -778,8 +915,23 @@ summary {
   display: none;
 }
 
-.attention li:not(:has(> .task)),
-.review li,
+.attention li:not(:has(> .task)) {
+  padding: 0.35rem var(--gutter);
+  border-bottom: 1px solid var(--rule);
+}
+
+.links li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+}
+
+.links button {
+  flex: none;
+}
+
 dialog .panel li {
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--rule);
@@ -789,53 +941,53 @@ dialog .panel li:last-child {
   border-bottom: 0;
 }
 
+/* Its word would otherwise break to make room for the text box. */
+.capture > button {
+  flex: none;
+}
+
 .capture {
-  position: fixed;
-  inset-inline: 0;
-  bottom: var(--tabs);
-  z-index: 1;
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.6rem calc(1rem + env(safe-area-inset-right)) 0.6rem calc(1rem + env(safe-area-inset-left));
-  border-top: 1px solid var(--edge);
-  background: var(--desk);
-}
-
-.board {
-  padding-bottom: calc(var(--tabs) + 5rem);
-}
-
-.tabs {
   position: fixed;
   inset-inline: 0;
   bottom: 0;
   z-index: 1;
   display: flex;
-  height: var(--tabs);
-  padding-bottom: env(safe-area-inset-bottom);
+  gap: 0.5rem;
+  padding: 0.6rem calc(1rem + env(safe-area-inset-right)) calc(0.6rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
   border-top: 1px solid var(--edge);
   background: var(--desk);
 }
 
-.tabs small {
-  color: inherit;
+.board {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  padding-top: 0.4rem;
+  background: var(--desk);
 }
 
 .tabs button {
-  /* Longer names get more room, so a two-digit count still fits. */
+  /* Longer names get more room. */
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 2.75rem;
   padding: 0;
   border: 0;
   border-top: 3px solid transparent;
-  border-radius: 0;
+  border-radius: 0.4rem 0.4rem 0 0;
   background: none;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
 }
 
 .tabs [aria-current] {
   border-top-color: var(--hue);
   color: var(--hue);
+  background: var(--card);
   font-weight: 700;
 }
 
@@ -857,6 +1009,8 @@ dialog {
   padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Keeps what gets keyboard focus out from behind the title. */
+  scroll-padding-top: 6.5rem;
   border: 0;
   border-top: 4px solid var(--accent);
   border-radius: 0.75rem 0.75rem 0 0;
@@ -877,6 +1031,33 @@ dialog > header {
   top: 0;
   z-index: 1;
   padding-block: 0.6rem;
+  background: var(--card);
+}
+
+/* A long title would squeeze it until its word breaks. */
+dialog > header button {
+  flex: none;
+}
+
+/* Adding to an open topic stays in reach as its tasks scroll. */
+dialog:has(> .capture, > .linked) {
+  --gutter: 1rem;
+  /* The list it covers stays in sight on both sides. */
+  width: min(0.9 * 44rem, 90vw);
+  padding-bottom: 0;
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+.linked {
+  margin-bottom: 1rem;
+}
+
+dialog .capture {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -1rem;
+  padding: 0.6rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  border: 0;
   background: var(--card);
 }
 
@@ -958,8 +1139,37 @@ details.panel {
 }
 
 .icon {
+  display: grid;
+  place-items: center;
   min-width: var(--tap);
-  font-size: 1.15rem;
+  padding: 0;
+}
+
+.icon.quiet {
+  color: inherit;
+}
+
+/* A long name wraps between words, so that its date and buttons stay beside it on a
+ * phone. They go below it only when its longest word leaves them no room. */
+.annual .line > :first-child {
+  flex-basis: 0;
+  overflow-wrap: break-word;
+}
+
+/* A yearly date that is almost here. */
+.annual .close {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Small to look at, and still large enough to press. */
+.annual .icon {
+  color: var(--faint);
+}
+
+.annual .icon .mark {
+  width: 1.15rem;
+  height: 1.15rem;
 }
 
 dialog footer {
@@ -973,7 +1183,7 @@ dialog footer {
   display: grid;
 }
 
-.menu section {
+.menu > section {
   padding-bottom: 0.6rem;
   border-bottom: 1px solid var(--rule);
 }
@@ -1042,18 +1252,51 @@ dt {
   font-size: 0.85rem;
 }
 
-dd {
-  overflow-wrap: anywhere;
-}
+/* ---- desktop: one column in the middle ---- */
 
-/* ---- desktop: the tabs sit on top of the card ---- */
-
-@media (min-width: 900px) {
-  :root {
-    --tabs: 0rem;
+/* A phone has room for a name alone, with all the rest below it. */
+@media (max-width: 499px) {
+  .task .body {
+    flex-wrap: wrap;
   }
 
-  .top,
+  .task .main {
+    flex: 1 1 auto;
+  }
+
+  .task .places {
+    max-width: 100%;
+  }
+
+  .task .body:has(.place):has(.facts:not(:empty)) {
+    & .main {
+      display: contents;
+    }
+
+    & .text {
+      flex-basis: 100%;
+    }
+
+    & .waits {
+      order: 1;
+    }
+
+    /* A long name is cut short, so that it stays on the row of the dates. */
+    & .places {
+      flex: 1 1 5rem;
+    }
+
+    & .places:not(:has(button)) {
+      flex-basis: auto;
+    }
+
+    & .facts {
+      margin-inline-end: -0.4rem;
+    }
+  }
+}
+
+@media (min-width: 900px) {
   .tabs,
   .board {
     width: min(46rem, 100%);
@@ -1061,17 +1304,11 @@ dd {
   }
 
   .tabs {
-    position: sticky;
-    inset: 0 auto auto;
-    height: auto;
-    padding: 0.25rem 1rem 0;
-    border: 0;
+    padding-inline: 1rem;
   }
 
   .tabs button {
     flex: 1 1 0;
-    min-height: 2.75rem;
-    border-radius: 0.4rem 0.4rem 0 0;
     font-size: 1rem;
   }
 
@@ -1079,7 +1316,6 @@ dd {
     background: var(--button);
   }
 
-  .tabs [aria-current],
   .tabs [aria-current]:hover {
     background: var(--card);
   }
@@ -1088,13 +1324,8 @@ dd {
     padding: 0 1rem 2rem;
   }
 
-  .carried.over-card {
-    margin-top: 3.5rem;
-  }
-
   .card {
     min-height: 18rem;
-    border-top: 0;
     border-radius: 0 0 0.4rem 0.4rem;
     box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
   }
@@ -1132,12 +1363,7 @@ dd {
     --tap: 2.5rem;
   }
 
-  .card {
-    padding-inline: 0.75rem;
-  }
-
-  .check,
-  .blocked-mark {
+  .check {
     width: 2.1rem;
     margin-inline-start: -0.2rem;
   }
@@ -1152,6 +1378,7 @@ dd {
 
   .more {
     min-width: 1.75rem;
+    margin-inline-start: 0.6rem;
   }
 }
 

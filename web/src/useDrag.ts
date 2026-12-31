@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { CardRef, CardView, Task } from "./api.ts";
-import { cardKey, parseCard } from "./labels.ts";
-import { dropPlace, type Place } from "./useTaskActions.ts";
+import type { Home, ListView, Task, TopicList, TopicRow } from "./api.ts";
+import { isIn, parseHome } from "./labels.ts";
+import { dropPlace, type Place, type Row } from "./order.ts";
 
 const START_PX = 6;
 const SCROLL_EDGE_PX = 70;
@@ -9,14 +9,19 @@ const SCROLL_EDGE_PX = 70;
 const CARRIED_PX = 340;
 const MARGIN_PX = 8;
 
+/** What is dragged, and the list or topic it is dragged from. */
+export interface Dragged {
+  row: Row;
+  list: ListView;
+}
+
 export type DropTarget =
   | { kind: "order"; nextTo: string; side: "before" | "after"; place: Place }
   | { kind: "link"; taskId: string }
-  | { kind: "card"; key: string };
+  | { kind: "home"; key: string };
 
 interface Dragging {
-  task: Task;
-  card: CardView;
+  dragged: Dragged;
   target: DropTarget | null;
   /** The width of the moving copy of the row. */
   width: number;
@@ -24,14 +29,17 @@ interface Dragging {
 
 interface Drops {
   isHighlighted: (task: Task) => boolean;
-  onOrder: (task: Task, card: CardView, place: Place) => void;
+  onOrder: (task: Task, list: ListView, place: Place) => void;
   onLink: (task: Task, prereqId: string) => void;
-  onCard: (task: Task, card: CardRef) => void;
+  onHome: (task: Task, home: Home) => void;
+  onTopicOrder: (topic: TopicRow, list: ListView, place: Place) => void;
+  onTopicList: (topic: TopicRow, list: TopicList) => void;
 }
 
-/** Dragging with a mouse, pen or finger. Rows carry data-task-id, and
- * data-ordered when their place can change; cards carry data-card-key. */
-export function useTaskDrag(drops: Drops) {
+/** Dragging with a mouse, pen or finger. Task rows carry data-task-id, topic rows
+ * data-topic-id, and both data-ordered when their place can change. What a task or
+ * topic can be dropped into carries data-drop-key. */
+export function useDrag(drops: Drops) {
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const latest = useRef(drops);
   const stop = useRef<(() => void) | null>(null);
@@ -50,11 +58,14 @@ export function useTaskDrag(drops: Drops) {
   });
   useEffect(() => () => stop.current?.(), []);
 
-  const start = (event: ReactPointerEvent, task: Task, card: CardView) => {
+  const start = (event: ReactPointerEvent, dragged: Dragged) => {
     if (event.button !== 0 || !event.isPrimary) return;
     const { pointerId, clientX, clientY, pointerType } = event;
     let current: Dragging | null = null;
-    const row = (event.target as HTMLElement).closest("[data-task-id]")?.getBoundingClientRect();
+    const pressed = event.target as HTMLElement;
+    const row = pressed.closest("[data-task-id], [data-topic-id]")?.getBoundingClientRect();
+    // An open topic scrolls by itself, over a page that must stay where it is.
+    const scroller = pressed.closest("dialog") ?? window;
     const width = Math.min(row?.width ?? CARRIED_PX, CARRIED_PX);
     // Where in the copy the pointer holds it.
     const hold = { x: Math.min(clientX - (row?.left ?? clientX), width), y: clientY - (row?.top ?? clientY) };
@@ -67,11 +78,11 @@ export function useTaskDrag(drops: Drops) {
       const right = window.innerWidth - width - MARGIN_PX;
       at.current = { x: Math.max(MARGIN_PX, Math.min(e.clientX - hold.x, right)), y: e.clientY - hold.y };
       follow();
-      if (e.clientY < SCROLL_EDGE_PX) window.scrollBy(0, -12);
-      if (e.clientY > window.innerHeight - SCROLL_EDGE_PX) window.scrollBy(0, 12);
-      const target = targetAt(e.clientX, e.clientY, task, card, pointerType === "mouse", latest.current.isHighlighted);
+      if (e.clientY < SCROLL_EDGE_PX) scroller.scrollBy(0, -12);
+      if (e.clientY > window.innerHeight - SCROLL_EDGE_PX) scroller.scrollBy(0, 12);
+      const target = targetAt(e.clientX, e.clientY, dragged, pointerType === "mouse", latest.current.isHighlighted);
       if (current && JSON.stringify(current.target) === JSON.stringify(target)) return;
-      current = { task, card, target, width };
+      current = { dragged, target, width };
       setDragging(current);
     };
     const finish = () => {
@@ -88,7 +99,11 @@ export function useTaskDrag(drops: Drops) {
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (current) window.addEventListener("pointerup", swallowClick, { capture: true, once: true });
+      if (current) {
+        // Only the drag ends, not the dialog it is in.
+        e.preventDefault();
+        window.addEventListener("pointerup", swallowClick, { capture: true, once: true });
+      }
       finish();
     };
 
@@ -108,40 +123,49 @@ export function useTaskDrag(drops: Drops) {
   return { dragging, start, carriedRef };
 }
 
-function targetAt(x: number, y: number, task: Task, from: CardView, canLink: boolean, isHighlighted: Drops["isHighlighted"]): DropTarget | null {
+function targetAt(x: number, y: number, { row, list }: Dragged, canLink: boolean, isHighlighted: Drops["isHighlighted"]): DropTarget | null {
   const element = document.elementFromPoint(x, y);
-  const row = element?.closest<HTMLElement>("[data-task-id]");
-  const key = element?.closest<HTMLElement>("[data-card-key]")?.dataset.cardKey;
-  const rowId = row?.dataset.taskId;
-  const home = cardKey(from.card);
-  // A week also shows tasks that belong to its days, which it cannot order.
-  const own = cardKey(task.card);
-  if (row && rowId === task.id) return null;
-  if (row && rowId) {
-    const box = row.getBoundingClientRect();
-    const depth = (y - box.top) / box.height;
-    if (canLink && depth > 0.25 && depth < 0.75) return { kind: "link", taskId: rowId };
-    const reorders = key === home && own === home && row.dataset.ordered !== undefined && task.status === "open";
-    if (reorders) {
-      const side = depth < 0.5 ? "before" : "after";
-      const place = dropPlace(task, from, rowId, side, isHighlighted);
-      return place && { kind: "order", nextTo: rowId, side, place };
-    }
+  const over = element?.closest<HTMLElement>("[data-task-id], [data-topic-id]");
+  const { taskId, topicId, ordered } = over?.dataset ?? {};
+  const overId = taskId ?? topicId;
+  if (overId === row.id) return null;
+  const key = element?.closest<HTMLElement>("[data-drop-key]")?.dataset.dropKey;
+  const into: DropTarget | null = key && canGoInto(row, key) ? { kind: "home", key } : null;
+  if (!over || !overId) return into;
+
+  // The middle of a row takes a task in, or makes it wait. Beside the row is a place in the order.
+  const depth = depthIn(over, y);
+  if (row.task && depth > 0.25 && depth < 0.75) {
+    if (topicId) return into;
+    if (canLink) return { kind: "link", taskId: overId };
   }
-  return key && key !== home && key !== own ? { kind: "card", key } : null;
+  if (ordered === undefined || !list.order.includes(row.id)) return into;
+  const side = depth < 0.5 ? "before" : "after";
+  const place = dropPlace(row.id, list, overId, side, isHighlighted);
+  return place && { kind: "order", nextTo: overId, side, place };
 }
 
-function drop({ task, card, target }: Dragging, drops: Drops) {
-  switch (target?.kind) {
-    case "order":
-      drops.onOrder(task, card, target.place);
-      return;
-    case "link":
-      drops.onLink(task, target.taskId);
-      return;
-    case "card":
-      drops.onCard(task, parseCard(target.key));
+function canGoInto(row: Row, key: string): boolean {
+  if (row.task) return !isIn(row.task, parseHome(key));
+  return (key === "soon" || key === "eventually") && key !== row.topic.list;
+}
+
+/** How far down a row a point is, from 0 to 1. */
+function depthIn(row: HTMLElement, y: number): number {
+  const box = row.getBoundingClientRect();
+  return (y - box.top) / box.height;
+}
+
+function drop({ dragged: { row, list }, target }: Dragging, drops: Drops) {
+  if (!target) return;
+  if (row.topic) {
+    if (target.kind === "order") drops.onTopicOrder(row.topic, list, target.place);
+    else if (target.kind === "home") drops.onTopicList(row.topic, target.key as TopicList);
+    return;
   }
+  if (target.kind === "order") drops.onOrder(row.task, list, target.place);
+  else if (target.kind === "link") drops.onLink(row.task, target.taskId);
+  else drops.onHome(row.task, parseHome(target.key));
 }
 
 /** Ending a mouse drag on the row it began on also clicks it. */

@@ -5,17 +5,46 @@ package planner
 
 import "time"
 
+type HomeKind string
+
+const (
+	Now        HomeKind = "now"
+	Soon       HomeKind = "soon"
+	Eventually HomeKind = "eventually"
+	InTopic    HomeKind = "topic"
+)
+
+// Home is the one place a task lives: a list or a topic.
+type Home struct {
+	Kind HomeKind `json:"kind"`
+	// TopicID is set only in a topic.
+	TopicID string `json:"topicId,omitempty"`
+}
+
+// String is the form that history keeps. It names a topic by its ID, because
+// history holds no text the owner typed.
+func (h Home) String() string {
+	if h.Kind == InTopic {
+		return string(InTopic) + ":" + h.TopicID
+	}
+	return string(h.Kind)
+}
+
 type Task struct {
-	ID      string
-	Text    string
-	Project string
+	ID   string
+	Text string
+	Note string
 	// Group, Icon and Warn carry display marks from an imported planner.
 	Group string
 	Icon  string
 	Warn  bool
 
-	Card     Card
+	Home     Home
 	Position int
+	// InNow also shows a topic's task in Now, at NowPosition. Positions in Now
+	// form one sequence with those of the tasks whose home it is.
+	InNow       bool
+	NowPosition int
 	// Numbered holds a mark from earlier versions of Horizon. Nothing sets or shows it.
 	Numbered bool
 	// Circled marks work the owner highlighted as high priority.
@@ -23,12 +52,6 @@ type Task struct {
 
 	Deadline     Date
 	DeadlineTime string // HH:MM in the planning zone, or empty
-	// Pinned records that the owner chose this card knowing the deadline rules
-	// would move it. The rules leave it alone until the owner reschedules it or
-	// changes the deadline.
-	Pinned bool
-	// AutoReason explains the last automatic move while it still applies.
-	AutoReason string
 
 	Done        bool
 	CompletedAt time.Time
@@ -38,14 +61,8 @@ type Task struct {
 	ArchivedAt time.Time
 	ArchivedBy string // action that archived it, so that action can be undone
 
-	Carryovers    int
-	ReviewPending bool
-	ReviewSeenOn  Date
-	// NewlyAvailable marks a released task that still needs the owner to pick a
-	// date: its intended period had ended, or it never had one.
-	NewlyAvailable bool
-
-	// BeforeMove is what the owner's last move replaced, so that it can be undone.
+	// BeforeMove is what the last move replaced, by the owner or to join a topic, so
+	// that it can be undone.
 	BeforeMove *BeforeMove `json:",omitempty"`
 
 	CreatedAt time.Time
@@ -53,22 +70,32 @@ type Task struct {
 	Rev       int64
 }
 
-// BeforeMove is a task's place, deadline and review as they were before a move.
+// BeforeMove is a task's place as it was before a move.
 type BeforeMove struct {
-	ActionID       string
-	Card           Card
-	Position       int
-	Deadline       Date
-	DeadlineTime   string
-	Pinned         bool
-	AutoReason     string
-	NewlyAvailable bool
-	Carryovers     int
-	ReviewPending  bool
-	ReviewSeenOn   Date
+	ActionID    string
+	Home        Home
+	Position    int
+	InNow       bool
+	NowPosition int
+	// NewTopic is the topic that the move itself created.
+	NewTopic string `json:",omitempty"`
 }
 
 func (t *Task) Open() bool { return !t.Done && !t.Archived }
+
+// ShownInNow reports whether the owner put this task in Now.
+func (t *Task) ShownInNow() bool { return t.Home.Kind == Now || t.InNow }
+
+// Topic groups the tasks of one goal, and is a row in Soon or Eventually.
+type Topic struct {
+	ID   string
+	Name string
+	List HomeKind // Soon or Eventually
+	// Position is in one sequence with those of the tasks whose home is the list.
+	Position int
+	Archived bool
+	Rev      int64
+}
 
 type DelayKind string
 
@@ -89,32 +116,31 @@ type Link struct {
 	TaskID   string
 	PrereqID string
 	Delay    Delay
-	// ReleaseAt is set while the prerequisite is complete.
-	ReleaseAt time.Time
-	Released  bool
-	// DetachedBy names the removal that dropped this link; empty while in force.
+	// EndsAt is when the wait is over. It is set while the prerequisite is
+	// complete, if there is a wait.
+	EndsAt time.Time
+	// AskOn is the day the owner chose with "more time", which replaces EndsAt.
+	AskOn Date
+	// Released is set by the owner's answer, or at once where there is no wait.
+	Released bool
+	// DetachedBy names the action that dropped this link; empty while in force.
 	DetachedBy string
 	CreatedBy  string
 }
 
-// Condition is something outside Horizon that the owner resolves by hand.
-type Condition struct {
-	ID         string
-	TaskID     string
-	Text       string
-	Resolved   bool
-	ResolvedAt time.Time
-	CheckinOn  Date
-}
-
-type Birthday struct {
+// Annual is a date that returns every year.
+type Annual struct {
 	ID    string
 	Name  string
 	Month int
 	Day   int
-	// ContactedFor is the observed date of the occurrence already handled.
-	ContactedFor Date
-	Rev          int64
+	// Notice is how many days ahead to remind; nil uses the setting.
+	Notice *int
+	// SettledFor is the yearly date already handled, and SettledOn the day the
+	// owner checked it off.
+	SettledFor Date
+	SettledOn  Date
+	Rev        int64
 }
 
 type Contact struct {
@@ -130,36 +156,42 @@ type Contact struct {
 }
 
 type Settings struct {
-	TimeZone     string `json:"timeZone"`
-	WeekDays     int    `json:"weekDays"`
-	TodayDays    int    `json:"todayDays"`
-	BirthdayLead int    `json:"birthdayLead"`
+	TimeZone string `json:"timeZone"`
+	// DueSoonDays is how far ahead a date brings a task into Now.
+	DueSoonDays int `json:"dueSoonDays"`
+	// GapDays is the room left between tasks that depend on each other.
+	GapDays int `json:"gapDays"`
+	// AnnualNotice is the notice for yearly dates that have none of their own.
+	AnnualNotice int `json:"annualNotice"`
 }
 
 func DefaultSettings(zone string) Settings {
-	return Settings{TimeZone: zone, WeekDays: 7, TodayDays: 2, BirthdayLead: 2}
+	return Settings{TimeZone: zone, DueSoonDays: 7, GapDays: 3, AnnualNotice: 2}
 }
 
 // State is everything the rules read and change.
 type State struct {
-	Tasks      map[string]*Task
-	Links      map[string]*Link
-	Conditions map[string]*Condition
-	Birthdays  map[string]*Birthday
-	Contacts   map[string]*Contact
-	Settings   Settings
+	Tasks    map[string]*Task
+	Topics   map[string]*Topic
+	Links    map[string]*Link
+	Annual   map[string]*Annual
+	Contacts map[string]*Contact
+	Settings Settings
 	// LastDate is the latest planning date whose boundary has been processed.
 	LastDate Date
 }
 
-// Revs returns the revision of every task, birthday and contact by ID.
+// Revs returns the revision of every task, topic, yearly date and contact by ID.
 func (s *State) Revs() map[string]int64 {
 	revs := map[string]int64{}
 	for id, t := range s.Tasks {
 		revs[id] = t.Rev
 	}
-	for id, b := range s.Birthdays {
-		revs[id] = b.Rev
+	for id, t := range s.Topics {
+		revs[id] = t.Rev
+	}
+	for id, a := range s.Annual {
+		revs[id] = a.Rev
 	}
 	for id, c := range s.Contacts {
 		revs[id] = c.Rev
@@ -169,8 +201,8 @@ func (s *State) Revs() map[string]int64 {
 
 func NewState(s Settings) *State {
 	return &State{
-		Tasks: map[string]*Task{}, Links: map[string]*Link{}, Conditions: map[string]*Condition{},
-		Birthdays: map[string]*Birthday{}, Contacts: map[string]*Contact{}, Settings: s,
+		Tasks: map[string]*Task{}, Topics: map[string]*Topic{}, Links: map[string]*Link{},
+		Annual: map[string]*Annual{}, Contacts: map[string]*Contact{}, Settings: s,
 	}
 }
 
@@ -182,8 +214,8 @@ const (
 	Imported Source = "import"
 )
 
-// Event is one line of behavioral history. Data never holds task text, contact
-// names or other content the owner typed.
+// Event is one line of behavioral history. Data never holds task text, topic
+// or contact names, or other content the owner typed.
 type Event struct {
 	Seq          int64          `json:"seq"`
 	SubjectID    string         `json:"subjectId"`
@@ -209,14 +241,14 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 const (
-	CodeInvalid          = "invalid"
-	CodeNotFound         = "not_found"
-	CodeConflict         = "conflict"
-	CodeDeadlineConflict = "deadline_conflict"
-	CodeNeedsResolution  = "needs_resolution"
-	CodeBlocked          = "blocked"
-	CodeCycle            = "cycle"
-	CodeConfirm          = "confirmation_required"
+	CodeInvalid         = "invalid"
+	CodeNotFound        = "not_found"
+	CodeConflict        = "conflict"
+	CodeNeedsResolution = "needs_resolution"
+	CodeOpenTasks       = "open_tasks"
+	CodeBlocked         = "blocked"
+	CodeCycle           = "cycle"
+	CodeConfirm         = "confirmation_required"
 )
 
 func refuse(code, message string) *Error { return &Error{Code: code, Message: message} }

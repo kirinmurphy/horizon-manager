@@ -34,10 +34,13 @@ func New(s *store.Store, cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", api.health)
 	mux.HandleFunc("GET /api/board", api.board)
-	mux.HandleFunc("GET /api/card", api.card)
+	mux.HandleFunc("GET /api/topics/{id}", api.topic)
 	mux.HandleFunc("GET /api/tasks", api.openTasks)
 	mux.HandleFunc("GET /api/tasks/{id}", api.task)
+	mux.HandleFunc("GET /api/tasks/{id}/linked", api.linked)
+	mux.HandleFunc("GET /api/completed", api.completed)
 	mux.HandleFunc("GET /api/archive", api.archive)
+	mux.HandleFunc("GET /api/annual", api.annual)
 	mux.HandleFunc("GET /api/people", api.people)
 	mux.HandleFunc("GET /api/data", api.dataInfo)
 	mux.HandleFunc("GET /api/export", api.export)
@@ -127,7 +130,7 @@ func send[T any](w http.ResponseWriter, body T, err error) {
 	switch refusal.Code {
 	case planner.CodeNotFound:
 		status = http.StatusNotFound
-	case planner.CodeConflict, planner.CodeDeadlineConflict, planner.CodeNeedsResolution, planner.CodeConfirm:
+	case planner.CodeConflict, planner.CodeNeedsResolution, planner.CodeOpenTasks, planner.CodeConfirm:
 		status = http.StatusConflict
 	}
 	fail(w, status, refusal)
@@ -152,15 +155,14 @@ func (a *api) board(w http.ResponseWriter, _ *http.Request) {
 	send(w, b, err)
 }
 
-func (a *api) card(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	c, err := planner.NewCard(planner.CardKind(q.Get("kind")), q.Get("period"))
-	if err != nil {
-		fail(w, http.StatusUnprocessableEntity, &planner.Error{Code: planner.CodeInvalid, Message: err.Error()})
-		return
-	}
-	v, err := a.store.Card(c)
+func (a *api) topic(w http.ResponseWriter, r *http.Request) {
+	v, err := a.store.Topic(r.PathValue("id"))
 	send(w, v, err)
+}
+
+func (a *api) linked(w http.ResponseWriter, r *http.Request) {
+	tasks, err := a.store.Linked(r.PathValue("id"))
+	send(w, tasks, err)
 }
 
 func (a *api) openTasks(w http.ResponseWriter, _ *http.Request) {
@@ -168,9 +170,19 @@ func (a *api) openTasks(w http.ResponseWriter, _ *http.Request) {
 	send(w, tasks, err)
 }
 
-func (a *api) archive(w http.ResponseWriter, _ *http.Request) {
-	tasks, err := a.store.Archive()
+func (a *api) completed(w http.ResponseWriter, _ *http.Request) {
+	tasks, err := a.store.Completed()
 	send(w, tasks, err)
+}
+
+func (a *api) archive(w http.ResponseWriter, _ *http.Request) {
+	archived, err := a.store.Archive()
+	send(w, archived, err)
+}
+
+func (a *api) annual(w http.ResponseWriter, _ *http.Request) {
+	entries, err := a.store.Annual()
+	send(w, entries, err)
 }
 
 func (a *api) task(w http.ResponseWriter, r *http.Request) {

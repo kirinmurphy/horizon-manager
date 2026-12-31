@@ -84,55 +84,83 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 
 ## Use it every day
 
-**Cards.** Work lives on one card: Today, Tomorrow, any other day, a week, a month, or Someday. One card shows
-at a time, and the tabs switch between them: at the bottom on a phone, at the top on a desktop. The arrows step
-to earlier and later cards, and the calendar button goes to a date.
+**Lists.** Work lives in one of three lists, named for how soon you want it done: **Next**, **Soon** and
+**Eventually**. A fourth, **Annually**, holds yearly dates. One list shows at a time, and the tabs switch between
+them. A task stays where you put it until you move it.
 
 | To | Phone | Desktop |
 | --- | --- | --- |
-| Add | Type at the bottom of the card | Type at the bottom of the card |
+| Add | Type at the bottom of the list | Type at the bottom of the list |
 | Complete | Tap the checkbox | Click it, or press Space on it |
-| Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, or press Alt+↑ and Alt+↓ on it |
+| Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, use the ⋯ menu, or press Alt+↑ and Alt+↓ on a task |
 | Highlight a high-priority task | ⋯ menu | ⋯ menu, or press `c` on the task |
-| Move | ⋯ menu, then the card, or drag the handle to a tab | ⋯ menu, or drag the row to a tab |
+| Move | ⋯ menu, or drag the handle to a tab or a topic | ⋯ menu, or drag the row to a tab or a topic |
 | Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
-| See details and history | Tap the task | Click the task |
+| Add a task that has to be done first | ⋯ menu | ⋯ menu |
+| Unlink two tasks | ⋯ menu of either one | ⋯ menu of either one |
+| See details, note and history | Tap the task | Click the task |
 
-Pressing `m` on a task opens its menu. Completing, removing and dragging to a tab all offer Undo. Removed tasks stay under
-Settings, where you can restore them.
+Pressing `m` on a task opens its menu. Completing, moving and removing all offer Undo. Highlighted tasks go first:
+dragging a task in among them highlights it, and dragging it out removes the highlight.
 
-**This Week** also lists the tasks of tomorrow and the later days of the week, each with its day. They stay on
-those days' cards: complete, open or move them from either place. Below any highlighted
-tasks, their order is the order of their days.
+Each list is one flat list: highlighted tasks, then the rest in your order, and what you completed there today.
+The Archive, behind the file cabinet at the top, holds everything completed earlier, by date, and the tasks you removed,
+which you can restore.
 
-**Reminders** sit above your tasks on Today, one line each: work to review, deadlines, tasks that are ready to
-start, and check-ins. Open a line to see its choices. Birthdays and contacts have a checkbox: tick it once you
-have been in touch. The person then stays with the completed tasks for that day; clear the checkbox to undo it.
+**Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Soon or Eventually, in the
+same order, so you can put it before or after any task that is not highlighted. Where a task has its checkbox, a topic
+has a ring that turns green as its tasks are done, and closes when all of them are.
 
-**Unfinished work** carries forward by itself. The third time, Today asks whether to keep it. If
-you skip the question, it stays available under “Reviews you skipped” and does not ask again. Weeks and months
-work the same way, and you can review either one whenever you like. Someday never asks.
+Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list with their ⋯ menu. You
+can also put one of them in Next: it is still one task, shown in both places. When everything in a topic is done, it
+offers to archive itself. Drag a topic to put it in order or in the other list, or use its ⋯ menu. Archiving a topic
+with open tasks asks whether to keep or remove them. The Archive lists archived topics, to restore or delete.
 
-**Deadlines** are separate from the day you plan to do something. A dated task comes to This Week seven days
-ahead and to Today two days ahead; both numbers are in Settings. If you choose a later day yourself, Horizon
-leaves it there until that day passes. Planning past a deadline asks first.
-Someday can hold a dated task too: it stays quiet there until the same seven days ahead. Tasks show the time that is left,
-such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by
-itself. Highlighted tasks always go first. Dragging a task in among them highlights it, and dragging it out removes
-the highlight, unless a close deadline put it there. Point at the text, or open the task, for the exact deadline.
+When you link two tasks and one is in a topic, the other joins it. When neither is, they stay where they are, unless you
+choose to make a topic for them and name it. Tasks in different topics stay where they are too, and so does a task in
+Next that can start. A task that has to wait can change lists, as **Waiting** below says.
 
-**Waiting.** A task can wait for other tasks, for something outside Horizon, or both. A task that others wait for
-shows how many, as in “Home office (2 wtg)”; press that to list everything queued behind it, on any card. When a
-card does not show what a task waits for, one line at the end of the card leads to it. Waiting tasks do not count
-as work to do and do not carry forward. A link can include a delay: one day means the next calendar day,
-while 24 hours means exactly that. For something outside Horizon, such as an estimate, you say when it
-arrives; an optional check-in date only reminds you to ask.
+**Deadlines** do not move a task. From seven days ahead, a task you can start also shows in Next, with the list or topic
+it lives in. It comes after Next's own tasks, by date, and cannot be reordered there. Tasks show the time that is left,
+such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by itself,
+so it goes first. Point at the text, or open the task, for the exact deadline.
 
-**People.** Birthdays show twice: two days before (adjustable) and on the day. February 29 birthdays show on
-February 28 in other years. Contacts you flag stay on Today until you mark them contacted. Reminders appear only inside Horizon.
+**Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
+such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
+menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
+has none. A task in Next or Soon that you link to wait for one in Eventually goes there too. The form says so before you
+link them. A task without a topic that others wait for shows how many after its date, such as “2 waiting”. Press
+that to see all the tasks it is linked to in one popup, from whatever lists they are in. For a task in a topic, press the
+topic's badge.
+
+Waiting tasks are rows like any other, after everything that can start and in the order they can be done. Each says what
+it waits for, such as “Waits for Measure the hallway”. Its checkbox is dashed and off, and it cannot be dragged, but its
+⋯ menu can still move it. A waiting task can itself have others waiting for it, to any depth.
+
+- **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
+  while 24 hours means exactly that. When the time is up, Next asks whether it came through, in one line that opens to
+  show the answers. **Yes** frees the next task, and **More time** asks again on a day you choose. Nothing is freed
+  until you say so. A link with no wait frees the next task at once, and it shows **Ready**.
+- **Worked-out dates.** When a waiting task has a deadline, Horizon works out when each task before it is needed, leaving
+  three days, or the wait if that is longer, between one and the next. It shows as “Due Friday”. When a wait you set
+  decides the date, the topic says so: “Due Jan 7, 2 weeks before Book flights”. It brings a task into Next like a
+  deadline.
+- **Held up.** When a task's date is close and it still waits for a set time, Next shows it as a folded line. Open the
+  line to say that what it waits for has come.
+- **At risk** means that the waits still ahead of a task end after its date. A wait in hours counts as whole days
+  here and for worked-out dates, so an hour counts as a day until it starts.
+
+**Notes.** Each task can hold a note. Web addresses in it become links, each with an icon for Google Maps, Apple Maps,
+YouTube, Instagram or any other page. A small icon beside the task's name says that there are links, or a note without any.
+
+**Annually** lists yearly dates by name, such as “Sam Birthday”, next one first. A date within a week stands out. Next
+shows each one from two days before, or the notice you give it, until you check it off or the day ends. February 29
+shows on February 28 in other years.
+
+Reminders appear only inside Horizon. Settings has how many days ahead a deadline shows in Next, the days between waiting
+tasks, and the notice for yearly dates.
 
 **Days** start at midnight in the planning time zone, on every device, even when your phone is elsewhere.
-Horizon catches up after the Mac has been asleep or off.
 
 **When something is not saved:**
 
@@ -142,7 +170,7 @@ Horizon catches up after the Mac has been asleep or off.
 | “Saving…” | The service has not answered yet | Wait. After 15 seconds the change is listed as not saved |
 | “Not saved yet” | A change was never confirmed | Keep the page open and choose Retry. It is never saved twice, and never retried for you. If Horizon refuses it, it stays listed with the reason until you discard it |
 | “Changed on another device” | Someone saved a newer version first | Compare the two, then apply yours or keep the latest |
-| “You changed this since” | You retried a change, but saved a newer one to the same task or person after making it | Compare the two, then apply the older one or keep the latest |
+| “You changed this since” | You retried a change, but saved a newer one to the same thing after making it | Compare the two, then apply the older one or keep the latest |
 
 Closing the page loses unsaved changes. Working offline is not supported yet.
 
@@ -227,16 +255,19 @@ tailscale serve --https=443 off
 ## Privacy
 
 - Horizon listens only on this Mac. It rejects unknown addresses and changes started by other websites.
-- It contacts no outside service and uses no AI.
+- It contacts no outside service and uses no AI. Opening a link from a note does contact that site; showing the
+  link does not.
 - The browser is told not to keep any of your data. The app's own code may be cached.
 - Everything personal is in the data directory, which only your account can read. Keep it out of this
   repository. The ignore rules are a second safeguard.
-- History records what changed and when, so you can see how often you put something off. It does not copy task
-  text. It is kept until you clear it, for one task or for everything; clearing leaves tasks as they are.
-- **Delete permanently**, in a task's details, erases the task and its history. Copies can remain in backups for
-  up to 30 days, in files you exported, in `before-update-<time>/` and `failed-update-<time>/` after
-  [an update that failed](#after-an-update-that-failed), and, after an import, in `import-source/`,
-  `import-report.json` and the Python planner. Horizon deletes only the backups for you.
+- Notes are stored like task text: in the data directory, its backups and your exports.
+- History records what changed and when. It does not copy the text of tasks or notes, or the names of topics. It is
+  kept until you clear it, for one task or for everything; clearing leaves tasks as they are.
+- **Delete permanently**, in a task's details, erases the task and its history. Deleting an archived topic erases its
+  name and keeps its finished tasks. Copies can remain in backups for up to 30 days, in files you exported, and in
+  `before-update-<time>/` and `failed-update-<time>/` after [an update that failed](#after-an-update-that-failed).
+  After an import, they can also remain in `import-source/`, `import-report.json`, the original records that Horizon
+  keeps and exports, and the Python planner. Horizon deletes only the backups for you.
 
 ## Back up and recover
 
@@ -317,8 +348,15 @@ directory. That file contains your tasks, so keep it private.
 
 | The report says | Add to the command |
 | --- | --- |
-| A project list has active tasks but no card | `--place my-list=someday` (or `today`, `this-week`, `this-month`, or a date) |
+| A project list has active tasks but no place | `--place my-list=soon` or `--place my-list=eventually` |
 | A record can only be imported with the fallback it describes | `--accept <record ID>` |
+
+| In the Python planner | In v1 |
+| --- | --- |
+| `today`, `this-week` | Next |
+| `this-month` | Soon |
+| A project list | A topic, where `--place` puts it |
+| Birthdays | Annually |
 
 Tasks keep their IDs, order, marks, deadlines and completion dates. The Python configuration is read for its
 lists and reminder windows. History starts at the import. Importing again into a directory in use is refused.
@@ -350,7 +388,7 @@ cd web && npx playwright install chromium
 | Everything | `scripts/check.sh` |
 | Go rules, storage, import and HTTP | `go test ./...` |
 | Client types | `npm run typecheck` in `web/` |
-| Client labels and deadlines | `npm test` in `web/` |
+| Client labels, deadlines, links and order | `npm test` in `web/` |
 | The built app in two browser sessions, one phone-sized | `npm run e2e` in `web/` |
 | Updating an installed copy, with stand-ins for `launchctl` | `node --test scripts/update-installed.test.mjs` |
 

@@ -185,24 +185,12 @@ type repeated []string
 func (r *repeated) String() string     { return strings.Join(*r, ",") }
 func (r *repeated) Set(v string) error { *r = append(*r, v); return nil }
 
-func parsePlace(v string, date planner.Date) (string, planner.Card, error) {
-	list, card, ok := strings.Cut(v, "=")
-	if !ok || list == "" {
-		return "", planner.Card{}, fmt.Errorf("--place %q: write it as list=card", v)
+func parsePlace(v string) (string, planner.HomeKind, error) {
+	list, home, _ := strings.Cut(v, "=")
+	if kind := planner.HomeKind(home); list != "" && (kind == planner.Soon || kind == planner.Eventually) {
+		return list, kind, nil
 	}
-	kinds := map[string]planner.CardKind{"today": planner.Day, "this-week": planner.Week,
-		"this-month": planner.Month, "someday": planner.Someday}
-	if kind, ok := kinds[card]; ok {
-		return list, planner.CurrentCard(kind, date), nil
-	}
-	c, err := planner.NewCard(planner.Day, card)
-	if err != nil {
-		return "", c, fmt.Errorf("--place %q: use today, this-week, this-month, someday or a date", v)
-	}
-	if c.Period < date {
-		return "", c, fmt.Errorf("--place %q: that date is before %s, so active work would be out of sight", v, date)
-	}
-	return list, c, nil
+	return "", "", fmt.Errorf("--place %q: write it as list=soon or list=eventually", v)
 }
 
 func importLegacy(args []string) error {
@@ -210,9 +198,9 @@ func importLegacy(args []string) error {
 	from := flags.String("from", "", "the Python planner's data directory")
 	to := flags.String("to", "", "new v1 data directory to create")
 	zone := flags.String("timezone", envOr(envZone, systemZone()), "planning time zone")
-	date := flags.String("date", "", "the day that today, this week and this month refer to (default: now)")
+	date := flags.String("date", "", "the day to record as that of the import (default: today)")
 	var places, accepts repeated
-	flags.Var(&places, "place", "card for a list's active work, such as example-project=someday; repeatable")
+	flags.Var(&places, "place", "where the topic made of a project list goes, such as example-project=eventually; repeatable")
 	flags.Var(&accepts, "accept", "record ID whose reported fallback you accept; repeatable")
 	flags.Parse(args)
 	if *from == "" || *to == "" {
@@ -223,7 +211,7 @@ func importLegacy(args []string) error {
 		return err
 	}
 	opt := legacy.Options{From: *from, To: *to, Zone: *zone, Now: time.Now(),
-		Place: map[string]planner.Card{}, Accept: map[string]bool{}}
+		Place: map[string]planner.HomeKind{}, Accept: map[string]bool{}}
 	opt.Date = planner.DateOf(opt.Now.In(loc))
 	if *date != "" {
 		if opt.Date, err = planner.ParseDate(*date); err != nil {
@@ -231,11 +219,11 @@ func importLegacy(args []string) error {
 		}
 	}
 	for _, p := range places {
-		list, card, err := parsePlace(p, opt.Date)
+		list, home, err := parsePlace(p)
 		if err != nil {
 			return err
 		}
-		opt.Place[list] = card
+		opt.Place[list] = home
 	}
 	for _, id := range accepts {
 		opt.Accept[id] = true

@@ -98,7 +98,7 @@ func (c *Claim) CreateImported(state *planner.State, events []planner.Event, ori
 
 func fillImported(db *sql.DB, state *planner.State, events []planner.Event, originals []LegacyRecord,
 	now time.Time, check func(*planner.State) error) error {
-	if err := migrate(db, 0, migrations); err != nil {
+	if err := migrate(db, 0, migrations, now); err != nil {
 		return err
 	}
 	tx, err := db.Begin()

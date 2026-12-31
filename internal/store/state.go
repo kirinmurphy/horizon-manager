@@ -68,7 +68,7 @@ func loadState(tx *sql.Tx) (*planner.State, error) {
 	}
 	s.LastDate = planner.Date(last)
 	for _, load := range []func(*sql.Tx, *planner.State) error{
-		loadTasks, loadLinks, loadConditions, loadBirthdays, loadContacts,
+		loadTopics, loadTasks, loadLinks, loadAnnual, loadContacts,
 	} {
 		if err := load(tx, s); err != nil {
 			return nil, err
@@ -77,20 +77,22 @@ func loadState(tx *sql.Tx) (*planner.State, error) {
 	return s, nil
 }
 
-const taskColumns = `id, text, project, grp, icon, warn, card_kind, card_period, position, numbered, circled,
-	deadline, deadline_time, pinned, auto_reason, done, completed_at, completed_on, archived, archived_at,
-	archived_by, carryovers, review_pending, review_seen_on, newly_available, created_at, updated_at, rev, before_move`
+const taskColumns = `id, text, note, grp, icon, warn, home_kind, topic_id, position, in_now, now_position, numbered,
+	circled, deadline, deadline_time, done, completed_at, completed_on, archived, archived_at, archived_by,
+	created_at, updated_at, rev, before_move`
 
 func loadTasks(tx *sql.Tx, s *planner.State) error {
 	return each(tx, "SELECT "+taskColumns+" FROM tasks", func(r *sql.Rows) error {
 		t := &planner.Task{}
+		var topic sql.NullString
 		var completed, archived, created, updated, beforeMove string
-		if err := r.Scan(&t.ID, &t.Text, &t.Project, &t.Group, &t.Icon, &t.Warn, &t.Card.Kind, &t.Card.Period,
-			&t.Position, &t.Numbered, &t.Circled, &t.Deadline, &t.DeadlineTime, &t.Pinned, &t.AutoReason,
-			&t.Done, &completed, &t.CompletedOn, &t.Archived, &archived, &t.ArchivedBy, &t.Carryovers,
-			&t.ReviewPending, &t.ReviewSeenOn, &t.NewlyAvailable, &created, &updated, &t.Rev, &beforeMove); err != nil {
+		if err := r.Scan(&t.ID, &t.Text, &t.Note, &t.Group, &t.Icon, &t.Warn, &t.Home.Kind, &topic,
+			&t.Position, &t.InNow, &t.NowPosition, &t.Numbered, &t.Circled, &t.Deadline, &t.DeadlineTime,
+			&t.Done, &completed, &t.CompletedOn, &t.Archived, &archived, &t.ArchivedBy,
+			&created, &updated, &t.Rev, &beforeMove); err != nil {
 			return err
 		}
+		t.Home.TopicID = topic.String
 		if beforeMove != "" {
 			if err := json.Unmarshal([]byte(beforeMove), &t.BeforeMove); err != nil {
 				return err
@@ -110,43 +112,41 @@ func loadTasks(tx *sql.Tx, s *planner.State) error {
 	})
 }
 
+func loadTopics(tx *sql.Tx, s *planner.State) error {
+	return each(tx, "SELECT id, name, list, position, archived, rev FROM topics", func(r *sql.Rows) error {
+		t := &planner.Topic{}
+		if err := r.Scan(&t.ID, &t.Name, &t.List, &t.Position, &t.Archived, &t.Rev); err != nil {
+			return err
+		}
+		s.Topics[t.ID] = t
+		return nil
+	})
+}
+
 func loadLinks(tx *sql.Tx, s *planner.State) error {
-	return each(tx, `SELECT id, task_id, prereq_id, delay_kind, delay_n, release_at, released, detached_by,
+	return each(tx, `SELECT id, task_id, prereq_id, delay_kind, delay_n, ends_at, ask_on, released, detached_by,
 		created_by FROM links`, func(r *sql.Rows) error {
 		l := &planner.Link{}
-		var release string
-		err := r.Scan(&l.ID, &l.TaskID, &l.PrereqID, &l.Delay.Kind, &l.Delay.N, &release, &l.Released,
+		var ends string
+		err := r.Scan(&l.ID, &l.TaskID, &l.PrereqID, &l.Delay.Kind, &l.Delay.N, &ends, &l.AskOn, &l.Released,
 			&l.DetachedBy, &l.CreatedBy)
 		if err != nil {
 			return err
 		}
 		s.Links[l.ID] = l
-		l.ReleaseAt, err = parseTime(release)
+		l.EndsAt, err = parseTime(ends)
 		return err
 	})
 }
 
-func loadConditions(tx *sql.Tx, s *planner.State) error {
-	return each(tx, "SELECT id, task_id, text, resolved, resolved_at, checkin_on FROM conditions", func(r *sql.Rows) error {
-		c := &planner.Condition{}
-		var resolved string
-		err := r.Scan(&c.ID, &c.TaskID, &c.Text, &c.Resolved, &resolved, &c.CheckinOn)
-		if err != nil {
+func loadAnnual(tx *sql.Tx, s *planner.State) error {
+	return each(tx, `SELECT id, name, month, day, notice_days, settled_for, settled_on, rev
+		FROM annual`, func(r *sql.Rows) error {
+		a := &planner.Annual{}
+		if err := r.Scan(&a.ID, &a.Name, &a.Month, &a.Day, &a.Notice, &a.SettledFor, &a.SettledOn, &a.Rev); err != nil {
 			return err
 		}
-		s.Conditions[c.ID] = c
-		c.ResolvedAt, err = parseTime(resolved)
-		return err
-	})
-}
-
-func loadBirthdays(tx *sql.Tx, s *planner.State) error {
-	return each(tx, "SELECT id, name, month, day, contacted_for, rev FROM birthdays", func(r *sql.Rows) error {
-		b := &planner.Birthday{}
-		if err := r.Scan(&b.ID, &b.Name, &b.Month, &b.Day, &b.ContactedFor, &b.Rev); err != nil {
-			return err
-		}
-		s.Birthdays[b.ID] = b
+		s.Annual[a.ID] = a
 		return nil
 	})
 }
@@ -164,11 +164,11 @@ func loadContacts(tx *sql.Tx, s *planner.State) error {
 
 // snapshot is a value copy of a loaded state, used to write only what changed.
 type snapshot struct {
-	tasks      map[string]planner.Task
-	links      map[string]planner.Link
-	conditions map[string]planner.Condition
-	birthdays  map[string]planner.Birthday
-	contacts   map[string]planner.Contact
+	tasks    map[string]planner.Task
+	topics   map[string]planner.Topic
+	links    map[string]planner.Link
+	annual   map[string]planner.Annual
+	contacts map[string]planner.Contact
 }
 
 func copyValues[T any](m map[string]*T) map[string]T {
@@ -180,8 +180,8 @@ func copyValues[T any](m map[string]*T) map[string]T {
 }
 
 func takeSnapshot(s *planner.State) snapshot {
-	return snapshot{copyValues(s.Tasks), copyValues(s.Links), copyValues(s.Conditions),
-		copyValues(s.Birthdays), copyValues(s.Contacts)}
+	return snapshot{copyValues(s.Tasks), copyValues(s.Topics), copyValues(s.Links),
+		copyValues(s.Annual), copyValues(s.Contacts)}
 }
 
 // diff returns the records to write and the IDs to delete.
@@ -199,15 +199,20 @@ func diff[T comparable](before map[string]T, after map[string]*T) (changed []*T,
 	return changed, removed
 }
 
-// contentOf blanks the fields another device's edit cannot conflict with:
-// sibling order (guarded by the card revision) and display bookkeeping.
+// contentOf blanks the fields another device's edit cannot conflict with: order
+// (guarded by the list revision) and bookkeeping.
 func contentOf(t planner.Task) planner.Task {
-	t.Position, t.ReviewSeenOn, t.BeforeMove, t.UpdatedAt, t.Rev = 0, "", nil, time.Time{}, 0
+	t.Position, t.NowPosition, t.BeforeMove, t.UpdatedAt, t.Rev = 0, 0, nil, time.Time{}, 0
+	return t
+}
+
+func topicContentOf(t planner.Topic) planner.Topic {
+	t.Position, t.Rev = 0, 0
 	return t
 }
 
 // saveState writes the difference between before and s, giving every task whose
-// content, links or conditions changed a new revision. Revisions come from one
+// content or links changed a new revision. Revisions come from one
 // ever-increasing sequence, so a value is never reused.
 func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) error {
 	seq, err := revSeq(tx)
@@ -217,19 +222,17 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 	next := func() int64 { seq++; return seq }
 
 	links, removedLinks := diff(before.links, s.Links)
-	conditions, removedConditions := diff(before.conditions, s.Conditions)
+	// A dropped link still follows its first task, which changes nothing for the other.
 	touched := map[string]bool{}
 	for _, l := range links {
-		touched[l.TaskID] = true
+		if old, existed := before.links[l.ID]; l.DetachedBy == "" || existed && old.DetachedBy == "" {
+			touched[l.TaskID] = true
+		}
 	}
 	for _, id := range removedLinks {
-		touched[before.links[id].TaskID] = true
-	}
-	for _, c := range conditions {
-		touched[c.TaskID] = true
-	}
-	for _, id := range removedConditions {
-		touched[before.conditions[id].TaskID] = true
+		if old := before.links[id]; old.DetachedBy == "" {
+			touched[old.TaskID] = true
+		}
 	}
 	for id, t := range s.Tasks {
 		old, existed := before.tasks[id]
@@ -241,8 +244,14 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 			}
 		}
 	}
+	for id, t := range s.Topics {
+		if old, existed := before.topics[id]; !existed || topicContentOf(old) != topicContentOf(*t) {
+			t.Rev = next()
+		}
+	}
 	tasks, removedTasks := diff(before.tasks, s.Tasks)
-	birthdays, removedBirthdays := diff(before.birthdays, s.Birthdays)
+	topics, removedTopics := diff(before.topics, s.Topics)
+	annual, removedAnnual := diff(before.annual, s.Annual)
 	contacts, removedContacts := diff(before.contacts, s.Contacts)
 
 	for _, t := range tasks {
@@ -250,22 +259,24 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 			return err
 		}
 	}
+	for _, t := range topics {
+		if _, err := tx.Exec("INSERT OR REPLACE INTO topics (id, name, list, position, archived, rev) VALUES (?,?,?,?,?,?)",
+			t.ID, t.Name, t.List, t.Position, t.Archived, t.Rev); err != nil {
+			return err
+		}
+	}
 	for _, l := range links {
-		if _, err := tx.Exec("INSERT OR REPLACE INTO links VALUES (?,?,?,?,?,?,?,?,?)", l.ID, l.TaskID, l.PrereqID,
-			l.Delay.Kind, l.Delay.N, formatTime(l.ReleaseAt), l.Released, l.DetachedBy, l.CreatedBy); err != nil {
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO links (id, task_id, prereq_id, delay_kind, delay_n, ends_at, ask_on,
+			released, detached_by, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)`, l.ID, l.TaskID, l.PrereqID, l.Delay.Kind,
+			l.Delay.N, formatTime(l.EndsAt), l.AskOn, l.Released, l.DetachedBy, l.CreatedBy); err != nil {
 			return err
 		}
 	}
-	for _, c := range conditions {
-		if _, err := tx.Exec("INSERT OR REPLACE INTO conditions VALUES (?,?,?,?,?,?)", c.ID, c.TaskID, c.Text,
-			c.Resolved, formatTime(c.ResolvedAt), c.CheckinOn); err != nil {
-			return err
-		}
-	}
-	for _, b := range birthdays {
-		b.Rev = next()
-		if _, err := tx.Exec("INSERT OR REPLACE INTO birthdays VALUES (?,?,?,?,?,?)", b.ID, b.Name, b.Month, b.Day,
-			b.ContactedFor, b.Rev); err != nil {
+	for _, a := range annual {
+		a.Rev = next()
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO annual (id, name, month, day, notice_days, settled_for,
+			settled_on, rev) VALUES (?,?,?,?,?,?,?,?)`, a.ID, a.Name, a.Month, a.Day, a.Notice, a.SettledFor,
+			a.SettledOn, a.Rev); err != nil {
 			return err
 		}
 	}
@@ -277,8 +288,8 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 		}
 	}
 	for table, ids := range map[string][]string{
-		"links": removedLinks, "conditions": removedConditions, "tasks": removedTasks,
-		"birthdays": removedBirthdays, "contacts": removedContacts,
+		"links": removedLinks, "tasks": removedTasks,
+		"topics": removedTopics, "annual": removedAnnual, "contacts": removedContacts,
 	} {
 		for _, id := range ids {
 			if _, err := tx.Exec("DELETE FROM "+table+" WHERE id=?", id); err != nil {
@@ -309,21 +320,21 @@ func writeTask(tx *sql.Tx, t *planner.Task) error {
 		}
 		beforeMove = string(raw)
 	}
+	topic := sql.NullString{String: t.Home.TopicID, Valid: t.Home.TopicID != ""}
 	_, err := tx.Exec(`INSERT INTO tasks (`+taskColumns+`)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(id) DO UPDATE SET text=excluded.text, project=excluded.project, grp=excluded.grp,
-		icon=excluded.icon, warn=excluded.warn, card_kind=excluded.card_kind, card_period=excluded.card_period,
-		position=excluded.position, numbered=excluded.numbered, circled=excluded.circled,
-		deadline=excluded.deadline, deadline_time=excluded.deadline_time, pinned=excluded.pinned,
-		auto_reason=excluded.auto_reason, done=excluded.done, completed_at=excluded.completed_at,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET text=excluded.text, note=excluded.note, grp=excluded.grp,
+		icon=excluded.icon, warn=excluded.warn, home_kind=excluded.home_kind, topic_id=excluded.topic_id,
+		position=excluded.position, in_now=excluded.in_now, now_position=excluded.now_position,
+		numbered=excluded.numbered, circled=excluded.circled, deadline=excluded.deadline,
+		deadline_time=excluded.deadline_time, done=excluded.done, completed_at=excluded.completed_at,
 		completed_on=excluded.completed_on, archived=excluded.archived, archived_at=excluded.archived_at,
-		archived_by=excluded.archived_by, carryovers=excluded.carryovers, review_pending=excluded.review_pending,
-		review_seen_on=excluded.review_seen_on, newly_available=excluded.newly_available,
-		updated_at=excluded.updated_at, rev=excluded.rev, before_move=excluded.before_move`,
-		t.ID, t.Text, t.Project, t.Group, t.Icon, t.Warn, t.Card.Kind, t.Card.Period, t.Position, t.Numbered,
-		t.Circled, t.Deadline, t.DeadlineTime, t.Pinned, t.AutoReason, t.Done, formatTime(t.CompletedAt),
-		t.CompletedOn, t.Archived, formatTime(t.ArchivedAt), t.ArchivedBy, t.Carryovers, t.ReviewPending,
-		t.ReviewSeenOn, t.NewlyAvailable, formatTime(t.CreatedAt), formatTime(t.UpdatedAt), t.Rev, beforeMove)
+		archived_by=excluded.archived_by, updated_at=excluded.updated_at, rev=excluded.rev,
+		before_move=excluded.before_move`,
+		t.ID, t.Text, t.Note, t.Group, t.Icon, t.Warn, t.Home.Kind, topic, t.Position, t.InNow, t.NowPosition,
+		t.Numbered, t.Circled, t.Deadline, t.DeadlineTime, t.Done, formatTime(t.CompletedAt), t.CompletedOn,
+		t.Archived, formatTime(t.ArchivedAt), t.ArchivedBy, formatTime(t.CreatedAt), formatTime(t.UpdatedAt),
+		t.Rev, beforeMove)
 	return err
 }
 
@@ -369,7 +380,7 @@ func writeEvent(tx *sql.Tx, e planner.Event) error {
 		return err
 	}
 	_, err = tx.Exec(`INSERT INTO events (subject_id, subject_type, other_id, action_id, at, planning_date,
-		action, source, from_card, to_card, data) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, e.SubjectID, e.SubjectType,
+		action, source, from_home, to_home, data) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, e.SubjectID, e.SubjectType,
 		e.OtherID, e.ActionID, formatTime(e.At), e.PlanningDate, e.Action, e.Source, e.From, e.To, string(data))
 	return err
 }

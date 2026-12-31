@@ -180,7 +180,7 @@ func removeDB(path string) {
 // prepareRestore copies a backup to a new path, checks it thoroughly and
 // upgrades it. Its records get revisions above minRev so that no screen opened
 // before the restore can match one by chance.
-func prepareRestore(from, to string, minRev int64, steps []string) (err error) {
+func prepareRestore(from, to string, minRev int64, steps []step, now time.Time) (err error) {
 	if err := copyFile(from, to); err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func prepareRestore(from, to string, minRev int64, steps []string) (err error) {
 	if err := checkIntegrity(db); err != nil {
 		return err
 	}
-	if err := migrate(db, version, steps); err != nil {
+	if err := migrate(db, version, steps, now); err != nil {
 		return err
 	}
 	tx, err := db.Begin()
@@ -221,7 +221,7 @@ func prepareRestore(from, to string, minRev int64, steps []string) (err error) {
 		return err
 	}
 	seq = max(seq, minRev) + 1
-	for _, table := range []string{"tasks", "birthdays", "contacts"} {
+	for _, table := range []string{"tasks", "topics", "annual", "contacts"} {
 		if _, err := tx.Exec("UPDATE "+table+" SET rev=?", seq); err != nil {
 			return err
 		}
@@ -302,7 +302,7 @@ func (s *Store) Restore(name string, confirm bool) error {
 	}
 	incoming := s.incomingPath()
 	removeDB(incoming)
-	if err := prepareRestore(s.backupPath(name), incoming, rev, s.opt.migrations); err != nil {
+	if err := prepareRestore(s.backupPath(name), incoming, rev, s.opt.migrations, s.opt.Now()); err != nil {
 		return err
 	}
 	if _, err := s.backup(KindPreRestore); err != nil {
@@ -367,7 +367,7 @@ func RestoreTo(backupFile, dir string) error {
 	// Under another name until it is complete, so a stopped copy is never opened.
 	pending := to + incomingSuffix
 	removeDB(pending)
-	if err := prepareRestore(backupFile, pending, 0, migrations); err != nil {
+	if err := prepareRestore(backupFile, pending, 0, migrations, time.Now()); err != nil {
 		return err
 	}
 	return os.Rename(pending, to)

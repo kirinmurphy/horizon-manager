@@ -3,7 +3,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, devices, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import type { Board, Command, TaskDetail } from "../src/api.ts";
+import type { Board, Command, Home, TaskDetail, TopicList } from "../src/api.ts";
 
 export { expect };
 
@@ -66,7 +66,7 @@ export class Horizon {
   board = () => this.get<Board>("/api/board");
   task = (id: string) => this.get<TaskDetail>(`/api/tasks/${id}`);
 
-  /** Sets a scene through the API. Returns the ID of the task or person. */
+  /** Sets a scene through the API. Returns the ID of what it is about. */
   async act(command: Command): Promise<string> {
     const response = await fetch(`${this.url}/api/actions`, {
       method: "POST",
@@ -78,11 +78,22 @@ export class Horizon {
     return body.subjectId ?? "";
   }
 
-  async addToday(...texts: string[]): Promise<string[]> {
-    const { planningDate } = await this.board();
+  /** The version of a task, which every change to it names. */
+  rev = async (id: string) => (await this.task(id)).task.rev;
+
+  async add(home: Home, ...texts: string[]): Promise<string[]> {
     const ids: string[] = [];
-    for (const text of texts) ids.push(await this.act({ type: "create", text, card: { kind: "day", period: planningDate } }));
+    for (const text of texts) ids.push(await this.act({ type: "create", text, home }));
     return ids;
+  }
+
+  addNow = (...texts: string[]) => this.add({ kind: "now" }, ...texts);
+
+  /** Creates a topic with tasks, and returns the topic with their IDs. */
+  async topic(name: string, list: TopicList, ...texts: string[]) {
+    const id = await this.act({ type: "save_topic", name, list });
+    const home: Home = { kind: "topic", topicId: id };
+    return { id, home, tasks: await this.add(home, ...texts) };
   }
 }
 
@@ -136,30 +147,36 @@ export const test = base.extend<{
   },
 });
 
-/** The notecard with this name. */
+/** The list with this name, or the popup of the open topic. */
 export function card(page: Page, name: string): Locator {
-  return page.getByRole("region", { name, exact: true });
+  return page.getByRole("region", { name, exact: true }).or(page.getByRole("dialog", { name, exact: true }));
 }
 
-/** The tab of a card. */
+/** The tab of a list. */
 export function tab(page: Page, name: string | RegExp): Locator {
-  return page.getByRole("navigation", { name: "Cards", exact: true }).getByRole("button", { name });
+  return page.getByRole("navigation", { name: "Lists", exact: true }).getByRole("button", { name });
 }
 
-/** The tasks in one list of a card, in order. */
-export function list(page: Page, cardName: string, name: "To do" | "Waiting" | "Completed"): Locator {
+type Part = "To do" | "Waiting" | "Completed" | "Completed earlier" | "Yearly dates";
+
+/** The rows in one part of a list or topic, in order. */
+export function list(page: Page, cardName: string, name: Part): Locator {
   return card(page, cardName).getByRole("list", { name, exact: true }).getByRole("listitem");
 }
 
 export async function menu(page: Page, task: string, ...path: string[]) {
-  // A week repeats the tasks of its days.
-  await page.getByRole("button", { name: `Actions for ${task}` }).first().click();
-  for (const name of path) await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
+  // Next and a topic can both show a task.
+  await page.getByRole("button", { name: `Actions for ${task}` }).filter({ visible: true }).first().click();
+  // The menu is over the topic it was opened from.
+  for (const name of path) await page.getByRole("dialog").last().getByRole("button", { name, exact: true }).click();
 }
 
 export async function details(page: Page, task: string): Promise<Locator> {
-  await page.getByRole("button", { name: task }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Task" });
+  // An open topic is over the lists, and can have the name of the task.
+  const open = page.getByRole("dialog");
+  const top = (await open.count()) > 0 ? open.last() : page;
+  await top.getByRole("button", { name: task }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Task", exact: true });
   await expect(dialog.getByRole("list", { name: "History" })).toBeVisible();
   return dialog;
 }
@@ -174,25 +191,50 @@ export async function typeDate(page: Page, month: string, day: string, year: str
   }
 }
 
-/** One of Today's folded reminders, by the text on its line. */
-export function reminder(page: Page, text: string): Locator {
+/** One group of the reminders that Next starts with. */
+export function reminders(page: Page, group: "Did it come through?" | "Held up" | "Yearly dates"): Locator {
+  return card(page, "Next").getByRole("region", { name: group });
+}
+
+/** Opens the folded lines of one group of reminders, to show what can be answered. */
+export async function openReminders(page: Page, group: Parameters<typeof reminders>[1]) {
   // Browsers give the line of a details element no role to find it by.
-  return card(page, "Today").locator("summary", { hasText: text });
+  const lines = reminders(page, group).locator("details:not([open]) > summary");
+  await expect(lines.first()).toBeVisible();
+  while ((await lines.count()) > 0) await lines.first().click();
 }
 
-/** Opens the queue of tasks behind one, and returns its rows. */
-export async function queue(page: Page, cardName: string, task: string): Promise<Locator> {
-  const toggle = card(page, cardName).getByRole("button", { name: `waiting for ${task}` });
-  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-  return card(page, cardName).getByRole("list", { name: `Waiting for ${task}` }).getByRole("listitem");
+/** Opens a topic from its list. */
+export async function openTopic(page: Page, listName: "Soon" | "Eventually", topic: string) {
+  await tab(page, listName).click();
+  await list(page, listName, "To do").getByRole("button", { name: topic, exact: true }).click();
+  await expect(card(page, topic)).toBeVisible();
 }
 
-/** Opens a card's line of tasks that wait for something it does not show. */
-export async function openWaiting(page: Page, cardName: string) {
-  await card(page, cardName).locator("summary", { hasText: "waiting on something else" }).click();
+/** Closes an open topic, which covers the tabs. */
+export async function closeTopic(page: Page, topic: string) {
+  await card(page, topic).getByRole("button", { name: "Close" }).click();
+  await expect(card(page, topic)).toHaveCount(0);
+}
+
+/** The tasks of a list or an open topic that wait for others. */
+export async function waiting(page: Page, place: string): Promise<Locator> {
+  if (["Next", "Soon", "Eventually"].includes(place)) await tab(page, place).click();
+  return list(page, place, "Waiting");
 }
 
 /** The handle that a finger drags a task by. Screen readers do not see it. */
 export function handle(row: Locator): Locator {
   return row.getByText("⠿");
+}
+
+/** Drags with a mouse to a depth of the target, from 0 at its top to 1 at its bottom. */
+export async function drag(page: Page, from: Locator, to: Locator, depth: number) {
+  const start = await from.boundingBox();
+  const end = await to.boundingBox();
+  if (!start || !end) throw new Error("nothing to drag");
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height * depth, { steps: 5 });
+  await page.mouse.up();
 }

@@ -2,18 +2,17 @@ import { useState } from "react";
 import { api, Refusal, type Backup, type Settings } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { cardLabel, dateLabel, instantLabel } from "./labels.ts";
+import { instantLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
 import { Confirm } from "./TaskDetails.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 
-/** Settings, removed tasks, backups and history. */
+/** Settings, backups and history. */
 export function Data() {
   const { open } = useNavigation();
   return (
     <Dialog title="Settings and data" onClose={() => open(null)}>
       <SettingsForm />
-      <Archive />
       <Backups />
       <AllHistory />
     </Dialog>
@@ -25,7 +24,7 @@ function SettingsForm() {
   // Only edited fields are sent, so another device's change to the rest stays.
   const [edits, setEdits] = useState<Partial<Settings>>({});
   const draft = { ...board.settings, ...edits };
-  const number = (name: "weekDays" | "todayDays" | "birthdayLead", label: string) => (
+  const number = (name: "dueSoonDays" | "gapDays" | "annualNotice", label: string) => (
     <label className="field">
       {label}
       <input
@@ -65,36 +64,11 @@ function SettingsForm() {
           ))}
         </datalist>
       </label>
-      {number("weekDays", "Days before a deadline to bring a task to This Week")}
-      {number("todayDays", "Days before a deadline to bring a task to Today")}
-      {number("birthdayLead", "Days before a birthday to remind me")}
+      {number("dueSoonDays", "Days before a date to show a task in Next")}
+      {number("gapDays", "Days to leave between tasks that wait for each other")}
+      {number("annualNotice", "Days before a yearly date to remind me")}
       <ActionButton type="submit">Save settings</ActionButton>
     </form>
-  );
-}
-
-function Archive() {
-  const { board } = usePlanner();
-  const { open } = useNavigation();
-  const { value: tasks } = useLoaded(api.archive, "archive");
-  const today = board.planningDate;
-  return (
-    <details className="panel">
-      <summary>Removed tasks{tasks && ` (${tasks.length})`}</summary>
-      <ul>
-        {tasks?.map((task) => (
-          <li key={task.id} className="line">
-            <button type="button" className="text" onClick={() => open({ kind: "task", taskId: task.id })}>
-              {task.text}
-            </button>
-            <small>
-              {dateLabel(task.archivedOn ?? today, today)}, from {cardLabel(task.card, today)}
-            </small>
-          </li>
-        ))}
-        {tasks?.length === 0 && <li className="muted">None</li>}
-      </ul>
-    </details>
   );
 }
 
@@ -132,7 +106,8 @@ function Backups() {
       <h3>Backups and export</h3>
       <p className="muted">Made every day and kept for 30 days. An export is a readable file with everything; Horizon never deletes it.</p>
       <div className="choices">
-        <button type="button" disabled={working} onClick={() => void run(api.backUp, "Backup saved")}>
+        {/* Disabling it would drop keyboard focus on every backup. */}
+        <button type="button" aria-disabled={working || undefined} onClick={() => !working && void run(api.backUp, "Backup saved")}>
           Back up now
         </button>
         <a className="button" href="/api/export" download>
@@ -188,7 +163,7 @@ function AllHistory() {
             void act({ type: "clear_history", confirm: true }, "Clear all history");
           }}
         >
-          This deletes the recorded changes of every task and person, including the notes about where tasks moved. Your tasks,
+          This deletes the recorded changes of every task, topic, yearly date and person. Your tasks,
           links and dates stay as they are. It cannot be undone, but backups still contain the history until they expire.
         </Confirm>
       )}

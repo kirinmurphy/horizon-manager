@@ -80,17 +80,17 @@ func (c client) want(status int, r response) response {
 	return r
 }
 
-func (c client) today() planner.CardView {
+func (c client) today() planner.ListView {
 	c.t.Helper()
 	var b planner.Board
 	if err := json.Unmarshal(c.want(200, c.send("GET", "/api/board", nil, nil)).body, &b); err != nil {
 		c.t.Fatal(err)
 	}
-	return b.Cards[0]
+	return b.Lists[0]
 }
 
 func create(id, text string) map[string]any {
-	return map[string]any{"id": id, "type": "create", "text": text, "card": map[string]string{"kind": "day", "period": "2027-03-01"}}
+	return map[string]any{"id": id, "type": "create", "text": text, "home": map[string]string{"kind": "now"}}
 }
 
 func TestCaptureEditCompleteUndo(t *testing.T) {
@@ -133,6 +133,34 @@ func TestCaptureEditCompleteUndo(t *testing.T) {
 	}
 }
 
+func TestATopicAndWhatItLeavesBehind(t *testing.T) {
+	c := start(t)
+	act := func(body map[string]any) response { return c.send("POST", "/api/actions", body, nil) }
+	c.want(200, act(map[string]any{"id": "action-topic", "type": "save_topic", "name": "Trip", "list": "soon"}))
+	var b planner.Board
+	if err := json.Unmarshal(c.want(200, c.send("GET", "/api/board", nil, nil)).body, &b); err != nil {
+		t.Fatal(err)
+	}
+	topic := b.Lists[1].Topics[0]
+	c.want(200, act(map[string]any{"id": "action-task", "type": "create", "text": "Pack",
+		"home": map[string]string{"kind": "topic", "topicId": topic.ID}}))
+	r := c.want(200, c.send("GET", "/api/topics/"+topic.ID, nil, nil))
+	if !strings.Contains(string(r.body), "Pack") {
+		t.Fatalf("topic: %s", r.body)
+	}
+	archive := map[string]any{"id": "action-archive", "type": "archive_topic", "topicId": topic.ID, "rev": topic.Rev}
+	r = c.want(409, act(archive))
+	if !strings.Contains(string(r.body), `"open_tasks"`) {
+		t.Fatalf("archiving with open tasks: %s", r.body)
+	}
+	archive["choice"] = "keep"
+	c.want(200, act(archive))
+	r = c.want(200, c.send("GET", "/api/archive", nil, nil))
+	if !strings.Contains(string(r.body), "Trip") {
+		t.Fatalf("archive: %s", r.body)
+	}
+}
+
 func TestInvalidRequests(t *testing.T) {
 	c := start(t)
 	for name, x := range map[string]struct {
@@ -150,7 +178,8 @@ func TestInvalidRequests(t *testing.T) {
 			t.Errorf("%s: status %d, want %d: %s", name, r.status, x.status, r.body)
 		}
 	}
-	c.want(422, c.send("GET", "/api/card?kind=day&period=2027-02-30", nil, nil))
+	c.want(404, c.send("GET", "/api/topics/none", nil, nil))
+	c.want(404, c.send("GET", "/api/tasks/none/linked", nil, nil))
 	c.want(404, c.send("GET", "/api/nothing", nil, nil))
 	if v := c.today(); len(v.Open) != 0 {
 		t.Fatal("a refused request created a task")
@@ -196,7 +225,7 @@ func TestWritesFromOtherSitesFail(t *testing.T) {
 
 func TestPersonalResponsesAreNotCached(t *testing.T) {
 	c := start(t)
-	for _, path := range []string{"/api/board", "/api/tasks", "/api/export", "/api/people", "/api/nothing"} {
+	for _, path := range []string{"/api/board", "/api/tasks", "/api/export", "/api/people", "/api/annual", "/api/completed", "/api/archive", "/api/nothing"} {
 		if got := c.send("GET", path, nil, nil).header.Get("Cache-Control"); got != "no-store" {
 			t.Errorf("%s: Cache-Control %q", path, got)
 		}

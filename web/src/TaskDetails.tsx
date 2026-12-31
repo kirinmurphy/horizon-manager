@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 import { api, type Blocker, type Delay, type Task, type TaskDetail } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, cardLabel, dateLabel, delayLabel, historyLabel, instantLabel } from "./labels.ts";
+import { dateLabel, delayLabel, historyLabel, homeLabel, instantLabel, neededLabel, topicsOf } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
+import { NoteLinks } from "./NoteLinks.tsx";
+import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
 import { DelayFields, NO_DELAY } from "./pickers.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTaskActions } from "./useTaskActions.ts";
+import { WaitAnswer } from "./WaitAnswer.tsx";
 
 export function TaskDetails({ taskId }: { taskId: string }) {
   const { open } = useNavigation();
@@ -38,60 +41,73 @@ export function TaskDetails({ taskId }: { taskId: string }) {
 
 function Placement({ task }: { task: Task }) {
   const { board } = usePlanner();
-  const { open, showCard } = useNavigation();
+  const { open, showHome } = useNavigation();
   const { on } = useTaskActions();
   const today = board.planningDate;
-  const card = cardLabel(task.card, today);
+  const home = homeLabel(task);
   const active = task.status === "open" || task.status === "waiting";
   const status = {
-    open: `To do on ${card}`,
-    waiting: `Waiting on ${card}`,
-    done: `Completed${task.completedOn ? ` ${dateLabel(task.completedOn, today)}` : ", with no date recorded"}, planned for ${card}`,
-    archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was on ${card}`,
+    open: "To do in",
+    waiting: "Waiting in",
+    done: `Completed${task.completedOn ? ` ${dateLabel(task.completedOn, today)}` : ", with no date recorded"}, in`,
+    archived: `Removed ${dateLabel(task.archivedOn ?? today, today)}, was in`,
   }[task.status];
+  const needed = active ? neededLabel(task, today) : null;
+  // An archived topic is in no list.
+  const listed = task.home.kind !== "topic" || topicsOf(board).some(({ id }) => id === task.home.topicId);
   return (
-    <>
+    <div>
       {task.status === "archived" && <h3>{task.text}</h3>}
-      <p>{status}</p>
-      {task.autoReason && active && <p className="muted">Brought here because of its deadline</p>}
-      {task.status === "archived" && (
-        <p className="muted">Restoring it does not bring back waits between tasks that were dropped when it was removed.</p>
-      )}
-      <div className="choices">
-        {task.status !== "archived" && (
+      <p>
+        {status}{" "}
+        {task.status !== "archived" && listed ? (
           <button
             type="button"
+            className="link"
+            aria-label={`Show in ${home}`}
             onClick={() => {
               open(null);
-              showCard(task.card);
+              showHome(task.home);
             }}
           >
-            Show card
+            {home}
           </button>
+        ) : (
+          home
         )}
+        {task.status === "open" && task.home.kind !== "now" && task.inNow && ", and in Next"}
         {active && (
-          <button type="button" onClick={() => open({ kind: "menu", task, card: null, start: "move" })}>
+          <button type="button" className="link beside" onClick={() => open({ kind: "menu", task, list: null, start: "move" })}>
             Move
           </button>
         )}
-        {task.status === "done" && (
-          <ActionButton type="button" onClick={() => void on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
-            Reopen
-          </ActionButton>
-        )}
-        {task.status === "archived" && (
-          <ActionButton type="button" onClick={() => void on(task, { type: "restore" }, `Restore “${task.text}”`)}>
-            Restore
-          </ActionButton>
-        )}
-      </div>
-    </>
+      </p>
+      {needed && <p className={needed.urgent ? "urgent" : undefined}>{needed.text}</p>}
+      {active && task.atRisk && <p className="urgent">At risk: the waits before it end after its date</p>}
+      {task.status === "archived" && (
+        <p className="muted">Restoring it does not bring back waits between tasks that were dropped when it was removed.</p>
+      )}
+      {(task.status === "done" || task.status === "archived") && (
+        <div className="choices">
+          {task.status === "done" && (
+            <ActionButton type="button" onClick={() => void on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
+              Reopen
+            </ActionButton>
+          )}
+          {task.status === "archived" && (
+            <ActionButton type="button" onClick={() => void on(task, { type: "restore" }, `Restore “${task.text}”`)}>
+              Restore
+            </ActionButton>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
 interface Draft {
   text: string;
-  project: string;
+  note: string;
   deadline: string;
   deadlineTime: string;
 }
@@ -99,14 +115,11 @@ interface Draft {
 function draftOf(task: Task): Draft {
   return {
     text: task.text,
-    project: task.project ?? "",
+    note: task.note ?? "",
     deadline: task.deadline ?? "",
     deadlineTime: task.deadlineTime ?? "",
   };
 }
-
-/** Counts the dates and waits in this dialog that are typed but not saved. */
-type OpenDrafts = RefObject<number>;
 
 function EditForm({ task, gone, openDrafts }: { task: Task; gone: boolean; openDrafts: OpenDrafts }) {
   const { onlyOwnChanges, notify } = usePlanner();
@@ -185,11 +198,12 @@ function EditForm({ task, gone, openDrafts }: { task: Task; gone: boolean; openD
             onChange={(event) => change({ deadlineTime: event.target.value })}
           />
         </label>
-        <label>
-          Project
-          <input value={draft.project} onChange={(event) => change({ project: event.target.value })} />
-        </label>
       </div>
+      <label>
+        Note
+        <textarea value={draft.note} onChange={(event) => change({ note: event.target.value })} rows={3} maxLength={5000} />
+      </label>
+      <NoteLinks note={draft.note} />
       <ActionButton type="submit" disabled={!edit || removed}>
         Save
       </ActionButton>
@@ -204,7 +218,7 @@ function Waiting({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
       <h3>Waits for</h3>
       <ul>
         {task.blockers.map((blocker) => (
-          <BlockerItem key={blocker.linkId ?? blocker.conditionId} task={task} blocker={blocker} openDrafts={openDrafts} />
+          <BlockerItem key={blocker.linkId} task={task} blocker={blocker} openDrafts={openDrafts} />
         ))}
       </ul>
     </section>
@@ -214,48 +228,42 @@ function Waiting({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
 function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Blocker; openDrafts: OpenDrafts }) {
   const { board } = usePlanner();
   const { open } = useNavigation();
-  const { on } = useTaskActions();
-  // Each draft keeps the version of the task it started from, so that a newer one
-  // is never overwritten unseen.
+  const { on, unlink } = useTaskActions();
+  // The draft keeps the version of the task it started from, so that a newer one is
+  // never overwritten unseen.
   const [delay, setDelay] = useState<{ base: Task; value: Delay } | null>(null);
-  const [checkin, setCheckin] = useState<{ base: Task; value: string } | null>(null);
   const active = task.status === "open" || task.status === "waiting";
   const savedDelay = blocker.delay ?? NO_DELAY;
-  const savedCheckin = blocker.checkin ?? "";
-  // A draft counts only while its field shows and says something else than what is saved.
-  const delayDrafted = blocker.kind === "task" && delay !== null && delayLabel(delay.value) !== delayLabel(savedDelay);
-  const checkinDrafted = blocker.kind === "external" && !blocker.satisfied && checkin !== null && checkin.value !== savedCheckin;
-  const drafting = active && (delayDrafted || checkinDrafted);
-  useEffect(() => {
-    if (!drafting) return;
-    openDrafts.current++;
-    return () => {
-      openDrafts.current--;
-    };
-  }, [drafting, openDrafts]);
-  const { linkId, conditionId, text } = blocker;
+  // A draft counts only when it says something else than what is saved.
+  useOpenDraft(active && delay !== null && delayLabel(delay.value) !== delayLabel(savedDelay), openDrafts);
+  const { linkId, prereqId, text } = blocker;
   return (
     <li>
       <span className={blocker.satisfied ? "met" : ""}>
-        {blockerLabel(blocker, board.settings.timeZone)}
+        {blocker.asks && "Did "}
+        <button type="button" className="link" aria-label={`Open “${text}”`} onClick={() => open({ kind: "task", taskId: prereqId })}>
+          {text}
+        </button>
+        {blocker.asks
+          ? " come through?"
+          : blocker.asksAt
+            ? ` is done. Horizon asks ${instantLabel(blocker.asksAt, board.settings.timeZone)}`
+            : savedDelay.n > 0 && `, then a wait of ${delayLabel(savedDelay)}`}
         {blocker.satisfied && " (done)"}
       </span>
-      {active && blocker.kind === "task" && (
+      {active && (
         <>
           <div className="choices">
-            <button type="button" onClick={() => blocker.prereqId && open({ kind: "task", taskId: blocker.prereqId })}>
-              Open “{text}”
-            </button>
             <button type="button" onClick={() => setDelay(delay ? null : { base: task, value: savedDelay })}>
-              Change wait
+              Change
             </button>
-            <ActionButton
-              type="button"
-              onClick={() => void on(task, { type: "unlink", linkId }, `Stop waiting for “${text}”`)}
-            >
-              Stop waiting
+            <ActionButton type="button" onClick={() => void unlink(task, blocker)}>
+              Unlink
             </ActionButton>
           </div>
+          {blocker.asksAt && (
+            <WaitAnswer task={task} linkId={linkId} prereqText={text} yes="It came through" openDrafts={openDrafts} />
+          )}
           {delay && (
             <form
               onSubmit={(event) => {
@@ -269,45 +277,6 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
             </form>
           )}
         </>
-      )}
-      {active && blocker.kind === "external" && (
-        <div className="choices">
-          <ActionButton
-            type="button"
-            onClick={() =>
-              void on(
-                task,
-                { type: blocker.satisfied ? "reopen_condition" : "resolve_condition", conditionId },
-                blocker.satisfied ? `Wait for ${text} again` : `Stop waiting for ${text}`,
-              )
-            }
-          >
-            {blocker.satisfied ? "Wait again" : `Got ${text}`}
-          </ActionButton>
-          {!blocker.satisfied && (
-            <form
-              className="inline"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!checkin) return;
-                setCheckin(null);
-                void on(checkin.base, { type: "set_checkin", conditionId, checkin: checkin.value }, `Change when to ask about ${text}`);
-              }}
-            >
-              <label>
-                Check in on
-                <input
-                  type="date"
-                  value={checkin?.value ?? savedCheckin}
-                  onChange={(event) => setCheckin({ base: checkin?.base ?? task, value: event.target.value })}
-                />
-              </label>
-              <ActionButton type="submit" disabled={checkin === null || checkin.value === savedCheckin}>
-                Save date
-              </ActionButton>
-            </form>
-          )}
-        </div>
       )}
     </li>
   );
@@ -324,7 +293,7 @@ function FollowUps({ task }: { task: Task }) {
       <ul>
         {waiting.map((other) => (
           <li key={other.id}>
-            <button type="button" className="text" onClick={() => open({ kind: "task", taskId: other.id })}>
+            <button type="button" className="link" onClick={() => open({ kind: "task", taskId: other.id })}>
               {other.text}
             </button>
           </li>
@@ -343,7 +312,7 @@ function History({ detail }: { detail: TaskDetail }) {
       <ol className="history" aria-label="History">
         {detail.history.map((event) => (
           <li key={event.seq}>
-            {historyLabel(event, board.planningDate)}
+            {historyLabel(event, board.planningDate, detail.topics)}
             <small>
               {instantLabel(event.at, board.settings.timeZone)}
               {event.source === "rule" && ", automatic"}
@@ -397,6 +366,7 @@ function Permanent({ detail: { task, history, backupsUntil } }: { detail: TaskDe
           busy={busy}
         >
           This deletes the task and its history from Horizon, and it cannot be undone.{" "}
+          {task.topic === task.text && "Its topic keeps the same name. "}
           {backupsUntil
             ? `Backups that still contain it are kept until ${instantLabel(backupsUntil, board.settings.timeZone)}. `
             : "No current backup contains it. "}

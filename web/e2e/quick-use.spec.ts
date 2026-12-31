@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openWaiting, queue, tab, test, typeDate } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, waiting, reminders, tab, test, typeDate } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -8,35 +8,33 @@ async function slow(page: Page, path: string) {
   });
 }
 
-test.describe("across midnight", () => {
-  test.use({ at: "2027-03-01T23:50:00Z" });
+test("a refused retry keeps what was typed", async ({ horizon, phone }) => {
+  const { id } = await horizon.topic("Office", "soon");
+  const page = await phone();
+  await openTopic(page, "Soon", "Office");
+  await horizon.stop();
+  await page.getByLabel("Add a task to Office").fill("Buy stamps");
+  await page.keyboard.press("Enter");
+  const unsaved = page.getByRole("list", { name: "Unsaved changes" });
+  await expect(unsaved).toContainText("Buy stamps");
 
-  test("a refused retry keeps what was typed", async ({ horizon, phone }) => {
-    const page = await phone();
-    await horizon.stop();
-    await page.getByLabel("Add a task to Today").fill("Buy stamps");
-    await page.keyboard.press("Enter");
-    const unsaved = page.getByRole("list", { name: "Unsaved changes" });
-    await expect(unsaved).toContainText("Buy stamps");
-
-    horizon.setClock("2027-03-02T00:10:00Z");
-    await horizon.start();
-    await unsaved.getByRole("button", { name: "Retry" }).tap();
-    await expect(unsaved).toContainText("Add “Buy stamps” to Today: That card is in the past.");
-    await unsaved.getByRole("button", { name: "Add to Today" }).tap();
-    await expect(unsaved).toHaveCount(0);
-    await expect(list(page, "Today", "To do")).toHaveText([/Buy stamps/]);
-  });
+  await horizon.start();
+  await horizon.act({ type: "archive_topic", topicId: id, rev: 1 });
+  await unsaved.getByRole("button", { name: "Retry" }).tap();
+  await unsaved.getByRole("button", { name: "Add to Next" }).tap();
+  await expect(unsaved).toHaveCount(0);
+  await tab(page, "Next").tap();
+  await expect(list(page, "Next", "To do")).toHaveText([/Buy stamps/]);
 });
 
 test.describe("a birthday answered late", () => {
   test.use({ at: "2027-01-02T20:00:00Z" });
 
   test("still reminds next year", async ({ horizon, phone }) => {
-    await horizon.act({ type: "save_birthday", name: "Sam Example", month: 1, day: 2 });
+    await horizon.act({ type: "save_annual", name: "Sam Birthday", month: 1, day: 2 });
     const page = await phone();
     await horizon.stop();
-    await page.getByRole("checkbox", { name: "Contacted: Sam Example" }).tap();
+    await page.getByRole("checkbox", { name: "Done: Sam Birthday is today" }).tap();
     const unsaved = page.getByRole("list", { name: "Unsaved changes" });
     await expect(unsaved).toBeVisible();
     horizon.setClock("2027-01-03T09:00:00Z");
@@ -45,12 +43,12 @@ test.describe("a birthday answered late", () => {
     await expect(unsaved).toHaveCount(0);
     horizon.setClock("2027-12-31T09:00:00Z");
     await page.reload();
-    await expect(page.getByRole("region", { name: "Birthdays" })).toContainText("Sam Example");
+    await expect(reminders(page, "Yearly dates")).toContainText("Sam Birthday");
   });
 });
 
 test("a refused follow-up keeps its form", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addToday("Alpha");
+  const [id = ""] = await horizon.addNow("Alpha");
   const page = await desktop();
   await menu(page, "Alpha", "Add a follow-up task…");
   await page.getByLabel("Follow-up task").fill("Bravo");
@@ -61,22 +59,22 @@ test("a refused follow-up keeps its form", async ({ horizon, desktop }) => {
 });
 
 test("quick changes to one task are not mistaken for another device's", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addToday("Alpha");
+  const [id = ""] = await horizon.addNow("Alpha");
   const page = await desktop();
   await slow(page, "**/api/board");
   await menu(page, "Alpha", "Highlight");
-  await menu(page, "Alpha", "Tomorrow");
+  await menu(page, "Alpha", "Soon");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await tab(page, "Tomorrow").click();
-  await expect(list(page, "Tomorrow", "To do")).toHaveText([/Alpha \(high priority\)/]);
-  expect((await horizon.task(id)).task).toMatchObject({ circled: true, card: { period: "2027-03-04" } });
+  await tab(page, "Soon").click();
+  await expect(list(page, "Soon", "To do")).toHaveText([/Alpha \(high priority\)/]);
+  expect((await horizon.task(id)).task).toMatchObject({ circled: true, home: { kind: "soon" } });
 });
 
 test("two outdated changes each get their question", async ({ horizon, desktop }) => {
-  const ids = await horizon.addToday("Alpha", "Bravo");
+  const ids = await horizon.addNow("Alpha", "Bravo");
   const page = await desktop();
   for (const id of ids) {
-    await horizon.act({ type: "edit", taskId: id, rev: (await horizon.task(id)).task.rev, project: "Errands" });
+    await horizon.act({ type: "edit", taskId: id, rev: (await horizon.task(id)).task.rev, note: "By the door" });
   }
   await slow(page, "**/api/actions");
   await menu(page, "Alpha", "Highlight");
@@ -86,42 +84,28 @@ test("two outdated changes each get their question", async ({ horizon, desktop }
     await expect(question.getByText(`Highlight “${name}”`)).toBeVisible();
     await question.getByRole("button", { name: "Apply my change" }).click();
   }
-  await expect(card(page, "Today").getByText("(high priority)")).toHaveCount(2);
+  await expect(card(page, "Next").getByText("(high priority)")).toHaveCount(2);
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeEnabled();
 });
 
-test("a typed check-in date is saved once, when it is complete", async ({ horizon, desktop }) => {
-  const [id = ""] = await horizon.addToday("Alpha");
-  await horizon.act({
-    type: "add_condition",
-    taskId: id,
-    rev: (await horizon.task(id)).task.rev,
-    text: "the estimate",
-    checkin: "2099-03-05",
-  });
+test("a typed date to ask again is saved once, when it is complete", async ({ horizon, desktop }) => {
+  const [alpha = ""] = await horizon.addNow("Alpha");
+  const bravo = await horizon.act({ type: "create", text: "Bravo", prereqId: alpha, delay: { kind: "days", n: 5 } });
+  await horizon.act({ type: "complete", taskId: alpha, rev: await horizon.rev(alpha) });
   const page = await desktop();
-  await openWaiting(page, "Today");
-  const dialog = await details(page, "Alpha");
-  await dialog.getByLabel("Check in on").focus();
+  await tab(page, "Soon").click();
+  const dialog = await details(page, "Bravo");
+  await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
+  await dialog.getByLabel("Ask again on").focus();
+  const before = (await horizon.task(bravo)).history.length;
   await typeDate(page, "12", "24", "2098");
   await page.keyboard.press("Enter");
-  await expect(dialog.getByText("Changed a check-in")).toHaveCount(1);
-  expect((await horizon.task(id)).task.blockers?.[0]?.checkin).toBe("2098-12-24");
-});
-
-test("a typed date opens the week that holds it", async ({ desktop }) => {
-  const page = await desktop();
-  await tab(page, "Week").click();
-  const input = page.getByLabel("Go to date from Week");
-  await input.focus();
-  await typeDate(page, "12", "24", "2098");
-  await page.keyboard.press("Enter");
-  await expect(input).toHaveValue("2098-12-22");
-  await expect(card(page, "Week of Dec 22")).toBeVisible();
+  await expect.poll(async () => (await horizon.task(bravo)).task.blockers?.[0]?.asksAt).toContain("2098-12-24");
+  expect((await horizon.task(bravo)).history).toHaveLength(before + 1);
 });
 
 test("the keyboard keeps its place", async ({ horizon, desktop }) => {
-  await horizon.addToday("Alpha", "Bravo");
+  await horizon.addNow("Alpha", "Bravo");
   const page = await desktop();
   const alpha = page.getByRole("button", { name: "Alpha", exact: true });
   await alpha.focus();
@@ -138,31 +122,33 @@ test("the keyboard keeps its place", async ({ horizon, desktop }) => {
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Remove", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(card(page, "Today").getByRole("heading", { name: "Today" })).toBeFocused();
+  await expect(tab(page, "Next")).toBeFocused();
 });
 
 test("saving one setting keeps another device's change to a different one", async ({ horizon, desktop }) => {
   const page = await desktop();
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByLabel("Days before a birthday to remind me").fill("5");
-  await horizon.act({ type: "settings", settings: { weekDays: 10 } });
+  await page.getByLabel("Days before a yearly date to remind me").fill("5");
+  await horizon.act({ type: "settings", settings: { dueSoonDays: 10 } });
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("status")).toContainText("Settings saved");
-  expect((await horizon.board()).settings).toMatchObject({ weekDays: 10, birthdayLead: 5 });
+  expect((await horizon.board()).settings).toMatchObject({ dueSoonDays: 10, annualNotice: 5 });
 });
 
 test("tasks ticked off in quick succession are all completed", async ({ horizon, phone }) => {
-  const [alpha = ""] = await horizon.addToday("Alpha", "Bravo");
-  await horizon.act({ type: "create", text: "Charlie", card: (await horizon.board()).cards[0].card, prereqId: alpha });
+  const [alpha = ""] = await horizon.addNow("Alpha", "Bravo");
+  await horizon.act({ type: "create", text: "Charlie", prereqId: alpha });
   const page = await phone();
   await slow(page, "**/api/actions");
   await slow(page, "**/api/board");
   await page.getByRole("checkbox", { name: "Complete Alpha" }).tap();
   await page.getByRole("checkbox", { name: "Complete Bravo" }).tap();
   // Completing Alpha changes Charlie too, which is still this page's own doing.
-  await queue(page, "Today", "Alpha");
+  await waiting(page, "Soon");
   await menu(page, "Charlie", "Highlight");
-  await expect(list(page, "Today", "Completed")).toHaveCount(2);
-  await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/);
+  // Every save before it is slowed too.
+  await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/, { timeout: 15_000 });
+  await tab(page, "Next").tap();
+  await expect(list(page, "Next", "Completed")).toHaveCount(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

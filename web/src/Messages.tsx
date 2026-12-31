@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { ActionButton } from "./ActionButton.tsx";
-import { restoreFocus, rowControls } from "./focus.ts";
+import { restoreFocus, rowControls, topName } from "./focus.ts";
 import { usePlanner } from "./usePlanner.ts";
 
 const NOTICE_MS = 10_000;
@@ -18,8 +18,7 @@ export function Messages() {
 }
 
 function Connection() {
-  const { board, offline, unsaved, refresh, retry, discard } = usePlanner();
-  const today = board.cards[0].card;
+  const { offline, unsaved, refresh, retry, discard } = usePlanner();
   if (!offline && unsaved.length === 0) return null;
   return (
     <aside className="connection" role="alert">
@@ -51,12 +50,12 @@ function Connection() {
                       void retry({
                         id: item.id,
                         made: item.made,
-                        label: `Add “${item.command.text}” to Today`,
-                        command: { type: "create", text: item.command.text, card: today },
+                        label: `Add “${item.command.text}” to Next`,
+                        command: { type: "create", text: item.command.text, home: { kind: "now" } },
                       })
                     }
                   >
-                    Add to Today
+                    Add to Next
                   </ActionButton>
                 )}{" "}
                 <ActionButton type="button" onClick={() => discard(item)}>
@@ -90,24 +89,25 @@ function Toast() {
     };
   }, [waiting]);
 
+  // As state, this takes effect together with the board that brings the task back.
+  const [closed, setClosed] = useState<{ taskId?: string } | null>(null);
+  const [answering, setAnswering] = useState(false);
   const close = async (after?: () => Promise<unknown>) => {
+    setAnswering(true);
     notify(null);
     await after?.();
+    setAnswering(false);
     setClosed({ taskId: notice?.taskId });
   };
 
-  // As state, this takes effect together with the board that brings the task back.
-  const [closed, setClosed] = useState<{ taskId?: string } | null>(null);
-  useEffect(() => {
+  // A layout effect asks before the general recovery of focus does.
+  useLayoutEffect(() => {
     if (!closed) return;
-    restoreFocus(() => [
-      ...(closed.taskId ? rowControls(closed.taskId) : []),
-      document.querySelector<HTMLElement>("dialog h2") ?? document.querySelector<HTMLElement>(".card.active h2"),
-    ]);
+    restoreFocus(() => [...(closed.taskId ? rowControls(closed.taskId) : []), topName()]);
   }, [closed]);
 
   return (
-    <div className="toast" role="status">
+    <div className="toast" role="status" data-answering={answering || undefined}>
       {slow && waiting && (
         <div>
           <span>Saving… {saving.map((item) => item.label).join("; ")}</span>

@@ -80,20 +80,13 @@ func TestListensOnlyOnThisMachine(t *testing.T) {
 }
 
 func TestParsePlace(t *testing.T) {
-	const wednesday = planner.Date("2027-03-03")
-	for given, want := range map[string]planner.Card{
-		"errands=today":      {Kind: planner.Day, Period: "2027-03-03"},
-		"errands=this-week":  {Kind: planner.Week, Period: "2027-03-01"},
-		"errands=this-month": {Kind: planner.Month, Period: "2027-03-01"},
-		"errands=someday":    {Kind: planner.Someday},
-		"errands=2027-04-09": {Kind: planner.Day, Period: "2027-04-09"},
-	} {
-		if list, card, err := parsePlace(given, wednesday); err != nil || list != "errands" || card != want {
-			t.Errorf("%s: %q, %+v, %v", given, list, card, err)
+	for given, want := range map[string]planner.HomeKind{"errands=soon": planner.Soon, "errands=eventually": planner.Eventually} {
+		if list, home, err := parsePlace(given); err != nil || list != "errands" || home != want {
+			t.Errorf("%s: %q, %q, %v", given, list, home, err)
 		}
 	}
-	for _, bad := range []string{"errands", "=today", "errands=soon", "errands=2027-02-30", "errands=2027-03-02"} {
-		if _, _, err := parsePlace(bad, wednesday); err == nil {
+	for _, bad := range []string{"errands", "=soon", "errands=now", "errands=topic", "errands=someday"} {
+		if _, _, err := parsePlace(bad); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}
 	}
@@ -127,7 +120,7 @@ func TestRestoreCommandRecoversABackup(t *testing.T) {
 	original := filepath.Join(home, "original")
 	s := openStore(t, original)
 	text := "Water the plants"
-	if _, err := s.Do(planner.Command{ID: "action-create", Type: "create", Text: &text, Card: &planner.Card{Kind: planner.Someday}}); err != nil {
+	if _, err := s.Do(planner.Command{ID: "action-create", Type: "create", Text: &text, Home: &planner.Home{Kind: planner.Eventually}}); err != nil {
 		t.Fatal(err)
 	}
 	b, err := s.BackUp()
@@ -163,7 +156,7 @@ func TestImportCommandStopsThenAcceptsAnswers(t *testing.T) {
 	if store.HasPlanner(to) {
 		t.Fatal("a stopped import activated a planner")
 	}
-	out, err = program(home, "import", "--from", from, "--to", to, "--place", "example-project=someday").CombinedOutput()
+	out, err = program(home, "import", "--from", from, "--to", to, "--place", "example-project=eventually").CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "1 tasks") {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -172,7 +165,7 @@ func TestImportCommandStopsThenAcceptsAnswers(t *testing.T) {
 	}
 }
 
-// writePythonPlanner makes a fictional planner with one task that has no card,
+// writePythonPlanner makes a fictional planner with one task in a project list,
 // from the Python planner's own schema and example configuration.
 func writePythonPlanner(t *testing.T, dir string) {
 	t.Helper()

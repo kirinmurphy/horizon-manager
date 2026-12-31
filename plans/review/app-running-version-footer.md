@@ -1,6 +1,6 @@
 ---
 id: 7j678juq
-next_action: The version footer is reviewed and its pull request (7) passed every check; run /plan-review to give or decline your approval.
+next_action: The version footer is approved and merged (pull request 7); run /plan-close to update the installed Horizon and finish the plan.
 blocked_by: []
 depends_on: [t4k9w2zb]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -292,6 +292,8 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 - Review: main's header change (948f271) merged in cleanly at 618662048ee26adff7215861937cbb7ddd86b019. A fresh-context validator read the whole merged result, including ce2f0f4 and 2c0e70d, and found nothing blocking or actionable
 - At 6186620: version check 13, web client 67, update script 29 (2 need the real launchctl), `internal/version` and `internal/httpapi` passed locally
 - GitHub's checks passed at 618662048ee26adff7215861937cbb7ddd86b019 on pull request 7: everything in `scripts/check.sh`, the version check, and the browser tests in WebKit
+
+- Approval: the owner answered the review of 618662048ee26adff7215861937cbb7ddd86b019 on 2026-12-31 with "i approve", after merging pull request 7 as 7258a60
 
 ### Result
 

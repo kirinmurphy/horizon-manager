@@ -272,3 +272,6 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] A stop request during a successful swap was logged as a failure — the result is now recorded, with a test
 - [x] Going back after the move left a gap for lost edits and an older program — rewritten as ordered steps
 - [x] Going back before the first change left a second planner that would start at login — its login item is now moved away
+- [x] Errors that could not reach the updater's log were lost under the login item — they now go to `errors.log`, with a test
+- [x] The steps for going back after the move never put the login item back — added, with a warning not to start it too early
+- [x] The example access rules failed their own test when the optional grant was left out — the guide says what to remove with it

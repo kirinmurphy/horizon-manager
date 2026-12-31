@@ -1,4 +1,4 @@
-import type { KeyboardEvent, PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import type { Level, ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
 import { blockerLabel, dueOf, homeKey, homeLabel, inTheWay, isActive, levelOf, neededLabel, topicsOf } from "./labels.ts";
@@ -9,8 +9,17 @@ import { levelsAt, stepTarget, taskRow } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
-/** One line of a list. Next also shows tasks that live elsewhere. */
-export function TaskRow({ task, list }: { task: Task; list: ListView }) {
+/** What a row adds when it stands for a link of an open task. */
+interface LinkParts {
+  /** Ends the row. */
+  end: ReactNode;
+  /** Goes below it. */
+  below?: ReactNode;
+}
+
+/** One line of a list. Next also shows tasks that live elsewhere. A link of an open task
+ * has nowhere to be dragged. */
+export function TaskRow({ task, list, link }: { task: Task; list: ListView; link?: LinkParts }) {
   const { board, now, busy, busyWith } = usePlanner();
   const saving = busyWith(task.id);
   const { open, popTopic, popLinked, drag, startDrag } = useNavigation();
@@ -62,7 +71,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
     const pressed = event.target as HTMLElement;
     const handle = pressed.closest(".grip") !== null;
     const control = pressed.closest("input, .press") !== null;
-    if (active && !waits && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
+    if (active && !waits && !link && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
   };
 
   const target = drag?.target;
@@ -78,7 +87,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
     <li ref={row} data-row={task.id}>
       <div
         className={classes.filter(Boolean).join(" ")}
-        data-task-id={active ? task.id : undefined}
+        data-task-id={active && !link ? task.id : undefined}
         data-level={level || undefined}
         data-ordered={list.order.includes(task.id) ? "" : undefined}
         onKeyDown={onKeyDown}
@@ -166,12 +175,14 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
             </div>
           )}
         </div>
-        {active && (
+        {link?.end}
+        {active && !link && (
           <span className="grip" aria-hidden="true">
             ⠿
           </span>
         )}
       </div>
+      {link?.below}
     </li>
   );
 }

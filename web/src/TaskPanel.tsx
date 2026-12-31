@@ -26,7 +26,14 @@ export function TaskPanel({ taskId, from, move = false }: { taskId: string; from
   const { open } = useNavigation();
   const { value: detail, missing } = useLoaded(() => api.task(taskId), taskId);
   const list = useCurrentList(from);
+  const actions = useTaskActions();
   const openDrafts = useRef(0);
+  // What takes the task elsewhere closes the panel, unless something typed in it is
+  // not saved yet.
+  const leave = (action: () => Promise<unknown>) => {
+    if (openDrafts.current === 0) open(null);
+    void action();
+  };
   // The browser returns focus to what opened it, unless the task moved in its list
   // meanwhile. A link to another list has that list's name take it.
   useLayoutEffect(() => {
@@ -40,17 +47,18 @@ export function TaskPanel({ taskId, from, move = false }: { taskId: string; from
       {detail && (
         <>
           {!missing && (
-            <div className="about">
-              <Placement task={detail.task} />
-              <Actions task={detail.task} list={list} move={move} openDrafts={openDrafts} />
-            </div>
+            <>
+              <About task={detail.task} list={list} move={move} leave={leave} />
+              <TaskLinks task={detail.task} openDrafts={openDrafts} />
+            </>
           )}
           <EditForm task={detail.task} gone={missing !== null} openDrafts={openDrafts} />
-          {!missing && (
-            <>
-              <TaskLinks task={detail.task} openDrafts={openDrafts} />
-              <TaskHistory detail={detail} />
-            </>
+          {!missing && <TaskHistory detail={detail} />}
+          {!missing && isActive(detail.task) && (
+            <button type="button" className="danger delete" onClick={() => leave(() => actions.remove(detail.task))}>
+              <Icon path={ICONS.bin} />
+              Delete Task
+            </button>
           )}
         </>
       )}
@@ -113,61 +121,61 @@ function Placement({ task }: { task: Task }) {
   );
 }
 
-/** The most used actions. Those that take the task elsewhere close the panel, unless
- * something typed in it is not saved yet. */
-function Actions({ task, list, move, openDrafts }: { task: Task; list: ListView | undefined; move: boolean; openDrafts: OpenDrafts }) {
+/** Where a task is, and the most used actions. */
+function About({ task, list, move, leave }: { task: Task; list: ListView | undefined; move: boolean; leave: (action: () => Promise<unknown>) => void }) {
   const { board, now, busyWith } = usePlanner();
-  const { open } = useNavigation();
   const actions = useTaskActions();
   const [moving, setMoving] = useState(move);
   const moveButton = useRef<HTMLButtonElement>(null);
-  if (task.status === "done") {
-    return (
-      <div className="choices">
-        <ActionButton type="button" onClick={() => void actions.on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
-          Reopen
-        </ActionButton>
-      </div>
-    );
-  }
-  if (task.status === "archived") {
-    return (
-      <div className="choices">
-        <ActionButton type="button" onClick={() => void actions.on(task, { type: "restore" }, `Restore “${task.text}”`)}>
-          Restore
-        </ActionButton>
-      </div>
-    );
-  }
-  const leave = (action: () => Promise<unknown>) => {
-    if (openDrafts.current === 0) open(null);
-    else setMoving(false);
-    void action();
-  };
+  const active = isActive(task);
   const levelOf = levelsAt(now, board.settings.timeZone);
   const step = (by: -1 | 1) => list && stepTarget(task.id, list, by, levelOf);
   const byDate = dateLevel(task.deadline, dateIn(now, board.settings.timeZone));
   return (
-    <>
-      <div className="actions">
-        <button ref={moveButton} type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>
-          Move <span aria-hidden="true">▾</span>
-        </button>
-        <LevelChoice level={task.level} saving={busyWith(task.id)} onChange={(level) => void actions.setLevel(task, level)} />
-        {list?.order.includes(task.id) && (
-          <StepButtons up={step(-1)} down={step(1)} onStep={(place) => void actions.place(task, list, place)} />
-        )}
-        <button type="button" className="icon danger" aria-label="Remove" title="Remove" onClick={() => leave(() => actions.remove(task))}>
-          <Icon path={ICONS.bin} />
-        </button>
+    <div className="about">
+      <div className="where">
+        <Placement task={task} />
+        {/* One takes the place of another, and its keyboard focus with it. */}
+        <div>
+          {active && (
+            <button ref={moveButton} type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>
+              Move <span aria-hidden="true">▾</span>
+            </button>
+          )}
+          {task.status === "done" && (
+            <ActionButton type="button" onClick={() => void actions.on(task, { type: "reopen" }, `Reopen “${task.text}”`)}>
+              Reopen
+            </ActionButton>
+          )}
+          {task.status === "archived" && (
+            <ActionButton type="button" onClick={() => void actions.on(task, { type: "restore" }, `Restore “${task.text}”`)}>
+              Restore
+            </ActionButton>
+          )}
+        </div>
       </div>
-      {byDate > task.level && <p className="muted">{LEVEL_NAMES[byDate]} today because of its deadline</p>}
-      {moving && (
+      {active && moving && (
         <Layer onClose={() => setMoving(false)} className="opened" opener={moveButton}>
-          <MoveList task={task} run={leave} />
+          <MoveList
+            task={task}
+            run={(action) => {
+              setMoving(false);
+              leave(action);
+            }}
+          />
         </Layer>
       )}
-    </>
+      {active && (
+        <div className="ranks">
+          <span aria-hidden="true">Priority</span>
+          <LevelChoice level={task.level} saving={busyWith(task.id)} onChange={(level) => void actions.setLevel(task, level)} />
+          {list?.order.includes(task.id) && (
+            <StepButtons up={step(-1)} down={step(1)} onStep={(place) => void actions.place(task, list, place)} />
+          )}
+        </div>
+      )}
+      {active && byDate > task.level && <p className="muted">{LEVEL_NAMES[byDate]} today because of its deadline</p>}
+    </div>
   );
 }
 

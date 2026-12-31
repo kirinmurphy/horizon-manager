@@ -457,13 +457,29 @@ test("the keyboard stays on a task that starts to wait", async ({ horizon, deskt
   const page = await desktop();
   await openTopic(page, "Soon", "Trip");
   await card(page, "Trip").getByRole("button", { name: "Alpha", exact: true }).press("Enter");
-  await page.getByRole("button", { name: "+ Wait for…" }).press("Enter");
+  await page.getByRole("button", { name: "Link to a task to do first" }).press("Enter");
   await page.getByRole("dialog").last().getByRole("button", { name: /^Charlie/ }).press("Enter");
   await page.getByRole("button", { name: "Link them" }).press("Enter");
-  await expect(page.getByRole("button", { name: "Open “Charlie”" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Waits for" }).getByRole("button", { name: "Charlie", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(await waiting(page, "Trip")).toHaveText([/Alpha.*Waits for Charlie/]);
   await expect(page.locator(`[data-row="${alpha}"] :focus`)).toHaveCount(1);
+});
+
+test("an empty topic starts with a plus that leads to its add box", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "soon");
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  const row = list(page, "Soon", "To do").filter({ hasText: "Trip" });
+  await expect(row.getByRole("img")).toHaveCount(0);
+  await row.getByRole("button", { name: "Add the first task to Trip" }).click();
+  await expect(card(page, "Trip").getByRole("textbox", { name: "Add a task to Trip" })).toBeFocused();
+  await page.keyboard.type("Pack the bags");
+  await page.keyboard.press("Enter");
+  await expect(list(page, "Trip", "To do")).toHaveText([/Pack the bags/]);
+  await page.keyboard.press("Escape");
+  await expect(row.getByRole("img", { name: "0 of 1 done" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Add the first task/ })).toHaveCount(0);
 });
 
 test("the badge of an archived topic is not a button", async ({ horizon, desktop }) => {
@@ -665,7 +681,7 @@ test("a follow-up joins the topic of the task before it", async ({ horizon, desk
   await horizon.topic("Home office", "soon", "Measure the room");
   const page = await desktop();
   await openTopic(page, "Soon", "Home office");
-  await act(page, "Measure the room", "+ Follow-up");
+  await act(page, "Measure the room", "Add a follow up task");
   await page.getByLabel("Follow-up task").fill("Order the desk");
   await page.getByRole("button", { name: "Add follow-up" }).click();
   await close(page.getByRole("dialog", { name: "Task" }));

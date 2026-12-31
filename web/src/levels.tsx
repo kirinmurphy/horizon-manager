@@ -19,7 +19,7 @@ export function LevelName({ level }: { level: Level }) {
 /** Chooses the level the owner gives a task. */
 export function LevelChoice({ level, saving, onChange }: { level: Level; saving: boolean; onChange: (level: Level) => void }) {
   return (
-    <div className="levels" role="group" aria-label="Level">
+    <div className="levels" role="group" aria-label="Priority">
       {([0, 1, 2] as const).map((each) => (
         <button
           key={each}

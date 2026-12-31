@@ -1,4 +1,4 @@
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { Home } from "./api.ts";
 import { homeKey } from "./labels.ts";
 import { usePlanner } from "./usePlanner.ts";
@@ -14,15 +14,23 @@ export function Capture({
   home,
   label,
   typed: { all, set },
+  ready = false,
   children,
 }: {
   home: Home;
   label: string;
   typed: Typed;
+  /** Takes the focus as it appears. */
+  ready?: boolean;
   children?: ReactNode;
 }) {
   const { act } = usePlanner();
   const key = homeKey(home);
+  const box = useRef<HTMLInputElement>(null);
+  // A dialog around it has given the focus to its first control by now.
+  useEffect(() => {
+    if (ready) box.current?.focus();
+  }, [ready]);
   const text = all[key] ?? "";
   const setText = (next: string) => set((now) => ({ ...now, [key]: next }));
   return (
@@ -40,6 +48,7 @@ export function Capture({
       }}
     >
       <input
+        ref={box}
         aria-label={`Add a task to ${label}`}
         placeholder={`Add to ${label}`}
         value={text}

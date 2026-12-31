@@ -2,6 +2,7 @@ import { useLayoutEffect } from "react";
 import { api, type ListView, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { openTab, restoreFocus, rowControls } from "./focus.ts";
+import { UNORDERED } from "./order.ts";
 import { TaskLists } from "./TaskLists.tsx";
 import { useLoaded } from "./usePlanner.ts";
 
@@ -26,5 +27,5 @@ export function LinkedPopup({ taskId, onClose }: { taskId: string; onClose: () =
 async function loadLinked(taskId: string): Promise<ListView> {
   const tasks = await api.linked(taskId);
   const being = (status: Task["status"]) => tasks.filter((task) => task.status === status);
-  return { home: { kind: "topic" }, rev: "", order: [], open: [], topics: [], annual: [], dueSoon: being("open"), waiting: being("waiting"), completed: being("done") };
+  return { ...UNORDERED, dueSoon: being("open"), waiting: being("waiting"), completed: being("done") };
 }

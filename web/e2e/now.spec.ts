@@ -405,21 +405,48 @@ test("the keyboard keeps its place in a task as what it used goes away", async (
   const page = await desktop();
   await tab(page, "Soon").click();
   const dialog = await panel(page, "Build the desk");
-  const wait = dialog.getByRole("button", { name: "Open “Order the desk”" });
-  await dialog.getByRole("button", { name: "Change the wait" }).press("Enter");
+  const wait = dialog.getByRole("list", { name: "Waits for" }).getByRole("listitem");
+  await dialog.getByRole("button", { name: /^(Change|Add) (the|a) wait for/ }).press("Enter");
   await dialog.getByRole("button", { name: "Save wait" }).press("Enter");
-  await expect(dialog.getByRole("button", { name: "Change the wait" })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: /^(Change|Add) (the|a) wait for/ })).toBeFocused();
   const came = dialog.getByRole("button", { name: "It came through" });
   // A button does nothing while the change before it is being saved.
   await expect(came).toBeEnabled();
   await came.press("Enter");
   await expect(came).toHaveCount(0);
-  await expect(wait).toBeFocused();
+  await expect(wait.locator(":focus")).toHaveCount(1);
   const stop = dialog.getByRole("button", { name: /^Unlink/ });
   await expect(stop).toBeEnabled();
   await stop.press("Enter");
   await expect(wait).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "+ Follow-up" })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Add a follow up task" })).toBeFocused();
+});
+
+test("the tasks a task is linked to are ordinary rows in its panel", async ({ horizon, desktop }) => {
+  const { tasks } = await horizon.topic("Desk", "soon", "Measure", "Order", "Build");
+  const [measure = "", order = "", build = ""] = tasks;
+  await horizon.act({ type: "link", taskId: order, rev: await horizon.rev(order), prereqId: measure });
+  await horizon.act({ type: "link", taskId: build, rev: await horizon.rev(build), prereqId: order });
+  const page = await desktop();
+  await openTopic(page, "Soon", "Desk");
+  const dialog = await panel(page, "Order");
+  const before = dialog.getByRole("list", { name: "Waits for" }).getByRole("listitem");
+  const after = dialog.getByRole("list", { name: "Waiting for this" }).getByRole("listitem");
+  await expect(before).toHaveText([/Measure.*Desk.*Unlink/]);
+  await expect(after).toHaveText([/Build.*Waits for Order.*Unlink/]);
+  // What waits cannot be done yet, here as in its list.
+  await expect(after.getByRole("checkbox")).toBeDisabled();
+
+  await before.getByRole("button", { name: "Measure", exact: true }).press("c");
+  await expect(before).toContainText("Priority");
+  await before.getByRole("checkbox").click();
+  await expect(before.getByRole("checkbox", { name: "Reopen Measure" })).toBeChecked();
+  await expect(dialog.getByText("To do in")).toBeVisible();
+
+  // The topic of a row opens in place of the panel.
+  await after.getByRole("button", { name: "Open the topic Desk" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card(page, "Desk")).toBeVisible();
 });
 
 test("the keyboard keeps its place as a task is reopened", async ({ horizon, desktop }) => {
@@ -434,7 +461,7 @@ test("the keyboard keeps its place as a task is reopened", async ({ horizon, des
 test("a task that must come first is an ordinary one, with a date of its own", async ({ horizon, desktop }) => {
   await horizon.addNow("Compare quotes");
   const page = await desktop();
-  await act(page, "Compare quotes", "+ Do first");
+  await act(page, "Compare quotes", "Add a task to do first");
   const form = page.getByRole("dialog");
   await form.getByLabel("Task to do first").fill("Get the second estimate");
   await form.getByRole("region", { name: "Links" }).getByLabel("Deadline").fill("2027-03-05");
@@ -442,7 +469,7 @@ test("a task that must come first is an ordinary one, with a date of its own", a
   await form.getByLabel("Make a topic for them").check();
   await form.getByLabel("Topic name").fill("New roof");
   await form.getByRole("button", { name: "Add task" }).click();
-  await expect(form.getByRole("button", { name: "Open “Get the second estimate”" })).toBeVisible();
+  await expect(form.getByRole("button", { name: "Get the second estimate", exact: true })).toBeVisible();
   await close(form);
   // The task that has to wait leaves Next, and the one before it shows there for its date.
   await expect(list(page, "Next", "To do")).toHaveText([/Get the second estimate\s*Due Friday\s*New roof/]);
@@ -597,7 +624,7 @@ test("a topic says a wait once, with the date before it", async ({ horizon, desk
   await expect(rows).toHaveText([/Get the visa\s*Due Mar 27, 2 weeks before Book flights.*Waits for Get photos/, /^\s*Book flights\s*Due Apr 10\s*Waits for Get the visa\s*⠿\s*$/]);
   // The names in the details lead to the task and to its place.
   const dialog = await panel(page, "Book flights");
-  await dialog.getByRole("button", { name: "Open “Get the visa”" }).click();
+  await dialog.getByRole("button", { name: "Get the visa", exact: true }).click();
   await expect(dialog.getByRole("textbox", { name: "Task" })).toHaveValue("Get the visa");
   await dialog.getByRole("button", { name: "Show in Trip" }).click();
   await expect(card(page, "Trip")).toBeVisible();
@@ -788,7 +815,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await history(task);
     await task.getByRole("button", { name: "Move", exact: true }).click();
     await task.getByRole("combobox", { name: "Move to" }).fill("e");
-    await task.getByRole("button", { name: "+ Wait for…" }).click();
+    await task.getByRole("button", { name: "Link to a task to do first" }).click();
     expect(await faint(), "a task").toEqual([]);
     await context.close();
   });

@@ -86,7 +86,7 @@ test("deleting a yearly date asks first", async ({ horizon, desktop }) => {
 test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha", "Bravo");
   const page = await desktop();
-  await act(page, "Alpha", "Remove");
+  await act(page, "Alpha", "Delete Task");
   // The removal moves focus first. No person reaches Undo before it has.
   await expect(tab(page, "Next")).toBeFocused();
   await page.getByRole("button", { name: "Undo" }).focus();

@@ -13,7 +13,7 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
 
   const onDesktop = await desktop();
   await expect(list(onDesktop, "Next", "To do")).toHaveText([/Measure the office \(Priority\)/]);
-  await act(onDesktop, "Measure the office", "+ Follow-up");
+  await act(onDesktop, "Measure the office", "Add a follow up task");
   await onDesktop.getByLabel("Follow-up task").fill("Order a desk");
   await expect(onDesktop.getByText("“Order a desk” waits for “Measure the office”")).toBeVisible();
   await onDesktop.getByRole("button", { name: "Add follow-up" }).click();
@@ -49,7 +49,7 @@ test("Undo right after completing or removing brings the task back", async ({ ho
   await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
   await expect(list(page, "Next", "To do")).toHaveText([/Water the plants/]);
 
-  await act(page, "Water the plants", "Remove");
+  await act(page, "Water the plants", "Delete Task");
   await expect(list(page, "Next", "To do")).toHaveCount(0);
   await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
   await expect(list(page, "Next", "To do")).toHaveText([/Water the plants/]);

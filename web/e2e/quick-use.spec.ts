@@ -50,7 +50,7 @@ test.describe("a birthday answered late", () => {
 test("a refused follow-up keeps its form", async ({ horizon, desktop }) => {
   const [id = ""] = await horizon.addNow("Alpha");
   const page = await desktop();
-  await act(page, "Alpha", "+ Follow-up");
+  await act(page, "Alpha", "Add a follow up task");
   await page.getByLabel("Follow-up task").fill("Bravo");
   await horizon.act({ type: "remove", taskId: id, rev: (await horizon.task(id)).task.rev });
   await page.getByRole("button", { name: "Add follow-up" }).click();
@@ -122,7 +122,7 @@ test("the keyboard keeps its place", async ({ horizon, desktop }) => {
 
   await page.getByRole("button", { name: "Bravo", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Remove", exact: true }).focus();
+  await page.getByRole("button", { name: "Delete Task", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(tab(page, "Next")).toBeFocused();
 });
@@ -217,9 +217,9 @@ test("Enter submits every form of a task, and Escape closes only that form", asy
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   const forms = [
     ["Move", dialog.getByRole("combobox", { name: "Move to" })],
-    ["+ Follow-up", dialog.getByLabel("Follow-up task")],
-    ["+ Do first", dialog.getByLabel("Task to do first")],
-    ["+ Wait for…", dialog.getByRole("searchbox")],
+    ["Add a follow up task", dialog.getByLabel("Follow-up task")],
+    ["Add a task to do first", dialog.getByLabel("Task to do first")],
+    ["Link to a task to do first", dialog.getByRole("searchbox")],
   ] as const;
   for (const [name, box] of forms) {
     await button(name).press("Enter");
@@ -230,8 +230,8 @@ test("Enter submits every form of a task, and Escape closes only that form", asy
     await expect(button(name)).toBeFocused();
   }
   // With the focus elsewhere in the task, the latest closes first.
-  await button("+ Follow-up").click();
-  await button("+ Do first").click();
+  await button("Add a follow up task").click();
+  await button("Add a task to do first").click();
   await dialog.getByRole("heading", { name: "Task", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(dialog.getByLabel("Task to do first")).toHaveCount(0);
@@ -239,11 +239,11 @@ test("Enter submits every form of a task, and Escape closes only that form", asy
 
   await dialog.getByLabel("Follow-up task").fill("Delta");
   await dialog.getByLabel("Follow-up task").press("Enter");
-  await expect(dialog.getByRole("button", { name: "Open “Delta”" })).toBeVisible();
-  await expect(button("+ Follow-up")).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Delta", exact: true })).toBeVisible();
+  await expect(button("Add a follow up task")).toBeFocused();
 
   // The search takes its first match once something is typed.
-  await button("+ Wait for…").press("Enter");
+  await button("Link to a task to do first").press("Enter");
   await expect(dialog.getByRole("button", { name: /^Bravo/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("searchbox")).toBeVisible();
@@ -253,7 +253,7 @@ test("Enter submits every form of a task, and Escape closes only that form", asy
   await expect(button("Link them")).toBeFocused();
   await dialog.getByLabel("How long").fill("2");
   await dialog.getByLabel("How long").press("Enter");
-  await expect(dialog).toContainText("Charlie, then a wait of 2 days");
+  await expect(dialog).toContainText("Then a wait of 2 days");
 
   await dialog.getByRole("button", { name: "Change the wait for “Charlie”" }).press("Enter");
   await dialog.getByLabel("How long").press("Escape");
@@ -261,7 +261,7 @@ test("Enter submits every form of a task, and Escape closes only that form", asy
   await dialog.getByRole("button", { name: "Change the wait for “Charlie”" }).press("Enter");
   await dialog.getByLabel("How long").fill("3");
   await dialog.getByLabel("How long").press("Enter");
-  await expect(dialog).toContainText("Charlie, then a wait of 3 days");
+  await expect(dialog).toContainText("Then a wait of 3 days");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   expect((await horizon.task(alpha)).task.status).toBe("waiting");
@@ -306,7 +306,7 @@ test("the question about waiting tasks is answered with the keyboard alone", asy
   const [old = ""] = await horizon.addNow("Old plan", "New plan");
   const desk = await horizon.act({ type: "create", text: "Order a desk", prereqId: old });
   const page = await desktop();
-  await act(page, "Old plan", "Remove");
+  await act(page, "Old plan", "Delete Task");
   const question = page.getByRole("dialog", { name: "Other tasks are waiting for this" });
   const instead = question.getByLabel("Wait for another task instead");
   const search = question.getByRole("searchbox");

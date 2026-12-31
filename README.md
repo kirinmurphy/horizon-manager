@@ -100,14 +100,15 @@ where you put it until you move it.
 | Reorder | Drag the dotted handle, or use the arrows in the task's panel | Drag the row, use the arrows in its panel, or press Alt+↑ and Alt+↓ on it |
 | Make it Priority or Urgent | The task's panel | The task's panel, or press `c` on the task to step through none, Priority and Urgent |
 | Move | **Move** in the task's panel, or drag the handle to a tab or a topic | Press `m` on the task, use **Move** in its panel, or drag the row to a tab or a topic |
-| Make one task wait for another | **+ Wait for…** in its panel | **+ Wait for…** in its panel, or drop it on the middle of the other task |
-| Add a task that comes after, or has to be done first | **+ Follow-up** or **+ Do first** in the task's panel | The same |
-| Unlink two tasks | The panel of either one | The panel of either one |
+| Make one task wait for another | **Link to a task to do first** in its panel | **Link to a task to do first** in its panel, or drop it on the middle of the other task |
+| Add a task that comes after, or has to be done first | **Add a follow up task** or **Add a task to do first** in the task's panel | The same |
+| Unlink two tasks | **Unlink** in the panel of either one | The same |
 
-**A task's panel** has its most used actions at the top, then its name, deadline and note, then the tasks it is linked
-to. **Move** lists every place the task can go: type to narrow them, or to name a new topic. History and Delete
-permanently are folded at the end. Moving or removing a task closes its panel, unless you typed something that is not
-saved yet. Completing, moving and removing all offer Undo.
+**A task's panel** has its most used actions at the top, then the tasks it is linked to, then its name, deadline and
+note. Linked tasks are rows like those of any list: check one off, or press it to open it. **Move** lists every place
+the task can go: type to narrow them, or to name a new topic. History and Delete permanently are folded below.
+**Delete Task**, at the end, puts the task in the Archive, where you can restore it. Moving or deleting a task closes
+its panel, unless you typed something that is not saved yet. Completing, moving and deleting all offer Undo.
 
 **Levels.** A task can be **Priority** or **Urgent**. You set that, and its date can too: a deadline tomorrow makes it
 Priority, and one that is today or overdue makes it Urgent. The higher of the two counts. Urgent tasks go first, then
@@ -119,12 +120,12 @@ adds a line; on a touch screen, Enter does. When Horizon asks before deleting, C
 
 Each list is one flat list: Urgent tasks, Priority tasks, the rest, each in your order, and what you completed there
 today. The Archive, behind the file cabinet at the top, holds everything completed earlier, by date, and the tasks you
-removed, which you can restore.
+deleted, which you can restore.
 
 **Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Next, Soon or Eventually,
 in the same order, so you can put it before or after any task without a level. **Add topic**, beside the box that adds
 tasks, makes one. Where a task has its checkbox, a topic has a ring that turns green as its tasks are done, and closes
-when all of them are.
+when all of them are. An empty topic has a plus there instead: press it to add the first task.
 
 Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list from their panels. You
 can also put one of them in Next: it is still one task, shown in both places, even when the topic is in Next too. When
@@ -280,7 +281,7 @@ tailscale serve --https=443 off
 - Notes are stored like task text: in the data directory, its backups and your exports.
 - History records what changed and when. It does not copy the text of tasks or notes, or the names of topics. It is
   kept until you clear it, for one task or for everything; clearing leaves tasks as they are.
-- **Delete permanently**, at the end of a task's panel, erases the task and its history. Deleting an archived topic erases its
+- **Delete permanently**, folded in a task's panel with its history, erases the task and its history. Deleting an archived topic erases its
   name and keeps its finished tasks. Copies can remain in backups for up to 30 days, in files you exported, and in
   `before-update-<time>/` and `failed-update-<time>/` after [an update that failed](#after-an-update-that-failed).
   After an import, they can also remain in `import-source/`, `import-report.json`, the original records that Horizon

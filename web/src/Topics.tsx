@@ -17,7 +17,7 @@ export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) 
   const { archive } = useTopicActions();
   const row = useKeptFocus<HTMLLIElement>(topic.id);
   const stateId = useId();
-  const state = stateOf(topic);
+  const all = topic.done + topic.toDo;
   const key = homeKey({ kind: "topic", topicId: topic.id });
   const target = drag?.target;
   const classes = [
@@ -29,20 +29,28 @@ export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) 
   // A finger scrolls the page, so it drags only by the handle.
   const onPointerDown = (event: PointerEvent) => {
     const pressed = event.target as HTMLElement;
-    const control = pressed.closest(".more, .archive") !== null;
+    const control = pressed.closest(".more, .archive, .fill") !== null;
     if (!busy && (pressed.closest(".grip") || (event.pointerType === "mouse" && !control))) startDrag(event, { row: { id: topic.id, topic }, list });
   };
   return (
     <li ref={row} data-row={topic.id}>
       <div className={classes.filter(Boolean).join(" ")} data-topic-id={topic.id} data-ordered="" data-drop-key={key} onPointerDown={onPointerDown}>
-        <Ring done={topic.done} all={topic.done + topic.toDo} />
+        {all > 0 ? (
+          <Ring done={topic.done} all={all} />
+        ) : (
+          <button type="button" className="check fill" aria-label={`Add the first task to ${topic.name}`} title="Add a task" onClick={() => showTopic(topic.list, topic.id, true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 4v16 M4 12h16" />
+            </svg>
+          </button>
+        )}
         <div className="body">
-          <button type="button" className="text" aria-label={topic.name} aria-describedby={state ? stateId : undefined} onClick={() => showTopic(topic.list, topic.id)}>
+          <button type="button" className="text" aria-label={topic.name} aria-describedby={isFinished(topic) ? stateId : undefined} onClick={() => showTopic(topic.list, topic.id)}>
             {topic.name}
-            {state && (
+            {isFinished(topic) && (
               <span id={stateId} className="state">
                 {" "}
-                {state}
+                All done
               </span>
             )}
           </button>
@@ -78,12 +86,6 @@ function Ring({ done, all }: { done: number; all: number }) {
 /** Whether every task of a topic is done, so that it can be put away. */
 export function isFinished(topic: TopicRow): boolean {
   return topic.toDo === 0 && topic.done > 0;
-}
-
-/** What a topic with nothing to do says about that. */
-function stateOf(topic: TopicRow): string | null {
-  if (isFinished(topic)) return "All done";
-  return topic.toDo === 0 ? "No tasks yet" : null;
 }
 
 /** Everything a topic can do without precise gestures. */

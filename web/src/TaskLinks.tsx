@@ -1,11 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import { api, type Blocker, type Delay, type Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { delayLabel, homeLabel, instantLabel, inTheWay, isActive, LIST_NAMES } from "./labels.ts";
 import { Layer } from "./Layer.tsx";
-import { useNavigation } from "./navigation.ts";
 import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
+import { UNORDERED } from "./order.ts";
 import { DelayFields, NO_DELAY, TaskPicker } from "./pickers.tsx";
+import { TaskRow } from "./TaskRow.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTaskActions } from "./useTaskActions.ts";
@@ -18,25 +19,32 @@ interface FormProps {
 }
 
 /** The forms that link a task to another, by the button that opens each. */
-const FORMS = { "+ Follow-up": FollowUp, "+ Do first": AddBefore, "+ Wait for…": WaitForTask };
+const FORMS = { "Add a follow up task": FollowUp, "Add a task to do first": AddBefore, "Link to a task to do first": WaitForTask };
 
 /** What a task waits for and what waits for it, with what adds to either. */
 export function TaskLinks({ task, openDrafts }: { task: Task; openDrafts: OpenDrafts }) {
   // More than one can be open, so that opening another drops nothing typed.
   const [opened, setOpened] = useState<string[]>([]);
-  const { value: tasks } = useLoaded(api.tasks, "tasks");
-  const behind = tasks?.filter(({ id }) => task.dependents?.includes(id)) ?? [];
+  const { value: linked } = useLoaded(() => api.linked(task.id), task.id);
+  const behind = linked?.filter(({ id }) => task.dependents?.includes(id)) ?? [];
+  const ahead = linked ? (task.blockers ?? []) : [];
   const active = isActive(task);
   const close = (name: string) => setOpened((names) => names.filter((other) => other !== name));
-  if (!active && opened.length + behind.length + (task.blockers?.length ?? 0) === 0) return null;
+  if (!active && opened.length + behind.length + ahead.length === 0) return null;
   return (
-    <section className="panel" aria-label="Links">
-      {task.blockers && task.blockers.length > 0 && (
+    <section className="panel links" aria-label="Links">
+      {ahead.length > 0 && (
         <>
           <h3>Waits for</h3>
-          <ul>
-            {task.blockers.map((blocker) => (
-              <BlockerItem key={blocker.linkId} task={task} blocker={blocker} openDrafts={openDrafts} />
+          <ul className="tasks" aria-label="Waits for">
+            {ahead.map((blocker) => (
+              <Ahead
+                key={blocker.linkId}
+                task={task}
+                blocker={blocker}
+                prereq={linked?.find(({ id }) => id === blocker.prereqId)}
+                openDrafts={openDrafts}
+              />
             ))}
           </ul>
         </>
@@ -44,67 +52,56 @@ export function TaskLinks({ task, openDrafts }: { task: Task; openDrafts: OpenDr
       {behind.length > 0 && (
         <>
           <h3>Waiting for this</h3>
-          <ul>
+          <ul className="tasks" aria-label="Waiting for this">
             {behind.map((next) => (
-              <BehindItem key={next.id} task={task} next={next} />
+              <Behind key={next.id} task={task} next={next} />
             ))}
           </ul>
         </>
       )}
-      {active && (
-        <div className="choices">
-          {Object.keys(FORMS).map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-expanded={opened.includes(name)}
-              onClick={() => (opened.includes(name) ? close(name) : setOpened([...opened, name]))}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-      {Object.entries(FORMS).map(
-        ([name, Form]) =>
-          opened.includes(name) && (
-            <Layer key={name} onClose={() => close(name)} className="opened">
+      {Object.entries(FORMS).map(([name, Form]) => (
+        <Fragment key={name}>
+          {active && (
+            <div className="adds">
+              <button
+                type="button"
+                className="link"
+                aria-expanded={opened.includes(name)}
+                onClick={() => (opened.includes(name) ? close(name) : setOpened([...opened, name]))}
+              >
+                {name}
+              </button>
+            </div>
+          )}
+          {opened.includes(name) && (
+            <Layer onClose={() => close(name)} className="opened">
               <Form task={task} openDrafts={openDrafts} onClose={() => close(name)} />
             </Layer>
-          ),
-      )}
+          )}
+        </Fragment>
+      ))}
     </section>
   );
 }
 
 /** A task that waits for this one. */
-function BehindItem({ task, next }: { task: Task; next: Task }) {
-  const { open } = useNavigation();
+function Behind({ task, next }: { task: Task; next: Task }) {
   const link = inTheWay(next).find(({ prereqId }) => prereqId === task.id);
-  return (
-    <li className="line">
-      <span>
-        <button type="button" className="link" aria-label={`Open “${next.text}”`} onClick={() => open({ kind: "task", taskId: next.id })}>
-          {next.text}
-        </button>
-      </span>
-      {isActive(task) && link && <Unlink next={next} blocker={link} />}
-    </li>
-  );
+  return <TaskRow task={next} list={UNORDERED} link={{ end: isActive(task) && link && <Unlink next={next} blocker={link} /> }} />;
 }
 
 function Unlink({ next, blocker }: { next: Task; blocker: Blocker }) {
   const { unlink } = useTaskActions();
   return (
-    <ActionButton type="button" aria-label={`Unlink “${next.text}” from “${blocker.text}”`} onClick={() => void unlink(next, blocker)}>
+    <ActionButton type="button" className="unlink" aria-label={`Unlink “${next.text}” from “${blocker.text}”`} onClick={() => void unlink(next, blocker)}>
       Unlink
     </ActionButton>
   );
 }
 
-function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Blocker; openDrafts: OpenDrafts }) {
+/** A task that this one waits for, with the wait after it. */
+function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blocker; prereq: Task | undefined; openDrafts: OpenDrafts }) {
   const { board } = usePlanner();
-  const { open } = useNavigation();
   const { on } = useTaskActions();
   // The draft keeps the version of the task it started from, so that a newer one is
   // never overwritten unseen.
@@ -113,34 +110,27 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
   const savedDelay = blocker.delay ?? NO_DELAY;
   // A draft counts only when it says something else than what is saved.
   useOpenDraft(delay !== null && delayLabel(delay.value) !== delayLabel(savedDelay), openDrafts);
-  const { linkId, prereqId, text } = blocker;
-  return (
-    <li>
-      <span className={blocker.satisfied ? "met" : ""}>
-        {blocker.asks && "Did "}
-        <button type="button" className="link" aria-label={`Open “${text}”`} onClick={() => open({ kind: "task", taskId: prereqId })}>
-          {text}
-        </button>
-        {blocker.asks
-          ? " come through?"
-          : blocker.asksAt
-            ? ` is done. Horizon asks ${instantLabel(blocker.asksAt, board.settings.timeZone)}`
-            : savedDelay.n > 0 && `, then a wait of ${delayLabel(savedDelay)}`}
-        {blocker.satisfied && " (done)"}
-      </span>
-      {active && (
-        <div className="choices">
+  // A new link can be here before the task it leads to.
+  if (!prereq) return null;
+  const { linkId, text } = blocker;
+  const change = savedDelay.n > 0 ? "Change the wait" : "Add a wait";
+  const wait = waitLabel(blocker, board.settings.timeZone);
+  const below = (
+    <div className="below">
+      <p>
+        {wait && <span>{wait}</span>}
+        {active && (
           <button
             type="button"
-            aria-label={`Change the wait for “${text}”`}
+            className="link"
+            aria-label={`${change} for “${text}”`}
             aria-expanded={delay !== null}
             onClick={() => setDelay(delay ? null : { base: task, value: savedDelay })}
           >
-            Change
+            {change}
           </button>
-          <Unlink next={task} blocker={blocker} />
-        </div>
-      )}
+        )}
+      </p>
       {blocker.asksAt && (
         <WaitAnswer task={task} linkId={linkId} prereqText={text} yes="It came through" openDrafts={openDrafts} />
       )}
@@ -160,8 +150,17 @@ function BlockerItem({ task, blocker, openDrafts }: { task: Task; blocker: Block
           </form>
         </Layer>
       )}
-    </li>
+    </div>
   );
+  return <TaskRow task={prereq} list={UNORDERED} link={{ end: active && <Unlink next={task} blocker={blocker} />, below }} />;
+}
+
+/** The wait after a task that comes first, if there is one. */
+function waitLabel({ delay = NO_DELAY, satisfied, asks, asksAt }: Blocker, zone: string): string | null {
+  if (satisfied) return delay.n > 0 ? `The wait of ${delayLabel(delay)} is over` : null;
+  if (asks) return "Did it come through?";
+  if (asksAt) return `Horizon asks ${instantLabel(asksAt, zone)}`;
+  return delay.n > 0 ? `Then a wait of ${delayLabel(delay)}` : null;
 }
 
 function FollowUp({ task, openDrafts, onClose }: FormProps) {

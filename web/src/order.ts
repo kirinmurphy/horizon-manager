@@ -1,6 +1,19 @@
 import type { Annual, Level, ListView, Task, TopicRow } from "./api.ts";
 import { dateIn, dateLevel, levelOf } from "./labels.ts";
 
+/** Tasks shown together from whatever lists they are in, with no order to change. */
+export const UNORDERED: ListView = {
+  home: { kind: "topic" },
+  rev: "",
+  order: [],
+  open: [],
+  topics: [],
+  annual: [],
+  dueSoon: [],
+  waiting: [],
+  completed: [],
+};
+
 /** One line of a list's order: a task, a topic, or a yearly date in Next. */
 export type Row =
   | { id: string; task: Task; topic?: undefined; annual?: undefined }

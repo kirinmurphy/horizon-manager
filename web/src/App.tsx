@@ -65,6 +65,7 @@ function Planner({ board }: { board: Board }) {
   const annualActions = useAnnualActions();
   const [active, setActive] = useState<Tab>("now");
   const [topicId, setTopicId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const topic = topicsOf(board).find(({ id }) => id === topicId) ?? null;
   const shownTopic = useRef<string | null>(null);
   const [linkedId, setLinkedId] = useState<string | null>(null);
@@ -124,7 +125,8 @@ function Planner({ board }: { board: Board }) {
   }, [shownId]);
 
   // One of the two is open at a time.
-  const popTopic = (id: string | null) => {
+  const popTopic = (id: string | null, toAdd = false) => {
+    setAdding(toAdd);
     setLinkedId(null);
     setTopicId(id);
   };
@@ -137,9 +139,9 @@ function Planner({ board }: { board: Board }) {
     setActive(tab);
     window.scrollTo({ top: 0 });
   };
-  const showTopic = (list: Tab, id: string) => {
+  const showTopic = (list: Tab, id: string, toAdd = false) => {
     if (list !== active) show(list);
-    popTopic(id);
+    popTopic(id, toAdd);
   };
 
   const showHome = (home: Home) => {
@@ -160,7 +162,11 @@ function Planner({ board }: { board: Board }) {
     opener,
     showHome,
     showTopic,
-    popTopic,
+    // A row in the panel of a task leads here too, and the panel would cover it.
+    popTopic: (id) => {
+      open(null);
+      popTopic(id);
+    },
     popLinked,
     drag: dragging && { id: dragging.dragged.row.id, target: dragging.target },
     startDrag: start,
@@ -228,7 +234,7 @@ function Planner({ board }: { board: Board }) {
       </main>
       <VersionFooter />
       {top ? createPortal(carried, top) : carried}
-      {topic && <TopicPopup key={topic.id} topic={topic} typed={drafts} onClose={() => setTopicId(null)} />}
+      {topic && <TopicPopup key={topic.id} topic={topic} adding={adding} typed={drafts} onClose={() => setTopicId(null)} />}
       {linkedId && <LinkedPopup key={linkedId} taskId={linkedId} onClose={() => setLinkedId(null)} />}
       {overlay && <OverlayDialog overlay={overlay} onClose={() => open(null)} />}
       {question && <QuestionDialog question={question} />}

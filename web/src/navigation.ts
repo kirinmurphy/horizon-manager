@@ -19,8 +19,9 @@ export interface Navigation {
   opener: () => (overlay: Overlay | null) => void;
   /** Brings a list or a topic in use on screen. */
   showHome: (home: Home) => void;
-  /** Opens a topic over its list. It may be too new for the board at hand. */
-  showTopic: (list: ListKind, id: string) => void;
+  /** Opens a topic over its list, ready to add a task to it when `adding`. It may be
+   * too new for the board at hand. */
+  showTopic: (list: ListKind, id: string, adding?: boolean) => void;
   /** Opens a topic over whatever list is on screen. */
   popTopic: (id: string) => void;
   /** Opens a task with all it is linked to, over whatever list is on screen. */

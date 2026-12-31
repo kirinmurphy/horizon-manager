@@ -24,7 +24,7 @@ test("a wait is not changed over a newer version the page has loaded", async ({ 
   const page = await desktop();
   await tab(page, "Soon").click();
   const dialog = await panel(page, "Bravo");
-  await dialog.getByRole("button", { name: "Change the wait" }).click();
+  await dialog.getByRole("button", { name: /^(Change|Add) (the|a) wait for/ }).click();
   await dialog.getByLabel("How long").fill("3");
   await horizon.act({ type: "edit", taskId: second, rev: (await horizon.task(second)).task.rev, text: "Bravo from the phone" });
   await refresh(page);
@@ -61,7 +61,7 @@ test("a late save leaves the next dialog and its text open", async ({ horizon, d
   await horizon.addNow("Alpha", "Bravo");
   const page = await desktop();
   const release = await holdNextChange(page);
-  await act(page, "Alpha", "+ Follow-up");
+  await act(page, "Alpha", "Add a follow up task");
   await page.getByLabel("Follow-up task").fill("Charlie");
   await page.getByRole("button", { name: "Add follow-up" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
@@ -147,10 +147,10 @@ test("a late save leaves another form of the same task open", async ({ horizon, 
   await horizon.addNow("Alpha");
   const page = await desktop();
   const release = await holdNextChange(page);
-  const dialog = await act(page, "Alpha", "+ Follow-up");
+  const dialog = await act(page, "Alpha", "Add a follow up task");
   await dialog.getByLabel("Follow-up task").fill("Bravo");
   await dialog.getByRole("button", { name: "Add follow-up" }).click();
-  await dialog.getByRole("button", { name: "+ Do first" }).click();
+  await dialog.getByRole("button", { name: "Add a task to do first" }).click();
   await dialog.getByLabel("Task to do first").fill("Get the estimate");
   release();
   await expect(card(page, "Next").getByText("waiting for Alpha")).toHaveCount(1);
@@ -172,7 +172,7 @@ test("what is typed in a task stays as the task is moved, raised, ordered and re
   };
   await text.fill("Alpha, reworded");
   await dialog.getByLabel("Note").fill("By the door");
-  await dialog.getByRole("button", { name: "+ Follow-up" }).click();
+  await dialog.getByRole("button", { name: "Add a follow up task" }).click();
   await followUp.fill("Charlie");
 
   await dialog.getByRole("button", { name: "Move down" }).click();
@@ -186,7 +186,7 @@ test("what is typed in a task stays as the task is moved, raised, ordered and re
   await expect(dialog.getByRole("button", { name: "Show in Garden" })).toBeVisible();
   await expect(dialog.getByRole("listbox")).toHaveCount(0);
   await typed();
-  await dialog.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Delete Task" }).click();
   await expect(dialog).toContainText("Restore it to save your edit.");
   await expect(dialog).toContainText("Restore it to save this.");
   await expect(dialog.getByRole("button", { name: "Add follow-up" })).toBeDisabled();
@@ -198,20 +198,20 @@ test("what is typed in a task stays as the task is moved, raised, ordered and re
   await expect(page.getByRole("status").filter({ hasText: "Something else you typed for this task is not saved yet." })).toBeVisible();
   await followUp.press("Enter");
   await expect(followUp).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Open “Charlie”" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Charlie", exact: true })).toBeVisible();
   expect((await horizon.task(id)).task).toMatchObject({ text: "Alpha, reworded", note: "By the door", level: 2, topic: "Garden" });
 });
 
 test("a form that was opened and left empty does not keep the task open", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha");
   const page = await desktop();
-  const dialog = await act(page, "Alpha", "+ Follow-up");
+  const dialog = await act(page, "Alpha", "Add a follow up task");
   const text = dialog.getByRole("textbox", { name: "Task", exact: true });
   // Text that is as it was is nothing to save.
   await text.fill("Alpha 2");
   await text.fill("Alpha");
   await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Delete Task" }).click();
   await expect(dialog).toHaveCount(0);
 });
 
@@ -332,7 +332,7 @@ async function changingWait(horizon: Horizon, desktop: () => Promise<Page>) {
   const page = await desktop();
   await waiting(page, "Soon");
   const dialog = await panel(page, "Bravo");
-  await dialog.getByRole("button", { name: "Change the wait" }).click();
+  await dialog.getByRole("button", { name: /^(Change|Add) (the|a) wait for/ }).click();
   const savedDays = async () => (await horizon.task(id)).task.blockers?.[0]?.delay?.n;
   return { id, page, dialog, days: dialog.getByLabel("How long"), savedDays };
 }
@@ -407,7 +407,7 @@ test("a newer wait replaces one that was not saved", async ({ horizon, desktop }
   await days.fill("3");
   await dialog.getByRole("button", { name: "Save wait" }).click();
   await expect(unsavedList(page)).toBeVisible();
-  await dialog.getByRole("button", { name: "Change the wait" }).click();
+  await dialog.getByRole("button", { name: /^(Change|Add) (the|a) wait for/ }).click();
   await days.fill("5");
   await dialog.getByRole("button", { name: "Save wait" }).click();
   await expect(unsavedList(page)).toHaveCount(0);

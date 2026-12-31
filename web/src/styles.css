@@ -11,9 +11,10 @@
   --edge: light-dark(#b9c6d3, #45566a);
   --field: light-dark(#78879a, #7d8ea1);
   --accent: light-dark(#1b6e45, #7ed3a3);
-  --priority: light-dark(#cdeed9, #1f4d36);
-  --urgent: light-dark(#ffdcc7, #5c2f1b);
-  --alarm: light-dark(#a63a06, #ffa77a);
+  --priority: light-dark(#d3e6ea, #25424b);
+  --raised: light-dark(#3b7d8a, #7ab6c2);
+  --urgent: light-dark(#f1dedb, #4a353b);
+  --alarm: light-dark(#a04a42, #e3a096);
   --danger: light-dark(#a8261c, #ff9d92);
   --target: light-dark(#d6e6f7, #2a435c);
   --now: light-dark(#1b8050, #5cc48c);
@@ -736,6 +737,22 @@ dialog .toast {
   stroke: var(--now);
 }
 
+/* The same place, for a topic that has nothing to show there yet. */
+button.fill {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.fill svg {
+  width: 1.55rem;
+  height: 1.55rem;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+
 [data-level="1"] {
   background: var(--priority);
 }
@@ -745,7 +762,7 @@ dialog .toast {
 }
 
 .task[data-level="1"] {
-  box-shadow: inset 4px 0 var(--accent);
+  box-shadow: inset 4px 0 var(--raised);
 }
 
 .task[data-level="2"] {
@@ -772,8 +789,7 @@ dialog .toast {
   color: inherit;
 }
 
-.done .text,
-.met {
+.done .text {
   color: var(--faint);
   text-decoration: line-through;
 }
@@ -942,12 +958,12 @@ summary {
   border-bottom: 1px solid var(--rule);
 }
 
-dialog .panel li {
+dialog .panel :not(.tasks) > li {
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--rule);
 }
 
-dialog .panel li:last-child {
+dialog .panel :not(.tasks) > li:last-child {
   border-bottom: 0;
 }
 
@@ -1224,15 +1240,94 @@ dialog footer {
   margin-bottom: 0.75rem;
 }
 
-.actions {
+.where {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-block: 0.5rem;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
-.actions > .danger {
-  margin-inline-start: auto;
+.where > :last-child {
+  flex: none;
+}
+
+.ranks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-block: 0.6rem 0.4rem;
+}
+
+.ranks > span {
+  font-size: 0.85rem;
+}
+
+/* All of it fits on one line of a phone. */
+.ranks .levels button {
+  padding-inline: 0.5rem;
+}
+
+.ranks .steps {
+  gap: 0.2rem;
+}
+
+.ranks .steps .icon {
+  min-width: 2.3rem;
+}
+
+.links {
+  --gutter: 0.75rem;
+}
+
+.links h3 {
+  margin-bottom: 0.25rem;
+}
+
+.links .tasks + h3 {
+  margin-top: 1rem;
+}
+
+.links .task {
+  padding-inline-end: var(--gutter);
+}
+
+.unlink {
+  flex: none;
+  margin-inline-start: 0.4rem;
+  margin-block: 0.2rem;
+  padding-inline: 0.6rem;
+  font-size: 0.85rem;
+}
+
+/* What a link adds below its row, in line with the name. */
+.below {
+  padding: 0 var(--gutter) 0.5rem 2.9rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.task:has(+ .below) {
+  border-bottom: 0;
+}
+
+.below p {
+  margin-top: -0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.adds {
+  text-align: end;
+}
+
+.delete {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .steps {

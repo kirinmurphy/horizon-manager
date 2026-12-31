@@ -239,7 +239,7 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 - [x] The version check's step works on GitHub. — Verified by agent 2026-12-31 at 60af4c7: the step “Check that a changed program has a new version” on pull request 7 → passed, and printed “0.1.1 is the first numbered version.”
 - [x] The footer's browser tests pass in WebKit. — Verified by agent 2026-12-31 at 60af4c7: the job “Browser tests in WebKit” on pull request 7 → passed, with all 6 tests in `web/e2e/version.spec.ts`.
 
-- [ ] The footer reads quietly. In this branch's worktree, run `cd web && npm run build && cd .. && go build -o bin/ ./cmd/horizon && ./bin/horizon --port 8842 --data-dir <a new folder>`, open http://localhost:8842 and scroll to the end; a narrow window shows the phone layout. Expected: version and date, legible but not distracting. Needs a person: how it looks is a human judgment.
+- [x] The footer reads quietly, at the right and muted. — Confirmed by the user 2026-12-31 at 2c0e70d, from the test copy and screenshots on desktop and phone: "ok looks good".
 
 ## Post-merge checks
 
@@ -288,3 +288,4 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 - After the fixes of pass 1, at 60af4c7: browser 169, web client 54 and version check 13 passed
 - Validation: pass 1 at 32fc9d2 found no blocking and 3 actionable findings; clean on pass 2 at 60af4c7 (fresh-context subagents)
 - GitHub's checks passed at 60af4c7 on pull request 7: everything in `scripts/check.sh`, the version check, and the browser tests in WebKit
+- After validation, the owner asked for two style changes (ce2f0f4, 2c0e70d): the footer at the right, and fainter, with an exception in the readability test. Browser 169 passed locally at 2c0e70d; no validator has read these two commits

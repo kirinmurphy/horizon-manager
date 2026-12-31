@@ -1,6 +1,6 @@
 ---
 id: 7j678juq
-next_action: The version footer is approved and merged (pull request 7); run /plan-close to update the installed Horizon and finish the plan.
+next_action:
 blocked_by: []
 depends_on: [t4k9w2zb]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]

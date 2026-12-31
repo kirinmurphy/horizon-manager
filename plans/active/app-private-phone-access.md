@@ -285,3 +285,4 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] The phone shared its access rule with the laptop, so it could not be withdrawn alone — it has its own
 - [x] Two passages disagreed on what turning on HTTPS makes public — corrected
 - [x] The guide named the SSH key only after the clone that needs it — one clone command now carries the key and keeps it
+- [x] Comparing after a second failed update could show the first one's data, because an old copy was reused — the command now refuses an old copy, and the guide says to delete it

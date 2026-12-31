@@ -1,3 +1,5 @@
+import { css, type Sky } from "./sky.ts";
+
 /** Line drawings on a 24 by 24 grid. */
 export const ICONS = {
   close: "M6 6l12 12 M18 6 6 18",
@@ -17,11 +19,20 @@ export function Icon({ path }: { path: string }) {
   );
 }
 
-/** A sun that stands on the line below the header, its horizon. */
-export function Logo() {
+/** The sun or the moon on the line below the header, its horizon. What is not up yet
+ * is below the drawing, which cuts it off. */
+export function Logo({ sky }: { sky: Sky }) {
   return (
     <svg className="logo" viewBox="0 0 144 72" role="img" aria-label="Horizon">
-      <path d="M0 72a72 72 0 0 1 144 0z" />
+      {sky.sunUp > 0 && <circle className="sun" cx="72" cy={72 + 72 * (1 - sky.sunUp)} r="72" fill={css(sky.sun)} />}
+      {sky.moonUp > 0 && (
+        <g className="moon" transform={`translate(72 ${72 + 60 * (1 - sky.moonUp)})`}>
+          <circle r="60" />
+          <circle className="crater" cx="-24" cy="-26" r="12" />
+          <circle className="crater" cx="14" cy="-40" r="7" />
+          <circle className="crater" cx="22" cy="-14" r="10" />
+        </g>
+      )}
     </svg>
   );
 }

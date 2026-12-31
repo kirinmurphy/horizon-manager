@@ -351,7 +351,18 @@ form {
 .logo {
   display: block;
   height: 2rem;
-  fill: #d9822b;
+}
+
+.moon {
+  fill: #eef0f6;
+}
+
+.moon .crater {
+  fill: #cdd2e0;
+}
+
+.top :focus-visible {
+  outline-color: currentcolor;
 }
 
 .connection {

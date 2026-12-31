@@ -327,7 +327,7 @@ export class Installed {
  * Returns a function that defines a test with its own installed Horizon. Test
  * files run at the same time, so each brings its own ports, one for each test
  * that may run at once. HORIZON_TEST_PORTS gives others, such as 8811,8812, to
- * run parts of one file side by side.
+ * run parts of one file side by side. Set it for one file, never for check.sh.
  */
 export function scenarios(ownPorts, Kind = Installed) {
   const freePorts = process.env.HORIZON_TEST_PORTS?.split(",").map(Number) ?? ownPorts;

@@ -86,12 +86,13 @@ function signalGroup(child, signal) {
 
 /**
  * Runs a command in its own process group. Without `limit` it may take as long as
- * it needs. `evenIfStopped` is for finding out what an installation did.
+ * it needs. `evenIfStopped` is for finding out what an installation did, and
+ * `finish` for a step that must not be left half done.
  */
-async function run(command, args, { cwd = FOLDER, limit, env = childEnv, evenIfStopped = false } = {}) {
+async function run(command, args, { cwd = FOLDER, limit, env = childEnv, evenIfStopped = false, finish = false } = {}) {
   if (stopSignal && !evenIfStopped) throw failed(`Stopped by ${stopSignal}.`);
   const child = spawn(command, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "ignore"] });
-  running = child;
+  if (!finish) running = child;
   let out = "";
   child.stdout.on("data", (chunk) => (out = (out + chunk).slice(-1024 * 1024)));
   let timedOut = false;
@@ -335,7 +336,8 @@ async function advance(config) {
     if (!(await isAncestor(config, trusted, incoming))) throw blocked("main on GitHub was rewritten: it no longer contains the last version seen here. Nothing was installed.");
     if (!(await isAncestor(config, local, incoming))) throw blocked(`The clone ${config.clone} has commits that are not on GitHub's main. Nothing in it was changed.`);
     await git(config, "update-ref", TRACKING, incoming, trusted);
-    await git(config, "merge", "--quiet", "--ff-only", incoming);
+    const merged = await run("git", [...gitOptions, "merge", "--quiet", "--ff-only", incoming], { cwd: config.clone, limit: LIMITS.command, finish: true });
+    if (!merged.ok) throw blocked(`The clone ${config.clone} could not be brought to ${short(incoming)}.`);
     const now = await checkClone(config);
     if (now !== incoming || (await git(config, "rev-parse", TRACKING)) !== incoming) throw blocked(`The clone ${config.clone} did not reach ${short(incoming)}.`);
     return incoming;
@@ -365,9 +367,10 @@ async function install(config, horizon, commit) {
     if (aside && existsSync(aside)) throw await suspend(aside);
     throw blocked(`The update to ${short(state.commit)} failed, and the earlier Horizon is running again with its current data. A newer version is tried when it is merged.`);
   }
+  if (!ok && stopSignal) throw failed(`Stopped by ${stopSignal} before Horizon was replaced.`);
   if (!ok && (await requestedBackups(config)).some((name) => !earlier.backups.includes(name))) {
     // Trying again would interrupt Horizon at every check.
-    const reason = "The last update stopped after its backup, before replacing Horizon. One possible cause is a Horizon that does not stop, or a damaged database.";
+    const reason = "The last update stopped after its backup, before replacing Horizon. Horizon may not stop, or its database may be damaged. A backup you made yourself during a failed build looks the same.";
     await pauseFor(reason);
     throw blocked(reason, "Check Horizon, then run this with --resume.", details);
   }
@@ -448,6 +451,7 @@ async function pause() {
     await sleep(500);
   }
   say("Updates are paused, and none is running.");
+  if (state.paused) say(`They already were. ${state.paused.reason}`);
 }
 
 async function resume() {
@@ -458,6 +462,7 @@ async function resume() {
     if (!paused) return say("Updates were not paused.");
     // Only what the pause named has been looked at.
     await writeState(paused.aside ? { ...state, reviewed: paused.aside } : state);
+    say(`This ends the pause of ${paused.at}. ${paused.reason}`);
     say("Updates continue at the next check.");
   } finally {
     held.close();

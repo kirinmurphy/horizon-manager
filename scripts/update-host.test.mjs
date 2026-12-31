@@ -322,10 +322,10 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     await untouched(host, async () => {
       assert.match((await host.succeeds()).tail, /^paused:/m);
       // Asking for a pause as well must not hide why updates stopped.
-      await host.succeeds("--pause");
+      assert.match((await host.succeeds("--pause")).tail, /may hold later edits/);
       assert.match((await host.succeeds()).tail, /may hold later edits/);
     });
-    await host.succeeds("--resume");
+    assert.match((await host.succeeds("--resume")).tail, /may hold later edits/);
     await host.succeeds();
     assert.equal(host.runningCommit(), commit);
     assert.ok(existsSync(join(host.data, aside)));

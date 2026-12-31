@@ -301,7 +301,7 @@ Keep your real addresses, names and rules out of this repository.
 | The phone, on mobile data with Tailscale off | The address, and `/api/health` | Neither loads |
 | A device you have not allowed | The address, and `/api/health` | Neither loads. An error message from Horizon is a failure too: it means that the network let the device through |
 | A laptop | The address, and `http://<the host's 100.x address>:8790` | The first loads. The second does not |
-| The phone, after you take its grant away for a moment | The address, in a new tab | It does not load, while the laptop still works. Put the grant back, and it loads again |
+| The phone, after you take its grant and its two tests out of the rules for a moment | The address, in a new tab | It does not load, while the laptop still works. Put the grant and the tests back together, and it loads again |
 
 If the address does not load where it should, try the host's `100.x` address with `tailscale ping`. If that works,
 the fault is in MagicDNS or the device's DNS. If it does not, look at the rules, at whether the device is signed in, and
@@ -311,7 +311,7 @@ in step 7 is wrong.
 **Install it.** On the iPhone, open the address in Safari, then choose Share and Add to Home Screen. On a
 desktop, use the browser's install option: Install in Chrome's address bar, or Add to Dock in Safari's File menu.
 
-**If you lose a device,** remove it in the admin console at once, from another device. Then take its names and grant out of the
+**If you lose a device,** remove it in the admin console at once, from another device. Then take its names, its grant and every test that names it out of the
 rules, and check that it is refused before you give its replacement access. A replacement has new addresses. An unlocked
 phone can read, change and export the planner until you do this.
 
@@ -349,7 +349,8 @@ from step 7 above:
 HORIZON_V1_HOSTS=my-mac.example-tailnet.ts.net ./bin/horizon --port 8791 --data-dir ~/horizon-rehearsal
 ```
 
-Follow [Reach it from your phone](#reach-it-from-your-phone), but share the rehearsal:
+Follow [Reach it from your phone](#reach-it-from-your-phone), but skip its step 7, which the command above replaces. In step 8,
+share the rehearsal:
 
 ```bash
 tailscale serve --bg --https=443 http://127.0.0.1:8791
@@ -371,15 +372,13 @@ Then stop sharing, check that the address no longer loads, stop Horizon with Ctr
 
 Only one Mac may run the planner at any moment. Until the last step, the everyday Mac still holds everything, and going back is easy.
 
-1. On both Macs, check that Horizon was built from the same merged commit. Look for `vcs.revision`, and for
-   `vcs.modified=false`:
+1. On the always-on Mac, put the program and the login item in place as in [Start it at login](#start-it-at-login), but
+   **do not run its `launchctl bootstrap` command yet**. Then check on both Macs that Horizon was built from the same
+   merged commit. Look for `vcs.revision`, and for `vcs.modified=false`:
 
    ```bash
    go version -m ~/.local/bin/horizon
    ```
-
-   On the always-on Mac, put the program and the login item in place as in [Start it at login](#start-it-at-login), but
-   **do not run its `launchctl bootstrap` command yet**.
 
 2. On the everyday Mac, see where the planner is. Look for `--data-dir` or `HORIZON_V1_DATA_DIR`; without either it is
    `~/Library/Application Support/Horizon`:
@@ -463,12 +462,13 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 3. Stop sharing, and check that the address no longer loads. No device can make a change now.
 4. On the always-on Mac, note the counts, choose **Back up now**, and close the page. Then stop Horizon and move its login
    item away, with the two commands of step 4 above.
-5. On the everyday Mac, install the same commit that the always-on Mac runs, or a newer one. An older program refuses a
-   backup from a newer one.
+5. On the everyday Mac, install the commit that the always-on Mac runs, or a newer one: on an up-to-date `main`, build it as
+   in [Run Horizon v1](#run-horizon-v1), then use the `install` command of [Start it at login](#start-it-at-login). An older
+   program refuses a backup from a newer one.
 6. Restore the backup there into another new folder, as in steps 5 and 6 above. Stop unless it says `READY`.
 7. Move the everyday Mac's login item back with the `mv` command above, but **do not start it yet**: it still names the old
    folder. Point it at the new one with the `plutil` command of step 7 above, with the new folder's name and without
-   `HORIZON_V1_HOSTS`. If `plutil -p` shows a `--data-dir` in it, change that instead, because it wins.
+   `HORIZON_V1_HOSTS`. That command replaces every variable, so include any other that `plutil -p` shows. If it shows a `--data-dir` in it, change that instead, because it wins.
 8. Start it with the `launchctl bootstrap` command, and compare everything as in step 8 above.
 
 If you cannot make a backup, keep both copies and change nothing until you know which edits each has.

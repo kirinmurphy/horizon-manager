@@ -55,7 +55,7 @@ so moving or rebuilding this folder does not affect it. Stop any Horizon you sta
 use a data directory.
 
 ```bash
-mkdir -p ~/.local/bin && install -m 755 bin/horizon ~/.local/bin/horizon
+mkdir -p ~/.local/bin ~/Library/LaunchAgents && install -m 755 bin/horizon ~/.local/bin/horizon
 ```
 
 ```bash
@@ -257,7 +257,8 @@ Keep your real addresses, names and rules out of this repository.
    laptop, read its two addresses in the admin console, then add its names, grant and tests. **Stop if** the phone's user
    can open the admin console's settings, or the phone reaches anything else.
 
-7. **Start Horizon with its Tailscale name.** Without it, Horizon rejects the address:
+7. **Start Horizon with its Tailscale name.** Without it, Horizon rejects the address. Use the full name, ending in
+   `.ts.net`, that the host's page in the admin console shows:
 
    ```bash
    HORIZON_V1_HOSTS=my-mac.example-tailnet.ts.net ./bin/horizon
@@ -302,7 +303,7 @@ Keep your real addresses, names and rules out of this repository.
 | The phone, the same way | Something that answers your laptop on another machine, on another port of the host, and on your home network | Nothing loads. First see it answer the laptop: a service that is off proves nothing |
 | The phone, on mobile data with Tailscale off | The address, and `/api/health` | Neither loads |
 | A device you have not allowed | The address, and `/api/health` | Neither loads. An error message from Horizon is a failure too: it means that the network let the device through |
-| A laptop | The address, and `http://<the host's 100.x address>:8790` | The first loads. The second does not |
+| A laptop | The address, and `http://<the host's 100.x address>:8790` | The first loads. The second does not. In a rehearsal, try port 8791 instead, where Horizon then runs |
 | The phone, after you take its grant and its two tests out of the rules for a moment | The address, in a new tab | It does not load, while the laptop still works. Put the grant and the tests back together, and it loads again |
 
 If the address does not load where it should, try the host's `100.x` address with `tailscale ping`. If that works,
@@ -558,7 +559,7 @@ on that Mac as you, so turn this on only if you trust everyone who can merge. Tu
    tail ~/.local/share/horizon-update/update.log
    ```
 
-   The newest line has to start with `current` or `updated`. If it starts with another word, see the second table below. If
+   After the time, the newest line has to say `current` or `updated`. If it says another word there, see the second table below. If
    there is none after 15 minutes, look at the paths in `~/Library/LaunchAgents/local.horizon-update.plist`: the login item
    may not find Node, Go or Git there.
 
@@ -571,7 +572,7 @@ on that Mac as you, so turn this on only if you trust everyone who can merge. Tu
 | Replace the updater when the log says that a newer one was merged | Pause, run the command of step 2 again, `--check`, then `--resume` |
 | Turn it off for good | Pause, `launchctl bootout gui/$(id -u)/local.horizon-update`, then delete `~/Library/LaunchAgents/local.horizon-update.plist` and `~/.local/share/horizon-update`. Horizon keeps running |
 
-The first word of each line in the log says how a check ended. The log never holds tasks.
+The word after the time says how a check ended. The log never holds tasks.
 
 | Word | Meaning | Do |
 | --- | --- | --- |
@@ -661,10 +662,13 @@ now does not have. To compare, wait for a version that works, or use the commit 
 of the folder:
 
 ```bash
-cp -R <the failed-update folder> ~/horizon-compare && ./bin/horizon serve --data-dir ~/horizon-compare --port 8791
+test ! -e ~/horizon-compare && cp -R <the failed-update folder> ~/horizon-compare && ./bin/horizon serve --data-dir ~/horizon-compare --port 8791
 ```
 
-Add what is missing to the planner by hand. On an always-on Mac, updates stay paused until you have done this and run
+If it does nothing, `~/horizon-compare` is left from an earlier comparison: delete it, and run the command again. Otherwise
+you would see the earlier data.
+
+Add what is missing to the planner by hand. Then stop the copy with Control-C and delete `~/horizon-compare`. On an always-on Mac, updates stay paused until you have done this and run
 `--resume`.
 
 An update that was cut off, by a power loss for example, blocks later ones until you have looked at it. The script

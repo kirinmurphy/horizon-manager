@@ -141,6 +141,9 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
       writeFileSync(installer, `require("fs").writeFileSync(${JSON.stringify(join(host.home, "ran"))}, "")`);
       await host.fails(/has edits or new files/);
       await host.fails(/has edits or new files/, "--check");
+      host.git("update-index", "--skip-worktree", "scripts/update-installed.mjs");
+      await host.fails(/edits are hidden from Git/);
+      host.git("update-index", "--no-skip-worktree", "scripts/update-installed.mjs");
       writeFileSync(installer, original);
 
       writeFileSync(join(host.clone, "new-file"), "");

@@ -325,6 +325,8 @@ async function checkClone(config) {
   if ((await tryGit(config, ["config", "--get-all", "remote.origin.url"])).out !== config.repository) throw refuse("does not come from the expected repository");
   if ((await tryGit(config, ["symbolic-ref", "--quiet", "HEAD"])).out !== "refs/heads/main") throw refuse("is not on main");
   if (await git(config, "status", "--porcelain", "--untracked-files=all")) throw refuse("has edits or new files");
+  // Git reports no edits in files marked this way.
+  if (/^(?!H )/m.test(await git(config, "ls-files", "-v"))) throw refuse("has files whose edits are hidden from Git");
   return git(config, "rev-parse", "HEAD");
 }
 
@@ -381,7 +383,7 @@ async function install(config, horizon, commit) {
     if (aside && existsSync(aside)) throw await suspend(aside);
     throw blocked(`The update to ${short(state.commit)} failed, and the earlier Horizon is running again with its current data. A newer version is tried when it is merged.`);
   }
-  if (!ok && stopSignal) throw failed(`Stopped by ${stopSignal} before Horizon was replaced.`);
+  if (!ok && stopSignal) throw failed(`Stopped by ${stopSignal}. Horizon was not replaced.`);
   if (!ok && (await requestedBackups(config)).some((name) => !earlier.backups.includes(name))) {
     // Trying again would interrupt Horizon at every check.
     const reason = "The last update stopped after its backup, before replacing Horizon. Horizon may not stop, or its database may be damaged. A backup you made yourself during a failed build looks the same.";

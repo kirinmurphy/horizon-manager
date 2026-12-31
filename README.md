@@ -231,7 +231,8 @@ Keep your real addresses, names and rules out of this repository.
        "phone": "100.64.0.3", "phone-6": "fd7a:115c:a1e0::3"
      },
      "grants": [
-       { "src": ["laptop", "laptop-6", "phone", "phone-6"], "dst": ["host-mac", "host-mac-6"], "ip": ["tcp:443"] },
+       { "src": ["phone", "phone-6"], "dst": ["host-mac", "host-mac-6"], "ip": ["tcp:443"] },
+       { "src": ["laptop", "laptop-6"], "dst": ["host-mac", "host-mac-6"], "ip": ["tcp:443"] },
        { "src": ["laptop", "laptop-6"], "dst": ["host-mac", "host-mac-6"], "ip": ["tcp:22", "tcp:5900"] }
      ],
      "tests": [
@@ -244,9 +245,10 @@ Keep your real addresses, names and rules out of this repository.
    }
    ```
 
-   The second grant is only an example of what a laptop may need to look after the host. If you use neither remote shell nor
-   screen sharing, leave it out, and take `host-mac:22` out of the laptop's `accept` list too, or the tests fail. Tailscale refuses to save rules whose tests fail. Add a test for every other machine,
-   home network or exit node you have. The last test stands for a new device under the phone's login.
+   The first grant is the phone's alone, so that you can take it away without touching the laptop's. The third is only an
+   example of what a laptop may need to look after the host. If you use neither remote shell nor screen sharing, leave it
+   out, and take `host-mac:22` out of the laptop's `accept` list too. Tailscale refuses to save rules whose tests fail. Add a
+   test for every other machine, home network or exit node you have. The last test stands for a new device under the phone's login.
 
    Leave the phone's names, its grant and its tests out until step 6 gives you its addresses. Review the `ssh` section
    too: the phone's user must not appear in it, directly or through `autogroup:member`.
@@ -374,11 +376,20 @@ Only one Mac may run the planner at any moment. Until the last step, the everyda
 
 1. On the always-on Mac, put the program and the login item in place as in [Start it at login](#start-it-at-login), but
    **do not run its `launchctl bootstrap` command yet**, and do not restart that Mac or log out before step 7: the login
-   item would start an empty planner. If it did, run the `launchctl bootout` command of step 4 there first. Then check on both Macs that Horizon was built from the same
-   merged commit. Look for `vcs.revision`, and for `vcs.modified=false`:
+   item would start an empty planner. If it did, run the `launchctl bootout` command of step 4 there first.
+
+   Then compare the programs. Run this on both Macs. Both have to say `vcs.modified=false`, and `vcs.revision` has to be a
+   commit of `main`:
 
    ```bash
    go version -m ~/.local/bin/horizon
+   ```
+
+   The commits can differ, because an update that changes only documents leaves an installed program alone. The always-on
+   Mac's must be the same or newer. This, in an up-to-date checkout, answers `OK` if it is:
+
+   ```bash
+   git merge-base --is-ancestor <everyday Mac's commit> <always-on Mac's commit> && echo OK
    ```
 
 2. On the everyday Mac, see where the planner is. Look for `--data-dir` or `HORIZON_V1_DATA_DIR`; without either it is
@@ -389,8 +400,10 @@ Only one Mac may run the planner at any moment. Until the last step, the everyda
    ```
 
 3. Close no merged change until you have finished. Save or discard anything “Not saved yet”, and close every
-   Horizon page but one. Note the counts of tasks and history entries in Settings, choose **Back up now**, note the file's
-   name, and close the page.
+   Horizon page but one. In Settings, choose **Back up now**. Then open <http://localhost:8790/api/data> and note three
+   things: the numbers after `tasks` and `events`, and the newest file name that ends in `-manual.db`. Names hold the time in
+   UTC. Open <http://localhost:8790/api/people> too, and note the names of your contacts, which the app itself does not list.
+   Close all pages.
 
 4. Stop the everyday Mac's Horizon, and keep it from starting again:
 
@@ -402,7 +415,7 @@ Only one Mac may run the planner at any moment. Until the last step, the everyda
    mv ~/Library/LaunchAgents/local.horizon.plist ~/horizon-login-item-before-move.plist
    ```
 
-   `http://localhost:8790` must not load any more. If you changed something after the backup, undo this step and return to step 3.
+   <http://localhost:8790> must not load any more. If you changed something after the backup, undo this step and return to step 3.
 
 5. Copy that one file out of `backups/` to the always-on Mac, with AirDrop or an encrypted drive. Never copy
    `planner.db`. Keep another private copy on a third disk. Run this on both Macs. The two results must match:
@@ -430,8 +443,9 @@ Only one Mac may run the planner at any moment. Until the last step, the everyda
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
    ```
 
-8. Open `http://localhost:8790` there, and change nothing. Compare the counts with step 3, then the last thing you
-   changed, a few tasks with links and notes, topics, yearly dates, contacts, history, and the time zone in Settings.
+8. Open <http://localhost:8790> there, and change nothing. Compare the counts and the contacts on the two pages of step 3,
+   then the last thing you changed, a few tasks with links and notes, topics, yearly dates, history, and the time zone in
+   Settings.
    **Stop if anything differs.**
 
 9. Share it with step 8 of [Reach it from your phone](#reach-it-from-your-phone), and repeat that section's checks. Then
@@ -461,7 +475,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 1. [Pause updates](#update-the-always-on-mac-by-itself) on the always-on Mac, if you turned them on.
 2. Save or discard anything “Not saved yet” on every device, and close every page but one on the always-on Mac.
 3. Stop sharing, and check that the address no longer loads. No device can make a change now.
-4. On the always-on Mac, note the counts, choose **Back up now**, and close the page. Then stop Horizon and move its login
+4. On the always-on Mac, make a backup and note the counts, its file name and the contacts, as in step 3 above. Then stop Horizon and move its login
    item away, with the two commands of step 4 above.
 5. On the everyday Mac, install the commit that the always-on Mac runs, or a newer one: on an up-to-date `main`, build it as
    in [Run Horizon v1](#run-horizon-v1), then use the `install` command of [Start it at login](#start-it-at-login). An older
@@ -490,8 +504,13 @@ on that Mac as you, so turn this on only if you trust everyone who can merge. Tu
    git clone https://github.com/kirinmurphy/horizon-manager.git ~/horizon-host
    ```
 
-   If the repository needs a login, use a key or token that can only read this repository, kept by Git's own
-   keychain helper or SSH. Never put it in the address. It has to work without a question.
+   If the repository needs a login, use a key or token that can only read this repository. Never put it in the address, and
+   it has to work without a question. Keep a token in Git's keychain helper. For an SSH key, use the repository's SSH address
+   here and in step 3, and tell the clone which key to use:
+
+   ```bash
+   git -C ~/horizon-host config core.sshCommand "ssh -i ~/.ssh/<key> -o IdentitiesOnly=yes"
+   ```
 
 2. Put the updater in its own folder. It runs from there, so that a changed clone cannot change the checks made on it:
 
@@ -499,7 +518,8 @@ on that Mac as you, so turn this on only if you trust everyone who can merge. Tu
    mkdir -p -m 700 ~/.local/share/horizon-update && install -m 600 ~/horizon-host/scripts/update-host.mjs ~/.local/share/horizon-update/
    ```
 
-3. Write down what it should find. Each value has to be the same as in Horizon's login item:
+3. Write down what it should find. The address has to be the one you cloned from, and the port, data directory and hosts
+   those of Horizon's login item. If you ever change that item, restart Horizon before you change this file:
 
    ```bash
    cat > ~/.local/share/horizon-update/config.json <<EOF
@@ -548,12 +568,12 @@ The first word of each line in the log says how a check ended. The log never hol
 | `current`, `updated` | All is well | Nothing. Reload open pages after an update |
 | `failed` | GitHub did not answer, or the new version could not be built. Horizon was left alone | Nothing at first: every check tries again. If it lasts a day, see below. A version that “failed earlier” is not tried again, but the next one merged is |
 | `paused` | You paused updates, or one failed in a way that needs you | Read the reason in the line. If it names a folder, compare that [as described below](#after-an-update-that-failed). If Horizon could not be replaced, check that it works and make a backup. Then `--resume` |
-| `blocked` | Something is not as expected, such as a stopped Horizon, a changed clone, a rewritten `main` or an update that was cut off | Nothing if it is one line just after a restart, and the next says `current`: Horizon was still starting. Otherwise read the reason. Nothing is repaired for you. If the clone is at fault, pause, delete it, and make it again with step 1 |
+| `blocked` | Something is not as expected, such as a stopped Horizon, a changed clone, a rewritten `main` or an update that was cut off | Nothing if it is one line just after a restart, and the next says `current`: Horizon was still starting. Otherwise read the reason. Nothing is repaired for you. If the clone is at fault, [make it again](#make-the-clone-again). If `main` was rewritten, first find out who did that and why: a new clone accepts it |
 
 When `failed` lasts, the reason in the line says where to look:
 
 - **GitHub could not be read.** This shows Git's own message, such as a sign-in that has expired. If it prints a commit
-  instead, the clone is at fault: pause, delete `~/horizon-host`, and make it again with step 1.
+  instead, [make the clone again](#make-the-clone-again).
 
   ```bash
   git -C ~/horizon-host ls-remote origin main
@@ -567,11 +587,17 @@ When `failed` lasts, the reason in the line says where to look:
 
 If the log has no new line for an hour while the Mac is awake, look in `errors.log` beside it.
 
+#### Make the clone again
+
+Pause, delete `~/horizon-host`, and repeat step 1, with its key if you gave it one. Run the updater with `--check`, and when
+that says that the clone is ready, with `--resume`.
+
 ## Privacy
 
 - Horizon listens only on its host. It rejects unknown addresses and changes started by other websites. It cannot tell
   people apart: Tailscale's rules alone decide which devices reach it.
-- Turning on Tailscale's HTTPS publishes the host's name, and nothing else, in a public ledger.
+- Turning on Tailscale's HTTPS publishes the host's name and your network's name in a public ledger, permanently. It
+  publishes none of your tasks.
 - It contacts no outside service and uses no AI. Opening a link from a note does contact that site; showing the
   link does not.
 - The browser is told not to keep any of your data. The app's own code may be cached.

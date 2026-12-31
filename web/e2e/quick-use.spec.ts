@@ -76,12 +76,14 @@ test("two outdated changes each get their question", async ({ horizon, desktop }
   for (const id of ids) {
     await horizon.act({ type: "edit", taskId: id, rev: (await horizon.task(id)).task.rev, note: "By the door" });
   }
+  await horizon.act({ type: "mark", taskId: ids[0], rev: (await horizon.task(ids[0] ?? "")).task.rev, level: 2 });
   await slow(page, "**/api/actions");
   // The rows are still those from before the edits.
   for (const name of ["Alpha", "Bravo"]) await page.getByRole("button", { name, exact: true }).press("c");
   const question = page.getByRole("dialog", { name: "Changed on another device" });
   for (const name of ["Alpha", "Bravo"]) {
     await expect(question.getByText(`Make “${name}” Priority`)).toBeVisible();
+    await expect(question.getByRole("definition").filter({ hasText: name === "Alpha" ? "Urgent" : "None" })).toBeVisible();
     await question.getByRole("button", { name: "Apply my change" }).click();
   }
   await expect(card(page, "Next").getByText("(Priority)")).toHaveCount(2);

@@ -5,6 +5,8 @@ import { blockerLabel, homeLabel, inTheWay, isIn, LIST_NAMES, topicsOf } from ".
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
+const LISTS = ["now", "soon", "eventually"] as const;
+
 interface Option {
   key: string;
   name: string;
@@ -36,11 +38,13 @@ export function MoveList({ task, run }: { task: Task; run: (action: () => Promis
     name: `Create the topic “${typed}”`,
     go: () => move(task, { kind: "topic" }, { inNow, newTopic: typed }),
   };
-  const canCreate = typed !== "" && !topicsOf(board).some(({ name }) => isTyped(name));
+  // Naming where it already is chooses nothing by itself, and names no new topic.
+  const isHere = isTyped(homeLabel(task)) || LISTS.some((kind) => isIn(task, { kind }) && isTyped(LIST_NAMES[kind]));
+  const canCreate = typed !== "" && !isHere && !topicsOf(board).some(({ name }) => isTyped(name));
   const shown = canCreate ? [...matches, create] : matches;
   const ready = shown.filter(({ go }) => go);
   const best = matches.find(({ name, go }) => go && isTyped(name)) ?? (matches.length > 0 ? matches.find(({ go }) => go) : ready[0]);
-  const chosen = ready.find(({ key }) => key === picked) ?? (typed ? best : undefined);
+  const chosen = ready.find(({ key }) => key === picked) ?? (typed && !isHere ? best : undefined);
 
   const chosenKey = chosen?.key;
   useEffect(() => {
@@ -111,7 +115,7 @@ export function MoveList({ task, run }: { task: Task; run: (action: () => Promis
           </li>
         ))}
       </ul>
-      {shown.length === 0 && <p className="muted">It is there already.</p>}
+      {isHere && <p className="muted">It is there already.</p>}
       {task.status === "waiting" && blocker && (
         <p className="muted">It cannot go in Next yet. {blockerLabel(blocker, board.settings.timeZone)}</p>
       )}

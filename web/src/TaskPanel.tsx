@@ -120,6 +120,7 @@ function Actions({ task, list, move, openDrafts }: { task: Task; list: ListView 
   const { open } = useNavigation();
   const actions = useTaskActions();
   const [moving, setMoving] = useState(move);
+  const moveButton = useRef<HTMLButtonElement>(null);
   if (task.status === "done") {
     return (
       <div className="choices">
@@ -149,7 +150,7 @@ function Actions({ task, list, move, openDrafts }: { task: Task; list: ListView 
   return (
     <>
       <div className="actions">
-        <button type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>
+        <button ref={moveButton} type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>
           Move <span aria-hidden="true">▾</span>
         </button>
         <LevelChoice level={task.level} saving={busyWith(task.id)} onChange={(level) => void actions.setLevel(task, level)} />
@@ -162,7 +163,7 @@ function Actions({ task, list, move, openDrafts }: { task: Task; list: ListView 
       </div>
       {byDate > task.level && <p className="muted">{LEVEL_NAMES[byDate]} today because of its deadline</p>}
       {moving && (
-        <Layer onClose={() => setMoving(false)} className="opened">
+        <Layer onClose={() => setMoving(false)} className="opened" opener={moveButton}>
           <MoveList task={task} run={leave} />
         </Layer>
       )}

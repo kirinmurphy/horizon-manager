@@ -173,6 +173,17 @@ test("the places a task can go narrow while typing, and can name a new topic", a
   await box.fill("Painting");
   await expect(places).toHaveCount(0);
   await expect(dialog).toContainText("It is there already.");
+  // Nor is a list it is in, and Enter does not take it out.
+  await box.fill("next");
+  await expect(places).toHaveText([/^Take out of Next/]);
+  await expect(chosen).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("It is there already.");
+  // Escape leaves the list for the button that opens it.
+  await page.keyboard.press("Escape");
+  const again = dialog.getByRole("button", { name: "Move", exact: true });
+  await expect(again).toBeFocused();
+  await page.keyboard.press("Enter");
   await box.fill("take");
   await page.keyboard.press("Enter");
   await expect(list(page, "Next", "To do")).toHaveCount(0);

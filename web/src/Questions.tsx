@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { api, type Affected, type Command, type ListView, type Resolution, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
-import { blockerLabel, dateLabel, delayLabel, homeLabel, homeName, LIST_NAMES, monthDay } from "./labels.ts";
+import { blockerLabel, dateLabel, delayLabel, homeLabel, homeName, LEVEL_NAMES, LIST_NAMES, monthDay } from "./labels.ts";
 import { Layer } from "./Layer.tsx";
 import { rowName, rowsOf } from "./order.ts";
 import { TaskPicker } from "./pickers.tsx";
@@ -276,6 +276,8 @@ function LatestTask({ task }: { task: Task }) {
         {homeLabel(task)}
         {task.inNow && ", and in Next"}
       </dd>
+      <dt>Level</dt>
+      <dd>{LEVEL_NAMES[task.level]}</dd>
       <dt>Status</dt>
       <dd>{{ open: "Open", waiting: "Waiting", done: "Completed", archived: "Removed" }[task.status]}</dd>
       {task.deadline && (

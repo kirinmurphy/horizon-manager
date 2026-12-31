@@ -1255,9 +1255,6 @@ dialog footer {
 
 .levels button {
   padding-inline: 0.65rem;
-}
-
-.levels button {
   border-radius: 0;
 }
 

@@ -1,9 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { restoreFocus, topDialog } from "./focus.ts";
 
 interface OpenLayer {
   element: HTMLElement;
   close: () => void;
+}
+
+interface LayerProps {
+  onClose: () => void;
+  className?: string;
+  opener?: RefObject<HTMLElement | null>;
+  children: ReactNode;
 }
 
 /** What is open inside the page or a dialog, latest last. */
@@ -30,12 +37,12 @@ function onKeyDown(event: KeyboardEvent) {
 }
 
 /** Something opened in place, such as a form or a list, that Escape closes by itself.
- * Focus then returns to what opened it. */
-export function Layer({ onClose, className, children }: { onClose: () => void; className?: string; children: ReactNode }) {
+ * Focus then returns to what opened it, or to `opener` when it was open from the start. */
+export function Layer({ onClose, className, opener, children }: LayerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(onClose);
   // Read before what is inside can take the focus.
-  const [opener] = useState(() => document.activeElement);
+  const [focused] = useState(() => document.activeElement);
   useEffect(() => {
     latest.current = onClose;
   });
@@ -48,9 +55,10 @@ export function Layer({ onClose, className, children }: { onClose: () => void; c
     return () => {
       layers = layers.filter((other) => other !== layer);
       if (layers.length === 0) window.removeEventListener("keydown", onKeyDown);
-      if (element.contains(document.activeElement) && opener instanceof HTMLElement && opener !== document.body) restoreFocus(() => [opener]);
+      const back = opener?.current ?? focused;
+      if (element.contains(document.activeElement) && back instanceof HTMLElement && back !== document.body) restoreFocus(() => [back]);
     };
-  }, [opener]);
+  }, [opener, focused]);
   return (
     <div ref={ref} className={className}>
       {children}

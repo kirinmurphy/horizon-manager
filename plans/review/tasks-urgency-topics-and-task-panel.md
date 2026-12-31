@@ -400,6 +400,8 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 - [x] In Next, Escape right after “More time” left its form open — fixed in review (afdf223)
 - [x] A date typed under “Ask again on” was lost when its task was removed — fixed in review (009cf65)
 - [x] Dragging in a long list worked out the current day again for every comparison — fixed in review (a31a875)
+- [x] Escape still closed the form when the info icon was only pointed at — fixed in review (2860a20)
+- [x] A wait typed for a task disappeared, or did not say why it could not be saved, once the task was removed — fixed in review (bfc14c6)
 
 ### Verification
 
@@ -420,3 +422,7 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 - Pass 6 at 0a474da (fresh-context subagent), over the fixes of pass 5: clean, no blocking or actionable finding. 9,942 random moves through the service changed the order of no other row. Of its two notes, the missing test of the focus in a new topic's popup was added. The other stays: on a screen only 320 pixels wide, the unit of a wait is cut to “hou” in “Change the wait”
 - Review, pass 1 at 9cf216b (fresh-context subagent), over the whole change: no finding. CI passed there. The five findings above came from the pull request's automated review, and were confirmed here first
 - At the fixes: 201 browser tests, 97 client unit tests and the Go tests passed locally. 45,083 random moves kept the order of every row that was not moved; the code before the fix failed that check
+- Review, pass 2 at a31a875 (fresh-context subagent), over those fixes: no blocking finding, two actionable, fixed in 2860a20 and bfc14c6. CI passed at a31a875
+- At bfc14c6: 202 browser tests and 97 client unit tests passed locally
+- Review, pass 3 at bfc14c6 (fresh-context subagent), over the last two fixes: clean, no blocking or actionable finding. Its one note stays: a wait typed for a task that another device completes shows a disabled button without saying why
+- Known limit, left as it is: Undo of a topic's move restores the order that was shown. If the topic was first only because the tasks above it had lost their level, it stays above one that is raised again later

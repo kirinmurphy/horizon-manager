@@ -47,8 +47,8 @@ type Task struct {
 	NowPosition int
 	// Numbered holds a mark from earlier versions of Horizon. Nothing sets or shows it.
 	Numbered bool
-	// Circled marks work the owner highlighted as high priority.
-	Circled bool
+	// Level is the one the owner set. A close deadline can raise it: see shownLevel.
+	Level Level
 
 	Deadline     Date
 	DeadlineTime string // HH:MM in the planning zone, or empty
@@ -70,6 +70,15 @@ type Task struct {
 	Rev       int64
 }
 
+// Level says how much something stands out.
+type Level int
+
+const (
+	NoLevel Level = iota
+	Priority
+	Urgent
+)
+
 // BeforeMove is a task's place as it was before a move.
 type BeforeMove struct {
 	ActionID    string
@@ -86,13 +95,16 @@ func (t *Task) Open() bool { return !t.Done && !t.Archived }
 // ShownInNow reports whether the owner put this task in Now.
 func (t *Task) ShownInNow() bool { return t.Home.Kind == Now || t.InNow }
 
-// Topic groups the tasks of one goal, and is a row in Soon or Eventually.
+// Topic groups the tasks of one goal, and is a row in one of the three lists.
 type Topic struct {
 	ID   string
 	Name string
-	List HomeKind // Soon or Eventually
+	List HomeKind // Now, Soon or Eventually
 	// Position is in one sequence with those of the tasks whose home is the list.
 	Position int
+	// Level is that of the tasks the owner put it among. It only orders the topic, and
+	// is never shown: the urgency is in the tasks.
+	Level    Level
 	Archived bool
 	Rev      int64
 }
@@ -140,7 +152,11 @@ type Annual struct {
 	// owner checked it off.
 	SettledFor Date
 	SettledOn  Date
-	Rev        int64
+	// NowPosition is its place in Now, for the yearly date PlacedFor only. It is in
+	// one sequence with those of the tasks and topics there.
+	NowPosition int
+	PlacedFor   Date
+	Rev         int64
 }
 
 type Contact struct {

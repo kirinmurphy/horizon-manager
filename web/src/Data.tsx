@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { api, Refusal, type Backup, type Settings } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
+import { Confirm } from "./Confirm.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { instantLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
-import { Confirm } from "./TaskDetails.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 
 /** Settings, backups and history. */

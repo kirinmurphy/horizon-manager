@@ -82,10 +82,11 @@ func (p *Planner) followUpHome(prereqID string) *Home {
 		return nil
 	}
 	h := t.Home
+	if topic := p.State.Topics[h.TopicID]; topic != nil && topic.Archived {
+		h = Home{Kind: topic.List}
+	}
 	if h.Kind == Now {
 		h = Home{Kind: Soon}
-	} else if topic := p.State.Topics[h.TopicID]; topic != nil && topic.Archived {
-		h = Home{Kind: topic.List}
 	}
 	return &h
 }
@@ -155,15 +156,17 @@ func (p *Planner) move(c Command) (string, error) {
 	return t.ID, nil
 }
 
-// listFor is the list where a new topic made from a task belongs.
+// listFor is the list where a new topic made from a task belongs. Only the owner puts
+// a topic in Now.
 func (p *Planner) listFor(t *Task) HomeKind {
-	switch t.Home.Kind {
-	case InTopic:
-		return p.State.Topics[t.Home.TopicID].List
-	case Eventually:
-		return Eventually
+	list := t.Home.Kind
+	if list == InTopic {
+		list = p.State.Topics[t.Home.TopicID].List
 	}
-	return Soon
+	if list == Now {
+		return Soon
+	}
+	return list
 }
 
 // placeOf is where a task is before the current action moves it.
@@ -215,8 +218,10 @@ func (p *Planner) reorder(c Command) (string, error) {
 	}
 	place := func() int { return indexOf(p.shownRows(h), t.ID) + 1 }
 	from := place()
-	// Its place depends on whether it is highlighted there.
-	p.setCircled(t, c.Circled)
+	// Its place depends on its level there.
+	if err := p.setLevel(t, c.Level); err != nil {
+		return "", err
+	}
 	if err := p.putBefore(h, t.ID, c.BeforeID); err != nil {
 		return "", err
 	}
@@ -224,19 +229,23 @@ func (p *Planner) reorder(c Command) (string, error) {
 	return t.ID, nil
 }
 
-// nearDeadline is how long before a timed deadline a task is highlighted.
-const nearDeadline = 12 * time.Hour
-
-// highlighted reports whether a task stands out: the owner highlighted it, or it
-// is overdue, due today or due within hours. The web app applies the same rule
-// between refreshes.
-func (p *Planner) highlighted(t *Task) bool {
-	if t.Circled || t.Deadline == "" {
-		return t.Circled
+// levelOn is the level that a date gives by itself.
+func (p *Planner) levelOn(d Date) Level {
+	if d == "" {
+		return NoLevel
 	}
-	at, timed := p.dueAt(t)
-	return p.today.DaysUntil(t.Deadline) <= 0 || timed && at.Sub(p.now) < nearDeadline
+	switch days := p.today.DaysUntil(d); {
+	case days <= 0:
+		return Urgent
+	case days == 1:
+		return Priority
+	}
+	return NoLevel
 }
+
+// shownLevel is the higher of the owner's level and that of the task's own
+// deadline. The web app applies the same rule between refreshes.
+func (p *Planner) shownLevel(t *Task) Level { return max(t.Level, p.levelOn(t.Deadline)) }
 
 // dueAt is the instant of a deadline that has a time.
 func (p *Planner) dueAt(t *Task) (time.Time, bool) {

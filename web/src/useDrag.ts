@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { Home, ListView, Task, TopicList, TopicRow } from "./api.ts";
-import { isIn, parseHome } from "./labels.ts";
-import { dropPlace, type Place, type Row } from "./order.ts";
+import type { Annual, Home, ListKind, ListView, Task, TopicRow } from "./api.ts";
+import { isIn, LIST_NAMES, parseHome } from "./labels.ts";
+import { dropPlace, type LevelOf, type Place, type Row } from "./order.ts";
 
 const START_PX = 6;
 const SCROLL_EDGE_PX = 70;
 /** The widest the moving copy of a row gets, so that it leaves its surroundings in view. */
 const CARRIED_PX = 340;
 const MARGIN_PX = 8;
+const ROWS = "[data-task-id], [data-topic-id], [data-annual-id]";
 
 /** What is dragged, and the list or topic it is dragged from. */
 export interface Dragged {
@@ -28,17 +29,18 @@ interface Dragging {
 }
 
 interface Drops {
-  isHighlighted: (task: Task) => boolean;
+  levelOf: LevelOf;
   onOrder: (task: Task, list: ListView, place: Place) => void;
   onLink: (task: Task, prereqId: string) => void;
   onHome: (task: Task, home: Home) => void;
   onTopicOrder: (topic: TopicRow, list: ListView, place: Place) => void;
-  onTopicList: (topic: TopicRow, list: TopicList) => void;
+  onTopicList: (topic: TopicRow, list: ListKind) => void;
+  onAnnualOrder: (annual: Annual, list: ListView, place: Place) => void;
 }
 
 /** Dragging with a mouse, pen or finger. Task rows carry data-task-id, topic rows
- * data-topic-id, and both data-ordered when their place can change. What a task or
- * topic can be dropped into carries data-drop-key. */
+ * data-topic-id, yearly dates data-annual-id, and all of them data-ordered when their
+ * place can change. What a task or topic can be dropped into carries data-drop-key. */
 export function useDrag(drops: Drops) {
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const latest = useRef(drops);
@@ -63,7 +65,7 @@ export function useDrag(drops: Drops) {
     const { pointerId, clientX, clientY, pointerType } = event;
     let current: Dragging | null = null;
     const pressed = event.target as HTMLElement;
-    const row = pressed.closest("[data-task-id], [data-topic-id]")?.getBoundingClientRect();
+    const row = pressed.closest(ROWS)?.getBoundingClientRect();
     // An open topic scrolls by itself, over a page that must stay where it is.
     const scroller = pressed.closest("dialog") ?? window;
     const width = Math.min(row?.width ?? CARRIED_PX, CARRIED_PX);
@@ -80,7 +82,7 @@ export function useDrag(drops: Drops) {
       follow();
       if (e.clientY < SCROLL_EDGE_PX) scroller.scrollBy(0, -12);
       if (e.clientY > window.innerHeight - SCROLL_EDGE_PX) scroller.scrollBy(0, 12);
-      const target = targetAt(e.clientX, e.clientY, dragged, pointerType === "mouse", latest.current.isHighlighted);
+      const target = targetAt(e.clientX, e.clientY, dragged, pointerType === "mouse", latest.current.levelOf);
       if (current && JSON.stringify(current.target) === JSON.stringify(target)) return;
       current = { dragged, target, width };
       setDragging(current);
@@ -110,12 +112,13 @@ export function useDrag(drops: Drops) {
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", finish);
-    window.addEventListener("keydown", key);
+    // Before anything that Escape would close.
+    window.addEventListener("keydown", key, true);
     stop.current = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", finish);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", key, true);
       stop.current = null;
     };
   };
@@ -123,11 +126,11 @@ export function useDrag(drops: Drops) {
   return { dragging, start, carriedRef };
 }
 
-function targetAt(x: number, y: number, { row, list }: Dragged, canLink: boolean, isHighlighted: Drops["isHighlighted"]): DropTarget | null {
+function targetAt(x: number, y: number, { row, list }: Dragged, canLink: boolean, levelOf: LevelOf): DropTarget | null {
   const element = document.elementFromPoint(x, y);
-  const over = element?.closest<HTMLElement>("[data-task-id], [data-topic-id]");
-  const { taskId, topicId, ordered } = over?.dataset ?? {};
-  const overId = taskId ?? topicId;
+  const over = element?.closest<HTMLElement>(ROWS);
+  const { taskId, topicId, annualId, ordered } = over?.dataset ?? {};
+  const overId = taskId ?? topicId ?? annualId;
   if (overId === row.id) return null;
   const key = element?.closest<HTMLElement>("[data-drop-key]")?.dataset.dropKey;
   const into: DropTarget | null = key && canGoInto(row, key) ? { kind: "home", key } : null;
@@ -137,17 +140,18 @@ function targetAt(x: number, y: number, { row, list }: Dragged, canLink: boolean
   const depth = depthIn(over, y);
   if (row.task && depth > 0.25 && depth < 0.75) {
     if (topicId) return into;
-    if (canLink) return { kind: "link", taskId: overId };
+    if (canLink && taskId) return { kind: "link", taskId };
   }
-  if (ordered === undefined || !list.order.includes(row.id)) return into;
   const side = depth < 0.5 ? "before" : "after";
-  const place = dropPlace(row.id, list, overId, side, isHighlighted);
+  const place = dropPlace(row.id, list, overId, side, levelOf);
+  if (!place && (ordered === undefined || !list.order.includes(row.id))) return into;
   return place && { kind: "order", nextTo: overId, side, place };
 }
 
 function canGoInto(row: Row, key: string): boolean {
   if (row.task) return !isIn(row.task, parseHome(key));
-  return (key === "soon" || key === "eventually") && key !== row.topic.list;
+  if (row.annual) return false;
+  return key in LIST_NAMES && key !== row.topic.list;
 }
 
 /** How far down a row a point is, from 0 to 1. */
@@ -158,9 +162,13 @@ function depthIn(row: HTMLElement, y: number): number {
 
 function drop({ dragged: { row, list }, target }: Dragging, drops: Drops) {
   if (!target) return;
+  if (row.annual) {
+    if (target.kind === "order") drops.onAnnualOrder(row.annual, list, target.place);
+    return;
+  }
   if (row.topic) {
     if (target.kind === "order") drops.onTopicOrder(row.topic, list, target.place);
-    else if (target.kind === "home") drops.onTopicList(row.topic, target.key as TopicList);
+    else if (target.kind === "home") drops.onTopicList(row.topic, target.key as ListKind);
     return;
   }
   if (target.kind === "order") drops.onOrder(row.task, list, target.place);

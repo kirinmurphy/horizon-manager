@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { AnnualReminder, Ask, Attention as AttentionData, Blocker, Command, Held, Task } from "./api.ts";
+import type { Ask, Attention as AttentionData, Blocker, Held, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
 import { blockerLabel, dayLabel } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
@@ -8,7 +8,7 @@ import { WaitAnswer } from "./WaitAnswer.tsx";
 
 /** What Next points out besides the tasks that can be started. */
 export function Attention({ attention }: { attention: AttentionData }) {
-  const { asks, held, annual } = attention;
+  const { asks, held } = attention;
   return (
     <div className="attention">
       <Group title="Did it come through?" items={asks}>
@@ -16,9 +16,6 @@ export function Attention({ attention }: { attention: AttentionData }) {
       </Group>
       <Group title="Held up" items={held}>
         {(item) => <HeldItem key={item.task.id} held={item} />}
-      </Group>
-      <Group title="Yearly dates" items={annual}>
-        {(reminder) => <AnnualItem key={reminder.id} reminder={reminder} />}
       </Group>
     </div>
   );
@@ -82,76 +79,6 @@ function HeldBy({ task, blocker }: { task: Task; blocker: Blocker }) {
       <span className="meta">{blockerLabel(blocker, board.settings.timeZone)}</span>
       <WaitAnswer task={task} linkId={blocker.linkId} prereqText={blocker.text} yes="It came through" />
     </div>
-  );
-}
-
-/** The rows of what was checked off today, as completed. */
-export function remindersDone({ annualDone }: AttentionData): ReactNode[] {
-  return annualDone.map((reminder) => <AnnualItem key={reminder.id} reminder={reminder} done />);
-}
-
-function AnnualItem({ reminder, done }: { reminder: AnnualReminder; done?: boolean }) {
-  const { board } = usePlanner();
-  const { id, name, on, rev } = reminder;
-  return (
-    <CheckedItem
-      id={id}
-      rev={rev}
-      text={`${name} is ${dayLabel(on, board.planningDate)}`}
-      command={{ type: "settle_annual", annualId: id, on }}
-      saved={`Checked off ${name}`}
-      done={done}
-    />
-  );
-}
-
-/** A reminder with a checkbox, which clearing brings back. */
-function CheckedItem({
-  id,
-  rev,
-  text,
-  command,
-  saved,
-  done = false,
-}: {
-  id: string;
-  rev: number;
-  text: string;
-  command: Command;
-  /** What the message says once it is checked off. */
-  saved: string;
-  done?: boolean;
-}) {
-  const item = useKeptFocus<HTMLLIElement>(id);
-  const { act, busyWith, notify } = usePlanner();
-  const saving = busyWith(id);
-  const undo = (from = rev) => act({ ...command, rev: from, undo: true }, `Undo: ${saved}`);
-  const toggle = async () => {
-    if (done) {
-      await undo();
-      return;
-    }
-    const outcome = await act({ ...command, rev }, saved);
-    if (outcome.state === "saved") notify({ text: saved, taskId: id, undo: () => undo(outcome.rev) });
-  };
-  return (
-    <li ref={item} data-row={id}>
-      <label className={done ? "task done" : "task"}>
-        <span className="check">
-          <input
-            type="checkbox"
-            checked={done !== saving}
-            // Disabling it would drop keyboard focus on every save.
-            aria-disabled={saving || undefined}
-            aria-label={`Done: ${text}`}
-            onChange={() => !saving && void toggle()}
-          />
-        </span>
-        <span className="body">
-          <span>{text}</span>
-        </span>
-      </label>
-    </li>
   );
 }
 

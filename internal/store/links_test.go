@@ -726,7 +726,7 @@ func TestDeletedPeopleLeaveNoTrace(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	yearly := r.saveAnnual("Robin Example", 3, 1, nil)
 	contact := r.do(planner.Command{Type: "save_contact", Name: ptr("Kim Example"), Flagged: ptr(true)}).SubjectID
-	a, f := r.board().Attention.Annual[0], r.board().Attention.FollowUps[0]
+	a, f := r.due()[0], r.board().Attention.FollowUps[0]
 	r.settle(a, false)
 	r.refused(planner.CodeConflict, planner.Command{Type: "delete_annual", AnnualID: yearly, Rev: &a.Rev})
 	r.do(planner.Command{Type: "delete_annual", AnnualID: yearly, Rev: &r.annual()[0].Rev})

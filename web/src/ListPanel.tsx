@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ListKind, ListView, TopicList } from "./api.ts";
+import type { ListKind, ListView } from "./api.ts";
 import { Capture, type Typed } from "./Capture.tsx";
 import { LIST_NAMES } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
@@ -26,16 +26,13 @@ export function ListPanel({
   const name = LIST_NAMES[kind];
   return (
     <section className={active ? "card active" : "card"} aria-label={name} data-kind={kind}>
-      <div className="list-head">
-        {kind !== "now" && (
-          <button type="button" onClick={() => open({ kind: "new-topic", list: kind satisfies TopicList })}>
-            New topic
-          </button>
-        )}
-      </div>
       {children}
       <TaskLists list={list} alsoDone={alsoDone} />
-      <Capture home={list.home} label={name} typed={typed} />
+      <Capture home={list.home} label={name} typed={typed}>
+        <button type="button" onClick={() => open({ kind: "new-topic", list: kind })}>
+          Add topic
+        </button>
+      </Capture>
     </section>
   );
 }

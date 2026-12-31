@@ -448,7 +448,7 @@ func (s *Store) Export() (Export, error) {
 		if err != nil {
 			return err
 		}
-		out = Export{"horizon-v2", s.opt.Now().UTC(), st.Settings, st.Tasks, st.Topics, st.Links,
+		out = Export{"horizon-v3", s.opt.Now().UTC(), st.Settings, st.Tasks, st.Topics, st.Links,
 			st.Annual, st.Contacts, history, []LegacyRecord{}}
 		return each(tx, "SELECT record_id, kind, payload FROM legacy_records ORDER BY record_id", func(r *sql.Rows) error {
 			var l LegacyRecord

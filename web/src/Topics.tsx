@@ -1,11 +1,11 @@
 import { useId, useRef, useState, type FormEvent, type PointerEvent } from "react";
-import type { ListView, Task, TopicList, TopicRow } from "./api.ts";
+import type { ListKind, ListView, TopicRow } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { homeKey, isHighlighted, LIST_NAMES } from "./labels.ts";
+import { homeKey, LIST_NAMES } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
-import { stepTarget } from "./order.ts";
+import { levelsAt, stepTarget } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTopicActions } from "./useTopicActions.ts";
@@ -17,7 +17,7 @@ export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) 
   const { archive } = useTopicActions();
   const row = useKeptFocus<HTMLLIElement>(topic.id);
   const stateId = useId();
-  const state = stateOf(topic);
+  const all = topic.done + topic.toDo;
   const key = homeKey({ kind: "topic", topicId: topic.id });
   const target = drag?.target;
   const classes = [
@@ -29,20 +29,28 @@ export function TopicLine({ topic, list }: { topic: TopicRow; list: ListView }) 
   // A finger scrolls the page, so it drags only by the handle.
   const onPointerDown = (event: PointerEvent) => {
     const pressed = event.target as HTMLElement;
-    const control = pressed.closest(".more, .archive") !== null;
+    const control = pressed.closest(".more, .archive, .fill") !== null;
     if (!busy && (pressed.closest(".grip") || (event.pointerType === "mouse" && !control))) startDrag(event, { row: { id: topic.id, topic }, list });
   };
   return (
     <li ref={row} data-row={topic.id}>
       <div className={classes.filter(Boolean).join(" ")} data-topic-id={topic.id} data-ordered="" data-drop-key={key} onPointerDown={onPointerDown}>
-        <Ring done={topic.done} all={topic.done + topic.toDo} />
+        {all > 0 ? (
+          <Ring done={topic.done} all={all} />
+        ) : (
+          <button type="button" className="check fill" aria-label={`Add the first task to ${topic.name}`} title="Add a task" onClick={() => showTopic(topic.list, topic.id, true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 4v16 M4 12h16" />
+            </svg>
+          </button>
+        )}
         <div className="body">
-          <button type="button" className="text" aria-label={topic.name} aria-describedby={state ? stateId : undefined} onClick={() => showTopic(topic.list, topic.id)}>
+          <button type="button" className="text" aria-label={topic.name} aria-describedby={isFinished(topic) ? stateId : undefined} onClick={() => showTopic(topic.list, topic.id)}>
             {topic.name}
-            {state && (
+            {isFinished(topic) && (
               <span id={stateId} className="state">
                 {" "}
-                {state}
+                All done
               </span>
             )}
           </button>
@@ -80,22 +88,16 @@ export function isFinished(topic: TopicRow): boolean {
   return topic.toDo === 0 && topic.done > 0;
 }
 
-/** What a topic with nothing to do says about that. */
-function stateOf(topic: TopicRow): string | null {
-  if (isFinished(topic)) return "All done";
-  return topic.toDo === 0 ? "No tasks yet" : null;
-}
-
 /** Everything a topic can do without precise gestures. */
 export function TopicMenu({ topic }: { topic: TopicRow }) {
   const { board, now } = usePlanner();
   const { open } = useNavigation();
   const actions = useTopicActions();
   const list = board.lists.find(({ home }) => home.kind === topic.list);
-  const lit = (task: Task) => isHighlighted(task, now, board.settings.timeZone);
-  const up = list && stepTarget(topic.id, list, -1, lit);
-  const down = list && stepTarget(topic.id, list, 1, lit);
-  const other: TopicList = topic.list === "soon" ? "eventually" : "soon";
+  const levelOf = levelsAt(now, board.settings.timeZone);
+  const up = list && stepTarget(topic.id, list, -1, levelOf);
+  const down = list && stepTarget(topic.id, list, 1, levelOf);
+  const others = (Object.keys(LIST_NAMES) as ListKind[]).filter((kind) => kind !== topic.list);
   const run = (action: () => Promise<unknown>) => () => {
     open(null);
     void action();
@@ -104,9 +106,11 @@ export function TopicMenu({ topic }: { topic: TopicRow }) {
     <Dialog title={topic.name} onClose={() => open(null)}>
       <TopicForm topic={topic} />
       <div className="menu">
-        <button type="button" onClick={run(() => actions.move(topic, other))}>
-          Move to {LIST_NAMES[other]}
-        </button>
+        {others.map((kind) => (
+          <button key={kind} type="button" onClick={run(() => actions.move(topic, kind))}>
+            Move to {LIST_NAMES[kind]}
+          </button>
+        ))}
         <div className="pair">
           <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(topic, list, up))}>
             Move up
@@ -123,7 +127,7 @@ export function TopicMenu({ topic }: { topic: TopicRow }) {
   );
 }
 
-export function NewTopic({ list }: { list: TopicList }) {
+export function NewTopic({ list }: { list: ListKind }) {
   const { open } = useNavigation();
   return (
     <Dialog title={`New topic in ${LIST_NAMES[list]}`} onClose={() => open(null)}>
@@ -133,7 +137,7 @@ export function NewTopic({ list }: { list: TopicList }) {
 }
 
 /** Names a topic: an existing one, or a new one in `list`. */
-function TopicForm({ topic, list }: { topic?: TopicRow; list?: TopicList }) {
+function TopicForm({ topic, list }: { topic?: TopicRow; list?: ListKind }) {
   const { act } = usePlanner();
   const { open, showTopic } = useNavigation();
   // The draft stays tied to the version it started from, so that a newer one is
@@ -159,7 +163,7 @@ function TopicForm({ topic, list }: { topic?: TopicRow; list?: TopicList }) {
     <form className="inline" onSubmit={(event) => void save(event)}>
       <label>
         Name
-        <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={2000} />
+        <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={2000} data-first={!topic || undefined} />
       </label>
       <ActionButton type="submit">{topic ? "Rename" : "Create topic"}</ActionButton>
     </form>

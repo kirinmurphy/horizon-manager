@@ -158,7 +158,7 @@ func TestImportAccountsForEverything(t *testing.T) {
 	}
 	for id, want := range map[string]planner.Task{
 		"t0": {Text: "Dated", Home: inNow, Position: 0, Deadline: "2027-03-04", DeadlineTime: "14:30"},
-		"t1": {Text: "First", Home: inNow, Position: 1, Circled: true},
+		"t1": {Text: "First", Home: inNow, Position: 1, Level: planner.Priority},
 		"t2": {Text: "Second", Home: inNow, Position: 2, Group: "Errands", Icon: "🧰", Warn: true},
 		"w1": {Text: "Weekly", Home: inNow, Position: 3},
 		"m1": {Text: "Monthly", Home: planner.Home{Kind: planner.Soon}, Deadline: "2027-03-30"},
@@ -270,7 +270,7 @@ func TestSavedRecordsAreCheckedAgainstTheSource(t *testing.T) {
 	for name, damage := range map[string]func(*planner.State){
 		"missing": func(s *planner.State) { delete(s.Tasks, "w1") },
 		"text":    func(s *planner.State) { s.Tasks["w1"].Text = "Changed" },
-		"mark":    func(s *planner.State) { s.Tasks["t1"].Circled = false },
+		"mark":    func(s *planner.State) { s.Tasks["t1"].Level = planner.NoLevel },
 		"time":    func(s *planner.State) { s.Tasks["t0"].DeadlineTime = "" },
 		"order":   func(s *planner.State) { s.Tasks["t0"].Position = 7 },
 		"date":    func(s *planner.State) { s.Annual["b1"].Day = 28 },

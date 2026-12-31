@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { card, closeTopic, details, expect, list, menu, openReminders, openTopic, tab, test, type Horizon } from "./horizon.ts";
+import { card, closeTopic, expect, history, list, openReminders, openTopic, panel, tab, test, topicMenu, type Horizon } from "./horizon.ts";
 
 test("the app can be installed and opens on its own", async ({ horizon }) => {
   const page = await (await fetch(horizon.url)).text();
@@ -29,7 +29,7 @@ test("nothing personal leaves the service or stays in the browser", async ({ hor
     if (path.startsWith("/api/") && response.headers()["cache-control"] !== "no-store") cacheable.push(path);
   });
   await page.reload();
-  const dialog = await details(page, "Private errand");
+  const dialog = await panel(page, "Private errand");
   // Showing links loads nothing from the sites they name.
   await expect(dialog.getByRole("list", { name: "Links in the note" }).getByRole("link")).toHaveCount(3);
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).tap();
@@ -120,19 +120,17 @@ test("everything on the phone is big enough to tap", async ({ horizon, phone }) 
   }
 });
 
-test("a long name leaves a menu's Close button whole", async ({ horizon, phone }) => {
+test("a long name leaves a topic's Close button whole", async ({ horizon, phone }) => {
   const name = "Plan the summer holiday with the whole family in Portugal";
-  await horizon.addNow(name);
-  await horizon.topic(name, "soon");
+  await horizon.topic(name, "now");
   const page = await phone();
   const close = page.getByRole("button", { name: "Close" });
   const title = page.getByRole("dialog").getByRole("heading").first();
-  for (const list of ["Next", "Soon"] as const) {
-    await tab(page, list).tap();
-    await menu(page, name);
+  for (const open of [() => topicMenu(page, name), () => page.getByRole("button", { name, exact: true }).tap()]) {
+    await open();
     const [button, text] = [await close.boundingBox(), await title.boundingBox()];
-    expect(button?.width, list).toBeGreaterThanOrEqual(43.9);
-    expect((text?.x ?? 0) + (text?.width ?? 0), list).toBeLessThanOrEqual(button?.x ?? 0);
+    expect(button?.width).toBeGreaterThanOrEqual(43.9);
+    expect((text?.x ?? 0) + (text?.width ?? 0)).toBeLessThanOrEqual(button?.x ?? 0);
     await close.tap();
   }
 });
@@ -170,7 +168,8 @@ test("restoring an older backup brings back an erased task", async ({ horizon, d
   await expect(page.getByRole("status").getByText("Backup saved")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
 
-  const dialog = await details(page, "Old secret plan");
+  const dialog = await panel(page, "Old secret plan");
+  await history(dialog);
   await dialog.getByRole("button", { name: "Delete permanently…" }).click();
   await expect(dialog.getByText(/Backups that still contain it are kept until Apr 2, \d/)).toBeVisible();
   await dialog.getByRole("button", { name: "Delete permanently", exact: true }).click();

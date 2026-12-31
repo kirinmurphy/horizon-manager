@@ -3,7 +3,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, devices, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import type { Board, Command, Home, RunningVersion, TaskDetail, TopicList } from "../src/api.ts";
+import type { Board, Command, Home, ListKind, RunningVersion, TaskDetail } from "../src/api.ts";
 
 export { expect };
 
@@ -101,7 +101,7 @@ export class Horizon {
   addNow = (...texts: string[]) => this.add({ kind: "now" }, ...texts);
 
   /** Creates a topic with tasks, and returns the topic with their IDs. */
-  async topic(name: string, list: TopicList, ...texts: string[]) {
+  async topic(name: string, list: ListKind, ...texts: string[]) {
     const id = await this.act({ type: "save_topic", name, list });
     const home: Home = { kind: "topic", topicId: id };
     return { id, home, tasks: await this.add(home, ...texts) };
@@ -178,21 +178,52 @@ export function list(page: Page, cardName: string, name: Part): Locator {
   return card(page, cardName).getByRole("list", { name, exact: true }).getByRole("listitem");
 }
 
-export async function menu(page: Page, task: string, ...path: string[]) {
-  // Next and a topic can both show a task.
-  await page.getByRole("button", { name: `Actions for ${task}` }).filter({ visible: true }).first().click();
-  // The menu is over the topic it was opened from.
+/** Opens what a topic can do, and presses each of these there in turn. */
+export async function topicMenu(page: Page, topic: string, ...path: string[]) {
+  await page.getByRole("button", { name: `Actions for ${topic}` }).filter({ visible: true }).first().click();
   for (const name of path) await page.getByRole("dialog").last().getByRole("button", { name, exact: true }).click();
 }
 
-export async function details(page: Page, task: string): Promise<Locator> {
+/** Opens a task's panel from its row. */
+export async function panel(page: Page, task: string): Promise<Locator> {
   // An open topic is over the lists, and can have the name of the task.
   const open = page.getByRole("dialog");
   const top = (await open.count()) > 0 ? open.last() : page;
   await top.getByRole("button", { name: task }).filter({ visible: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Task", exact: true });
-  await expect(dialog.getByRole("list", { name: "History" })).toBeVisible();
+  await expect(dialog.getByText("History and permanent changes")).toBeVisible();
   return dialog;
+}
+
+/** Opens a task's panel, and presses a button there. */
+export async function act(page: Page, task: string, button: string): Promise<Locator> {
+  const dialog = await panel(page, task);
+  await dialog.getByRole("button", { name: button, exact: true }).click();
+  return dialog;
+}
+
+/** Moves a task to one of the places its panel lists. */
+export async function move(page: Page, task: string, place: string) {
+  const dialog = await act(page, task, "Move");
+  await dialog.getByRole("option", { name: place }).first().click();
+  await expect(dialog).toHaveCount(0);
+}
+
+/** Closes a dialog, once a form that was just saved over it has gone. */
+export async function close(dialog: Locator) {
+  await expect(dialog.getByRole("dialog")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+}
+
+/** Gives a task a level, and closes its panel. */
+export async function setLevel(page: Page, task: string, level: "None" | "Priority" | "Urgent") {
+  await close(await act(page, task, level));
+}
+
+/** What an open panel says happened to its task. */
+export async function history(dialog: Locator): Promise<Locator> {
+  await dialog.getByText("History and permanent changes").click();
+  return dialog.getByRole("list", { name: "History" });
 }
 
 /** Types a date into the field that has focus. Chromium goes on to the next part
@@ -206,7 +237,7 @@ export async function typeDate(page: Page, month: string, day: string, year: str
 }
 
 /** One group of the reminders that Next starts with. */
-export function reminders(page: Page, group: "Did it come through?" | "Held up" | "Yearly dates"): Locator {
+export function reminders(page: Page, group: "Did it come through?" | "Held up"): Locator {
   return card(page, "Next").getByRole("region", { name: group });
 }
 
@@ -219,7 +250,7 @@ export async function openReminders(page: Page, group: Parameters<typeof reminde
 }
 
 /** Opens a topic from its list. */
-export async function openTopic(page: Page, listName: "Soon" | "Eventually", topic: string) {
+export async function openTopic(page: Page, listName: "Next" | "Soon" | "Eventually", topic: string) {
   await tab(page, listName).click();
   await list(page, listName, "To do").getByRole("button", { name: topic, exact: true }).click();
   await expect(card(page, topic)).toBeVisible();

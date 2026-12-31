@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { api, type Affected, type Command, type ListView, type Resolution, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
-import { blockerLabel, dateLabel, delayLabel, homeLabel, homeName, LIST_NAMES, monthDay } from "./labels.ts";
-import { rowsOf } from "./order.ts";
+import { blockerLabel, dateLabel, delayLabel, homeLabel, homeName, LEVEL_NAMES, LIST_NAMES, monthDay } from "./labels.ts";
+import { Layer } from "./Layer.tsx";
+import { rowName, rowsOf } from "./order.ts";
 import { TaskPicker } from "./pickers.tsx";
 import { useLoaded, usePlanner, type Question } from "./usePlanner.ts";
 
@@ -11,7 +12,7 @@ export function QuestionDialog({ question }: { question: Question }) {
   const { refusal, command } = question;
   if (refusal.code === "open_tasks") return <OpenTasksQuestion question={question} />;
   if (refusal.code === "needs_resolution") return <DependentsQuestion question={question} />;
-  if (command.type === "reorder") return <OrderConflict question={question} />;
+  if (command.type === "reorder" || command.type === "reorder_annual") return <OrderConflict question={question} />;
   if (command.topicId) return <TopicConflict question={question} />;
   if (command.annualId) return <AnnualConflict question={question} />;
   return <TaskConflict question={question} />;
@@ -20,13 +21,15 @@ export function QuestionDialog({ question }: { question: Question }) {
 /** A topic with open tasks is archived only once the owner says where they go. */
 function OpenTasksQuestion({ question }: { question: Question }) {
   const { ids } = question.refusal.details as { ids: string[] };
+  const { board } = usePlanner();
+  const inNext = board.lists[0].topics.some(({ id }) => id === question.command.topicId);
   const count = ids.length;
   const choose = (choice: "keep" | "remove") => question.answer({ ...question.command, choice, seen: ids });
   return (
     <Dialog title="This topic still has open tasks" onClose={() => question.answer(null)}>
       <p>
         {count === 1 ? "One task is" : `${count} tasks are`} not done. Kept tasks become single tasks in the topic’s list, and those in Next stay
-        in Next.
+        in Next.{inNext && " Those that have to wait go to Soon."}
       </p>
       <footer>
         <button type="button" onClick={() => choose("keep")}>
@@ -50,77 +53,81 @@ function DependentsQuestion({ question }: { question: Question }) {
   const [replacing, setReplacing] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const set = (linkId: string, resolution: Resolution) => setAnswers((all) => ({ ...all, [linkId]: resolution }));
+  // Without a task to wait for, choosing to wait for another is no answer yet.
+  const stopSearching = (linkId: string) => {
+    setReplacing(null);
+    setAnswers((all) => Object.fromEntries(Object.entries(all).filter(([id, answer]) => id !== linkId || answer.replacementId)));
+  };
   const complete = affected.every(({ linkId }) => {
     const answer = answers[linkId];
     return answer && (answer.do !== "replace" || answer.replacementId);
   });
   return (
     <Dialog title="Other tasks are waiting for this" onClose={() => question.answer(null)}>
-      <p>Decide what happens to each one before it is removed.</p>
-      {affected.map(({ linkId, taskId, text, prereqId }) => (
-        <fieldset key={linkId}>
-          <legend>{text}</legend>
-          <label className="option">
-            <input
-              type="radio"
-              name={linkId}
-              checked={answers[linkId]?.do === "release"}
-              onChange={() => set(linkId, { do: "release" })}
-            />
-            Stop waiting for it
-          </label>
-          <label className="option">
-            <input
-              type="radio"
-              name={linkId}
-              checked={answers[linkId]?.do === "remove"}
-              onChange={() => set(linkId, { do: "remove" })}
-            />
-            Remove this too
-          </label>
-          <label className="option">
-            <input
-              type="radio"
-              name={linkId}
-              checked={answers[linkId]?.do === "replace"}
-              onChange={() => {
-                set(linkId, { do: "replace" });
-                setReplacing(linkId);
-              }}
-            />
-            Wait for another task instead{names[linkId] && answers[linkId]?.do === "replace" ? `: ${names[linkId]}` : ""}
-          </label>
-          {replacing === linkId && answers[linkId]?.do === "replace" && (
-            <TaskPicker
-              label="Task to wait for"
-              offers={(task) => task.id !== taskId && task.id !== prereqId && (!topicId || task.home.topicId !== topicId)}
-              onPick={(task) => {
-                set(linkId, { do: "replace", replacementId: task.id });
-                setNames((all) => ({ ...all, [linkId]: task.text }));
-                setReplacing(null);
-              }}
-            />
-          )}
-        </fieldset>
-      ))}
-      <footer>
-        <button
-          type="button"
-          className="danger"
-          disabled={!complete}
-          onClick={() =>
-            question.answer({
-              ...question.command,
-              resolutions: { ...question.command.resolutions, ...answers },
-            })
-          }
-        >
-          Continue
-        </button>
-        <button type="button" onClick={() => question.answer(null)}>
-          Cancel
-        </button>
-      </footer>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          question.answer({ ...question.command, resolutions: { ...question.command.resolutions, ...answers } });
+        }}
+      >
+        <p>Decide what happens to each one before it is removed.</p>
+        {affected.map(({ linkId, taskId, text, prereqId }) => (
+          <fieldset key={linkId}>
+            <legend>{text}</legend>
+            <label className="option">
+              <input
+                type="radio"
+                name={linkId}
+                checked={answers[linkId]?.do === "release"}
+                onChange={() => set(linkId, { do: "release" })}
+              />
+              Stop waiting for it
+            </label>
+            <label className="option">
+              <input
+                type="radio"
+                name={linkId}
+                checked={answers[linkId]?.do === "remove"}
+                onChange={() => set(linkId, { do: "remove" })}
+              />
+              Remove this too
+            </label>
+            <label className="option">
+              <input
+                type="radio"
+                name={linkId}
+                checked={answers[linkId]?.do === "replace"}
+                onChange={() => {
+                  set(linkId, { do: "replace" });
+                  setReplacing(linkId);
+                }}
+              />
+              Wait for another task instead{names[linkId] && answers[linkId]?.do === "replace" ? `: ${names[linkId]}` : ""}
+            </label>
+            {replacing === linkId && answers[linkId]?.do === "replace" && (
+              <Layer onClose={() => stopSearching(linkId)}>
+                <TaskPicker
+                  label="Task to wait for"
+                  offers={(task) => task.id !== taskId && task.id !== prereqId && (!topicId || task.home.topicId !== topicId)}
+                  onPick={(task) => {
+                    set(linkId, { do: "replace", replacementId: task.id });
+                    setNames((all) => ({ ...all, [linkId]: task.text }));
+                    setReplacing(null);
+                  }}
+                />
+              </Layer>
+            )}
+          </fieldset>
+        ))}
+        <footer>
+          <button type="submit" className="danger" disabled={!complete}>
+            Continue
+          </button>
+          <button type="button" onClick={() => question.answer(null)}>
+            Cancel
+          </button>
+        </footer>
+      </form>
     </Dialog>
   );
 }
@@ -182,9 +189,10 @@ function TaskConflict({ question }: { question: Question }) {
 function OrderConflict({ question }: { question: Question }) {
   const { board } = usePlanner();
   const { command } = question;
-  const topicId = command.home?.topicId;
+  // Only Next puts yearly dates in an order.
+  const { kind, topicId } = command.home ?? { kind: "now" };
   const topic = useLoaded(async () => (topicId ? api.topic(topicId) : null), topicId ?? "");
-  const list = topicId ? topic.value : board.lists.find(({ home }) => home.kind === command.home?.kind);
+  const list = topicId ? topic.value : board.lists.find(({ home }) => home.kind === kind);
   return (
     <Conflict question={question} ready={Boolean(list)} missing={topic.missing} onApply={() => list && question.answer({ ...command, listRev: list.rev })}>
       {list && <CurrentOrder list={list} />}
@@ -195,8 +203,8 @@ function OrderConflict({ question }: { question: Question }) {
 function CurrentOrder({ list }: { list: ListView }) {
   return (
     <ol>
-      {rowsOf(list).map(({ id, task, topic }) => (
-        <li key={id}>{task ? task.text : topic.name}</li>
+      {rowsOf(list).map((row) => (
+        <li key={row.id}>{rowName(row)}</li>
       ))}
     </ol>
   );
@@ -268,6 +276,8 @@ function LatestTask({ task }: { task: Task }) {
         {homeLabel(task)}
         {task.inNow && ", and in Next"}
       </dd>
+      <dt>Level</dt>
+      <dd>{LEVEL_NAMES[task.level]}</dd>
       <dt>Status</dt>
       <dd>{{ open: "Open", waiting: "Waiting", done: "Completed", archived: "Removed" }[task.status]}</dd>
       {task.deadline && (

@@ -160,6 +160,12 @@ button[type="submit"]:not(:disabled) {
   background: var(--accent);
 }
 
+/* The same for one that takes something away. */
+button.danger[type="submit"]:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
 button:disabled,
 button[aria-disabled="true"],
 input[aria-disabled="true"] {
@@ -194,10 +200,6 @@ button.link {
   text-align: start;
   text-decoration: underline;
   text-underline-offset: 0.15em;
-}
-
-button.link.beside {
-  margin-inline-start: 0.9rem;
 }
 
 .danger {
@@ -320,7 +322,8 @@ form {
   white-space: nowrap;
 }
 
-.choices + form {
+.choices + form,
+.choices + div:has(> form) {
   margin-top: 0.75rem;
 }
 
@@ -697,7 +700,7 @@ dialog .toast {
   cursor: default;
 }
 
-/* Its room stays, to keep the menus of all rows in line. */
+/* Its room stays, to keep what ends the other rows in line. */
 .task:has(> .check input:disabled) > .grip {
   visibility: hidden;
 }
@@ -937,18 +940,6 @@ summary {
 .attention li {
   padding: 0.35rem var(--gutter);
   border-bottom: 1px solid var(--rule);
-}
-
-.links li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.35rem 0;
-}
-
-.links button {
-  flex: none;
 }
 
 dialog .panel li {
@@ -1213,15 +1204,6 @@ dialog footer {
   display: grid;
 }
 
-.menu > section {
-  padding-bottom: 0.6rem;
-  border-bottom: 1px solid var(--rule);
-}
-
-.menu h3 {
-  margin-top: 0;
-}
-
 .menu .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1237,8 +1219,42 @@ dialog footer {
   text-align: start;
 }
 
+/* What a task is, and what can be done with it. */
+.about {
+  margin-bottom: 0.75rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+
+.actions > .danger {
+  margin-inline-start: auto;
+}
+
+.steps {
+  display: flex;
+  gap: 0.4rem;
+}
+
+/* Something opened in place, below the button that did. */
+.opened {
+  margin-top: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
 .levels {
   display: flex;
+}
+
+.levels button {
+  padding-inline: 0.65rem;
 }
 
 .levels button {
@@ -1278,11 +1294,29 @@ dialog footer {
   overflow-y: auto;
 }
 
-.matches button {
+.matches button,
+.matches [role="option"] {
   width: 100%;
-  border-width: 0 0 1px;
+  min-height: var(--tap);
+  padding: 0.6rem 0.8rem;
+  border: 0 solid var(--edge);
+  border-bottom-width: 1px;
   border-radius: 0;
+  background: var(--button);
   text-align: start;
+  cursor: pointer;
+}
+
+/* What Enter takes. */
+.matches .chosen,
+.matches [aria-selected="true"] {
+  background: var(--target);
+  box-shadow: inset 4px 0 var(--accent);
+}
+
+.matches [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .preview {

@@ -1,4 +1,4 @@
-import { card, details, expect, list, menu, setLevel, tab, test, waiting } from "./horizon.ts";
+import { act, card, close, expect, history, list, panel, setLevel, tab, test, waiting } from "./horizon.ts";
 
 // These run the real program on the real clock.
 test.use({ at: "" });
@@ -13,10 +13,11 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
 
   const onDesktop = await desktop();
   await expect(list(onDesktop, "Next", "To do")).toHaveText([/Measure the office \(Priority\)/]);
-  await menu(onDesktop, "Measure the office", "Add a follow-up task…");
+  await act(onDesktop, "Measure the office", "+ Follow-up");
   await onDesktop.getByLabel("Follow-up task").fill("Order a desk");
   await expect(onDesktop.getByText("“Order a desk” waits for “Measure the office”")).toBeVisible();
   await onDesktop.getByRole("button", { name: "Add follow-up" }).click();
+  await close(onDesktop.getByRole("dialog"));
   await expect(await waiting(onDesktop, "Soon")).toHaveText([/Order a desk/]);
 
   await onPhone.reload();
@@ -32,9 +33,10 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
   await expect(onDesktop.getByRole("checkbox", { name: "Complete Order a desk" }).and(onDesktop.locator(":enabled"))).toHaveCount(0);
 
   await tab(onDesktop, "Next").click();
-  const dialog = await details(onDesktop, "Measure the office");
-  await expect(dialog.getByText(/^Completed/)).toHaveCount(1);
-  await expect(dialog.getByText(/^Undid the completion/)).toHaveCount(1);
+  const dialog = await panel(onDesktop, "Measure the office");
+  const past = await history(dialog);
+  await expect(past.getByText(/^Completed/)).toHaveCount(1);
+  await expect(past.getByText(/^Undid the completion/)).toHaveCount(1);
 
   const tasks = await horizon.get<unknown[]>("/api/tasks");
   expect(tasks).toHaveLength(2);
@@ -47,7 +49,7 @@ test("Undo right after completing or removing brings the task back", async ({ ho
   await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
   await expect(list(page, "Next", "To do")).toHaveText([/Water the plants/]);
 
-  await menu(page, "Water the plants", "Remove");
+  await act(page, "Water the plants", "Remove");
   await expect(list(page, "Next", "To do")).toHaveCount(0);
   await page.getByRole("status").getByRole("button", { name: "Undo" }).tap();
   await expect(list(page, "Next", "To do")).toHaveText([/Water the plants/]);
@@ -56,10 +58,10 @@ test("Undo right after completing or removing brings the task back", async ({ ho
 test("a stale edit keeps the draft and shows the latest version first", async ({ horizon, phone, desktop }) => {
   const [id = ""] = await horizon.addNow("Call the plumber");
   const [onPhone, onDesktop] = [await phone(), await desktop()];
-  const draft = await details(onPhone, "Call the plumber");
+  const draft = await panel(onPhone, "Call the plumber");
   await draft.getByRole("textbox", { name: "Task" }).fill("Call the plumber about the sink");
 
-  const other = await details(onDesktop, "Call the plumber");
+  const other = await panel(onDesktop, "Call the plumber");
   await other.getByRole("textbox", { name: "Task" }).fill("Call the electrician");
   await other.getByRole("button", { name: "Save" }).click();
   await expect(list(onDesktop, "Next", "To do")).toHaveText([/Call the electrician/]);

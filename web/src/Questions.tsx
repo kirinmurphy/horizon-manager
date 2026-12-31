@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { api, type Affected, type Command, type ListView, type Resolution, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { blockerLabel, dateLabel, delayLabel, homeLabel, homeName, LIST_NAMES, monthDay } from "./labels.ts";
+import { Layer } from "./Layer.tsx";
 import { rowName, rowsOf } from "./order.ts";
 import { TaskPicker } from "./pickers.tsx";
 import { useLoaded, usePlanner, type Question } from "./usePlanner.ts";
@@ -52,77 +53,81 @@ function DependentsQuestion({ question }: { question: Question }) {
   const [replacing, setReplacing] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const set = (linkId: string, resolution: Resolution) => setAnswers((all) => ({ ...all, [linkId]: resolution }));
+  // Without a task to wait for, choosing to wait for another is no answer yet.
+  const stopSearching = (linkId: string) => {
+    setReplacing(null);
+    setAnswers((all) => Object.fromEntries(Object.entries(all).filter(([id, answer]) => id !== linkId || answer.replacementId)));
+  };
   const complete = affected.every(({ linkId }) => {
     const answer = answers[linkId];
     return answer && (answer.do !== "replace" || answer.replacementId);
   });
   return (
     <Dialog title="Other tasks are waiting for this" onClose={() => question.answer(null)}>
-      <p>Decide what happens to each one before it is removed.</p>
-      {affected.map(({ linkId, taskId, text, prereqId }) => (
-        <fieldset key={linkId}>
-          <legend>{text}</legend>
-          <label className="option">
-            <input
-              type="radio"
-              name={linkId}
-              checked={answers[linkId]?.do === "release"}
-              onChange={() => set(linkId, { do: "release" })}
-            />
-            Stop waiting for it
-          </label>
-          <label className="option">
-            <input
-              type="radio"
-              name={linkId}
-              checked={answers[linkId]?.do === "remove"}
-              onChange={() => set(linkId, { do: "remove" })}
-            />
-            Remove this too
-          </label>
-          <label className="option">
-            <input
-              type="radio"
-              name={linkId}
-              checked={answers[linkId]?.do === "replace"}
-              onChange={() => {
-                set(linkId, { do: "replace" });
-                setReplacing(linkId);
-              }}
-            />
-            Wait for another task instead{names[linkId] && answers[linkId]?.do === "replace" ? `: ${names[linkId]}` : ""}
-          </label>
-          {replacing === linkId && answers[linkId]?.do === "replace" && (
-            <TaskPicker
-              label="Task to wait for"
-              offers={(task) => task.id !== taskId && task.id !== prereqId && (!topicId || task.home.topicId !== topicId)}
-              onPick={(task) => {
-                set(linkId, { do: "replace", replacementId: task.id });
-                setNames((all) => ({ ...all, [linkId]: task.text }));
-                setReplacing(null);
-              }}
-            />
-          )}
-        </fieldset>
-      ))}
-      <footer>
-        <button
-          type="button"
-          className="danger"
-          disabled={!complete}
-          onClick={() =>
-            question.answer({
-              ...question.command,
-              resolutions: { ...question.command.resolutions, ...answers },
-            })
-          }
-        >
-          Continue
-        </button>
-        <button type="button" onClick={() => question.answer(null)}>
-          Cancel
-        </button>
-      </footer>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          question.answer({ ...question.command, resolutions: { ...question.command.resolutions, ...answers } });
+        }}
+      >
+        <p>Decide what happens to each one before it is removed.</p>
+        {affected.map(({ linkId, taskId, text, prereqId }) => (
+          <fieldset key={linkId}>
+            <legend>{text}</legend>
+            <label className="option">
+              <input
+                type="radio"
+                name={linkId}
+                checked={answers[linkId]?.do === "release"}
+                onChange={() => set(linkId, { do: "release" })}
+              />
+              Stop waiting for it
+            </label>
+            <label className="option">
+              <input
+                type="radio"
+                name={linkId}
+                checked={answers[linkId]?.do === "remove"}
+                onChange={() => set(linkId, { do: "remove" })}
+              />
+              Remove this too
+            </label>
+            <label className="option">
+              <input
+                type="radio"
+                name={linkId}
+                checked={answers[linkId]?.do === "replace"}
+                onChange={() => {
+                  set(linkId, { do: "replace" });
+                  setReplacing(linkId);
+                }}
+              />
+              Wait for another task instead{names[linkId] && answers[linkId]?.do === "replace" ? `: ${names[linkId]}` : ""}
+            </label>
+            {replacing === linkId && answers[linkId]?.do === "replace" && (
+              <Layer onClose={() => stopSearching(linkId)}>
+                <TaskPicker
+                  label="Task to wait for"
+                  offers={(task) => task.id !== taskId && task.id !== prereqId && (!topicId || task.home.topicId !== topicId)}
+                  onPick={(task) => {
+                    set(linkId, { do: "replace", replacementId: task.id });
+                    setNames((all) => ({ ...all, [linkId]: task.text }));
+                    setReplacing(null);
+                  }}
+                />
+              </Layer>
+            )}
+          </fieldset>
+        ))}
+        <footer>
+          <button type="submit" className="danger" disabled={!complete}>
+            Continue
+          </button>
+          <button type="button" onClick={() => question.answer(null)}>
+            Cancel
+          </button>
+        </footer>
+      </form>
     </Dialog>
   );
 }

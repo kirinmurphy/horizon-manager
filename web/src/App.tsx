@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, type Board, type Home, type ListKind, type ListView } from "./api.ts";
+import { api, type Board, type Home, type ListKind } from "./api.ts";
 import { AnnualDone, AnnualPopup } from "./AnnualLine.tsx";
 import { AnnualPanel } from "./AnnualPanel.tsx";
 import { Archive } from "./Archive.tsx";
@@ -10,18 +10,18 @@ import { Dialog } from "./Dialog.tsx";
 import { useFocusOnShown, useFocusRecovery } from "./focus.ts";
 import { LIST_NAMES, topicsOf } from "./labels.ts";
 import { Icon, ICONS, Logo } from "./icons.tsx";
-import { LinkedPopup, loadLinked } from "./LinkedPopup.tsx";
+import { LinkedPopup } from "./LinkedPopup.tsx";
 import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { NavigationProvider, type Navigation, type Overlay } from "./navigation.ts";
 import { levelsAt, rowName } from "./order.ts";
 import { QuestionDialog } from "./Questions.tsx";
 import { css, skyAt } from "./sky.ts";
-import { TaskDetails } from "./TaskDetails.tsx";
-import { LinkForm, TaskMenu } from "./TaskMenu.tsx";
+import { LinkForm } from "./TaskLinks.tsx";
+import { TaskPanel } from "./TaskPanel.tsx";
 import { TopicPopup } from "./TopicPopup.tsx";
 import { NewTopic, TopicMenu } from "./Topics.tsx";
-import { PlannerProvider, useLoaded, usePlanner, usePlannerState } from "./usePlanner.ts";
+import { PlannerProvider, usePlanner, usePlannerState } from "./usePlanner.ts";
 import { useAnnualActions } from "./useAnnualActions.ts";
 import { useDrag } from "./useDrag.ts";
 import { useTaskActions } from "./useTaskActions.ts";
@@ -240,13 +240,11 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
   const { board } = usePlanner();
   switch (overlay.kind) {
     case "task":
-      return <TaskDetails key={overlay.taskId} taskId={overlay.taskId} />;
-    case "menu":
-      return <CurrentTaskMenu key={overlay.task.id} overlay={overlay} />;
+      return <TaskPanel key={overlay.taskId} taskId={overlay.taskId} from={overlay.list} move={overlay.move} />;
     case "link":
       return (
         <Dialog title="Link these tasks?" onClose={onClose}>
-          <LinkForm task={overlay.task} prereq={overlay.prereq} />
+          <LinkForm task={overlay.task} prereq={overlay.prereq} onClose={onClose} />
         </Dialog>
       );
     case "topic":
@@ -260,17 +258,4 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
     case "data":
       return <Data />;
   }
-}
-
-/** A task's menu, kept up to date: the list may have changed since it opened. */
-function CurrentTaskMenu({ overlay }: { overlay: Overlay & { kind: "menu" } }) {
-  const { board } = usePlanner();
-  const { home } = overlay.list ?? {};
-  const topicId = home?.topicId;
-  const load = async () => (topicId ? api.topic(topicId) : home?.kind === "topic" ? loadLinked(overlay.task.id) : null);
-  const popup = useLoaded<ListView | null>(load, topicId ?? overlay.task.id, true).value;
-  const list = popup ?? board.lists.find((other) => other.home.kind === home?.kind) ?? overlay.list;
-  const rows = list ? [...list.dueSoon, ...list.open, ...list.waiting, ...list.completed] : [];
-  const task = rows.find((other) => other.id === overlay.task.id);
-  return <TaskMenu task={task ?? overlay.task} list={list} start={overlay.start ?? "actions"} />;
 }

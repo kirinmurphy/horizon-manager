@@ -1,7 +1,7 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 import type { Level, ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, dueOf, homeKey, homeLabel, levelOf, neededLabel, topicsOf } from "./labels.ts";
+import { blockerLabel, dueOf, homeKey, homeLabel, inTheWay, isActive, levelOf, neededLabel, topicsOf } from "./labels.ts";
 import { LevelName } from "./levels.tsx";
 import { useNavigation } from "./navigation.ts";
 import { NoteMark } from "./NoteLinks.tsx";
@@ -20,7 +20,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const inTopic = list.home.kind === "topic";
   const zone = board.settings.timeZone;
   const done = task.status === "done";
-  const active = task.status === "open" || task.status === "waiting";
+  const active = isActive(task);
   // It always comes after the tasks that can start, so there is nowhere to drag it.
   const waits = task.status === "waiting";
   const level = active ? levelOf(task, now, zone) : 0;
@@ -50,14 +50,18 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
     }
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "c") void actions.setLevel(task, ((task.level + 1) % 3) as Level);
-    else if (event.key === "m") open({ kind: "menu", task, list });
+    else if (event.key === "m") {
+      // The letter would be typed into the box that opens.
+      event.preventDefault();
+      open({ kind: "task", taskId: task.id, list, move: true });
+    }
   };
 
   // A finger scrolls the page, so it drags only by the handle.
   const onPointerDown = (event: PointerEvent) => {
     const pressed = event.target as HTMLElement;
     const handle = pressed.closest(".grip") !== null;
-    const control = pressed.closest("input, .more, .press") !== null;
+    const control = pressed.closest("input, .press") !== null;
     if (active && !waits && !busy && (handle || (event.pointerType === "mouse" && !control))) startDrag(event, { row: taskRow(task), list });
   };
 
@@ -102,7 +106,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
               type="button"
               className="text"
               aria-keyshortcuts={active ? "Alt+ArrowUp Alt+ArrowDown c m" : undefined}
-              onClick={() => open({ kind: "task", taskId: task.id })}
+              onClick={() => open({ kind: "task", taskId: task.id, list })}
             >
               {task.icon && `${task.icon} `}
               {task.text}
@@ -163,14 +167,9 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
           )}
         </div>
         {active && (
-          <>
-            <button type="button" className="more quiet" aria-label={`Actions for ${task.text}`} onClick={() => open({ kind: "menu", task, list })}>
-              ⋯
-            </button>
-            <span className="grip" aria-hidden="true">
-              ⠿
-            </span>
-          </>
+          <span className="grip" aria-hidden="true">
+            ⠿
+          </span>
         )}
       </div>
     </li>
@@ -178,7 +177,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
 }
 
 function blockedBy(task: Task): string {
-  const names = task.blockers?.filter(({ satisfied }) => !satisfied).map(({ text }) => `“${text}”`) ?? [];
+  const names = inTheWay(task).map(({ text }) => `“${text}”`);
   return `Blocked by ${names.join(" and ")}`;
 }
 
@@ -190,11 +189,9 @@ function Waits({ task, list, zone }: { task: Task; list: ListView; zone: string 
     const needed = rows.find(({ id }) => id === prereqId)?.needed;
     return needed?.forId === task.id && needed.waitDays !== undefined;
   };
-  return task.blockers
-    ?.filter(({ satisfied }) => !satisfied)
-    .map((blocker) => (
-      <small key={blocker.linkId} className="waits">
-        {blockerLabel(saysHowLong(blocker.prereqId) ? { ...blocker, delay: undefined } : blocker, zone)}
-      </small>
-    ));
+  return inTheWay(task).map((blocker) => (
+    <small key={blocker.linkId} className="waits">
+      {blockerLabel(saysHowLong(blocker.prereqId) ? { ...blocker, delay: undefined } : blocker, zone)}
+    </small>
+  ));
 }

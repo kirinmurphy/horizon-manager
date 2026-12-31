@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, type Annual } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
+import { Confirm } from "./Confirm.tsx";
 import { restoreFocus, useKeptFocus } from "./focus.ts";
 import { Icon, ICONS } from "./icons.tsx";
 import { addDays, dateLabel, monthDay, monthName } from "./labels.ts";
-import { Confirm } from "./TaskDetails.tsx";
+import { Layer } from "./Layer.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 
@@ -45,7 +46,9 @@ function AnnualRow({ entry }: { entry: Annual }) {
   if (editing) {
     return (
       <li ref={row}>
-        <AnnualForm entry={entry} onDone={() => setEditing(false)} />
+        <Layer onClose={() => setEditing(false)}>
+          <AnnualForm entry={entry} onDone={() => setEditing(false)} />
+        </Layer>
       </li>
     );
   }

@@ -1,6 +1,5 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 import type { Annual, AnnualOccurrence, ListView } from "./api.ts";
-import { ActionButton } from "./ActionButton.tsx";
 import { AnnualForm } from "./AnnualPanel.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
@@ -8,6 +7,7 @@ import { dateLabel } from "./labels.ts";
 import { LevelName } from "./levels.tsx";
 import { useNavigation } from "./navigation.ts";
 import { levelsAt, stepTarget } from "./order.ts";
+import { StepButtons } from "./StepButtons.tsx";
 import { useAnnualActions } from "./useAnnualActions.ts";
 import { usePlanner } from "./usePlanner.ts";
 
@@ -107,21 +107,11 @@ export function AnnualPopup({ annual: opened }: { annual: Annual }) {
   // An edit can take it out of Next while this is open.
   const annual = list.annual.find(({ id }) => id === opened.id) ?? opened;
   const levelOf = levelsAt(now, board.settings.timeZone);
-  const move = (by: -1 | 1, label: string) => {
-    const target = stepTarget(annual.id, list, by, levelOf);
-    return (
-      <ActionButton type="button" disabled={!target} onClick={() => target && void place(annual, list, target)}>
-        {label}
-      </ActionButton>
-    );
-  };
+  const step = (by: -1 | 1) => stepTarget(annual.id, list, by, levelOf);
   return (
     <Dialog title={annual.name} onClose={() => open(null)}>
       <AnnualForm entry={annual} onDone={() => open(null)} />
-      <div className="choices">
-        {move(-1, "Move up")}
-        {move(1, "Move down")}
-      </div>
+      <StepButtons up={step(-1)} down={step(1)} onStep={(target) => void place(annual, list, target)} />
     </Dialog>
   );
 }

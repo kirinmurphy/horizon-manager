@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { api, type Task, type TopicRow } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
+import { Confirm } from "./Confirm.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
 import { dateLabel, homeLabel, LIST_NAMES } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
-import { Confirm } from "./TaskDetails.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 
 /** What is no longer in the lists. */

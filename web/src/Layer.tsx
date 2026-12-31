@@ -1,0 +1,59 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { restoreFocus, topDialog } from "./focus.ts";
+
+interface OpenLayer {
+  element: HTMLElement;
+  close: () => void;
+}
+
+/** What is open inside the page or a dialog, latest last. */
+let layers: OpenLayer[] = [];
+
+/** The one that Escape closes: the innermost around the focus, else the latest in the
+ * dialog on top. On the page itself, only when the focus is nowhere: what else is being
+ * typed there has nothing to do with it. */
+function innermost(): OpenLayer | undefined {
+  const top = topDialog() ?? null;
+  const focused = document.activeElement;
+  const shown = layers.filter(({ element }) => element.closest("dialog") === top && element.checkVisibility()).reverse();
+  return shown.find(({ element }) => element.contains(focused)) ?? (top || focused === document.body ? shown[0] : undefined);
+}
+
+function onKeyDown(event: KeyboardEvent) {
+  // During a drag, Escape ends only that.
+  if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+  const layer = innermost();
+  if (!layer) return;
+  // Keeps the browser from closing the dialog around it too.
+  event.preventDefault();
+  layer.close();
+}
+
+/** Something opened in place, such as a form or a list, that Escape closes by itself.
+ * Focus then returns to what opened it. */
+export function Layer({ onClose, className, children }: { onClose: () => void; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const latest = useRef(onClose);
+  // Read before what is inside can take the focus.
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => {
+    latest.current = onClose;
+  });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const layer = { element, close: () => latest.current() };
+    layers = [...layers, layer];
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      layers = layers.filter((other) => other !== layer);
+      if (layers.length === 0) window.removeEventListener("keydown", onKeyDown);
+      if (element.contains(document.activeElement) && opener instanceof HTMLElement && opener !== document.body) restoreFocus(() => [opener]);
+    };
+  }, [opener]);
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
+  );
+}

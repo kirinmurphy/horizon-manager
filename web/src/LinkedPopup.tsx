@@ -23,7 +23,7 @@ export function LinkedPopup({ taskId, onClose }: { taskId: string; onClose: () =
 
 /** Linked tasks as the list of a topic that has no name. They live in other lists,
  * so none of them has a place of its own to change here. */
-export async function loadLinked(taskId: string): Promise<ListView> {
+async function loadLinked(taskId: string): Promise<ListView> {
   const tasks = await api.linked(taskId);
   const being = (status: Task["status"]) => tasks.filter((task) => task.status === status);
   return { home: { kind: "topic" }, rev: "", order: [], open: [], topics: [], annual: [], dueSoon: being("open"), waiting: being("waiting"), completed: being("done") };

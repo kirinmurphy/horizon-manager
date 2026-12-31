@@ -3,17 +3,14 @@ import type { Annual, Home, ListKind, ListView, Task, TopicRow } from "./api.ts"
 import type { Dragged, DropTarget } from "./useDrag.ts";
 
 export type Overlay =
-  | { kind: "task"; taskId: string }
-  | { kind: "menu"; task: Task; list: ListView | null; start?: MenuStep }
+  /** `list` is the one it was opened from, where it can be put in order. */
+  | { kind: "task"; taskId: string; list?: ListView; move?: boolean }
   | { kind: "link"; task: Task; prereq: Task }
   | { kind: "topic"; topic: TopicRow }
   | { kind: "annual"; annual: Annual }
   | { kind: "new-topic"; list: ListKind }
   | { kind: "archive" }
   | { kind: "data" };
-
-/** The part of a task's menu that is showing. */
-export type MenuStep = "actions" | "move" | "topic" | "follow-up" | "wait-task" | "before" | "unlink";
 
 export interface Navigation {
   open: (overlay: Overlay | null) => void;

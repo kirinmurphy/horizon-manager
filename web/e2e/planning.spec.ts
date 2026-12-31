@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { card, closeTopic, details, drag, expect, handle, list, menu, openTopic, waiting, tab, test } from "./horizon.ts";
+import { act, card, close, closeTopic, drag, expect, handle, list, openTopic, panel, tab, test, waiting } from "./horizon.ts";
 
 test("dragging with a mouse reorders, links and moves", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha", "Bravo", "Charlie");
@@ -110,36 +110,105 @@ test("only a touch screen shows the drag handle", async ({ horizon, phone, deskt
   await expect(handle(list(await desktop(), "Next", "To do"))).toBeHidden();
 });
 
-test("the menu starts with the other lists, and steps a task up and down", async ({ horizon, phone }) => {
+test("a task's panel moves it by touch, and steps it up and down", async ({ horizon, phone }) => {
   await horizon.addNow("Alpha", "Bravo");
   const page = await phone();
-  await menu(page, "Bravo");
-  const lists = page.getByRole("dialog").getByRole("region", { name: "Move to" }).getByRole("button");
-  await expect(lists).toHaveText(["Soon", "Eventually", "A topic…"]);
-  await expect(page.getByRole("button", { name: "Move down" })).toBeDisabled();
-  await page.getByRole("button", { name: "Move up" }).tap();
+  await horizon.topic("Garden", "eventually");
+  const dialog = await panel(page, "Bravo");
+  await expect(dialog.getByRole("button", { name: "Move down" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Move up" }).tap();
   await expect(list(page, "Next", "To do")).toHaveText([/Bravo/, /Alpha/]);
+  // It stays open for more than one step.
+  await expect(dialog.getByRole("button", { name: "Move up" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Move", exact: true }).tap();
+  const places = dialog.getByRole("option");
+  await expect(places).toHaveText(["Soon", "Eventually", /Garden\s*Eventually/]);
+  // Nothing is chosen, and no keyboard comes up, until the owner asks for it.
+  await expect(dialog.getByRole("combobox", { name: "Move to" })).not.toBeFocused();
+  await expect(dialog.getByRole("option", { selected: true })).toHaveCount(0);
+  await dialog.getByRole("option", { name: "Soon" }).tap();
+  await expect(dialog).toHaveCount(0);
+  await expect(list(page, "Next", "To do")).toHaveText([/Alpha/]);
+});
+
+test("the places a task can go narrow while typing, and can name a new topic", async ({ horizon, desktop }) => {
+  const [id = ""] = await horizon.addNow("Alpha");
+  await horizon.topic("Soon trip", "soon");
+  await horizon.topic("Garden", "soon");
+  await horizon.topic("Garden shed", "eventually");
+  const page = await desktop();
+  const alpha = page.getByRole("button", { name: "Alpha", exact: true });
+  await alpha.press("m");
+  const dialog = page.getByRole("dialog", { name: "Task", exact: true });
+  const box = dialog.getByRole("combobox", { name: "Move to" });
+  const places = dialog.getByRole("option");
+  const chosen = dialog.getByRole("option", { selected: true });
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("");
+  await expect(places).toHaveText([/^Soon/, /^Eventually/, /^Soon trip/, /^Garden\s*Soon/, /^Garden shed/]);
+  await expect(chosen).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+
+  await box.fill("gard");
+  await expect(places).toHaveText([/^Garden\s*Soon/, /^Garden shed/, "Create the topic “gard”"]);
+  await expect(chosen).toHaveText(/^Garden\s*Soon/);
+  await page.keyboard.press("ArrowDown");
+  await expect(chosen).toHaveText(/^Garden shed/);
+  // An exact name goes before others that hold it, and cannot be made twice.
+  await box.fill("garden shed");
+  await expect(places).toHaveText([/^Garden shed/]);
+  await box.fill("soon");
+  await expect(chosen).toHaveText("Soon");
+  await box.fill("Painting");
+  await expect(chosen).toHaveText("Create the topic “Painting”");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(list(page, "Next", "To do")).toHaveText([/Alpha\s*Painting/]);
+  expect((await horizon.task(id)).task).toMatchObject({ topic: "Painting", inNow: true });
+
+  // Its own topic is no place to go, nor one to make again.
+  await expect(alpha).toBeFocused();
+  await page.keyboard.press("m");
+  await box.fill("Painting");
+  await expect(places).toHaveCount(0);
+  await expect(dialog).toContainText("It is there already.");
+  await box.fill("take");
+  await page.keyboard.press("Enter");
+  await expect(list(page, "Next", "To do")).toHaveCount(0);
+});
+
+test("a task's panel says when its deadline calls for a higher level", async ({ horizon, desktop }) => {
+  await horizon.act({ type: "create", text: "Pay the bill", home: { kind: "now" }, deadline: "2027-03-03" });
+  const page = await desktop();
+  const dialog = await panel(page, "Pay the bill");
+  await expect(dialog.getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog).toContainText("Urgent today because of its deadline");
+  await dialog.getByRole("button", { name: "Urgent" }).click();
+  await expect(dialog.getByRole("button", { name: "Urgent" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog).not.toContainText("because of its deadline");
 });
 
 test("a wait for another task can be found, changed and ended", async ({ horizon, desktop }) => {
   await horizon.addNow("Measure the office", "Order a desk", "Buy stamps");
   const page = await desktop();
-  await menu(page, "Order a desk", "Wait for another task…");
+  await act(page, "Order a desk", "+ Wait for…");
   const picker = page.getByRole("dialog");
   await picker.getByRole("searchbox").fill("measure");
-  await expect(picker.getByRole("listitem")).toHaveText([/Measure the office/]);
+  await expect(picker.getByRole("listitem").filter({ hasText: "Next" })).toHaveText([/Measure the office/]);
   await picker.getByRole("button", { name: /^Measure the office/ }).click();
   await expect(picker).toContainText("“Order a desk” has to wait, so it moves from Next to Soon.");
   await picker.getByLabel("How long").fill("2");
   await picker.getByRole("button", { name: "Link them" }).click();
+  await close(picker);
   await expect(await waiting(page, "Soon")).toContainText(["Can start 2 days after Measure the office"]);
 
-  const dialog = await details(page, "Order a desk");
-  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  const dialog = await panel(page, "Order a desk");
+  await dialog.getByRole("button", { name: "Change the wait" }).click();
   await dialog.getByLabel("Unit").selectOption("hours");
   await dialog.getByRole("button", { name: "Save wait" }).click();
   await expect(dialog.getByText("Measure the office, then a wait of 2 hours")).toBeVisible();
-  await dialog.getByRole("button", { name: "Unlink", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Unlink/ }).click();
   await dialog.getByRole("button", { name: "Close" }).click();
   await tab(page, "Next").click();
   await expect(list(page, "Next", "To do")).toHaveText([/Measure the office/, /Buy stamps/]);
@@ -176,13 +245,13 @@ test("removing a prerequisite asks about the tasks behind it", async ({ horizon,
     await horizon.act({ type: "create", text, prereqId: measure });
   }
   const page = await desktop();
-  await menu(page, "Measure the office", "Remove");
+  await act(page, "Measure the office", "Remove");
   const question = page.getByRole("dialog", { name: "Other tasks are waiting for this" });
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(await waiting(page, "Soon")).toHaveCount(2);
 
   await tab(page, "Next").click();
-  await menu(page, "Measure the office", "Remove");
+  await act(page, "Measure the office", "Remove");
   await question.getByRole("group", { name: "Order a desk" }).getByLabel("Stop waiting for it").check();
   await question.getByRole("group", { name: "Order shelves" }).getByLabel("Remove this too").check();
   await question.getByRole("button", { name: "Continue" }).click();
@@ -195,7 +264,7 @@ test("a removed prerequisite can be replaced", async ({ horizon, desktop }) => {
   const [old = ""] = await horizon.addNow("Old plan", "New plan");
   await horizon.act({ type: "create", text: "Order a desk", prereqId: old });
   const page = await desktop();
-  await menu(page, "Old plan", "Remove");
+  await act(page, "Old plan", "Remove");
   const question = page.getByRole("dialog", { name: "Other tasks are waiting for this" });
   await question.getByLabel("Wait for another task instead").check();
   await expect(question.getByRole("button", { name: "Continue" })).toBeDisabled();
@@ -207,7 +276,7 @@ test("a removed prerequisite can be replaced", async ({ horizon, desktop }) => {
 test("a removed task can be restored from the Archive", async ({ horizon, desktop }) => {
   await horizon.addNow("Water the plants");
   const page = await desktop();
-  await menu(page, "Water the plants", "Remove");
+  await act(page, "Water the plants", "Remove");
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByText("Removed tasks").click();
   // The row in Next can still be there for a moment.
@@ -277,11 +346,14 @@ test("a waiting task cannot be put in Next, and says why", async ({ horizon, des
   await horizon.add({ kind: "soon" }, "Paint the wall");
   const page = await desktop();
   await openTopic(page, "Soon", "Home office");
-  await menu(page, "Order a desk");
-  const actions = page.getByRole("dialog", { name: "Order a desk" });
-  await expect(actions.getByRole("button", { name: "Put in Next" })).toBeDisabled();
-  await expect(actions).toContainText("It cannot go in Next yet. Waits for Measure the office");
-  await actions.getByRole("button", { name: "Close" }).click();
+  const dialog = await act(page, "Order a desk", "Move");
+  await expect(dialog.getByRole("option", { name: "Next" })).toBeDisabled();
+  await expect(dialog).toContainText("It cannot go in Next yet. Waits for Measure the office");
+  // Asking for it by name chooses nothing else instead.
+  await dialog.getByRole("combobox", { name: "Move to" }).fill("next");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("option", { name: /^Next/ })).toBeVisible();
+  await close(dialog);
   await closeTopic(page, "Home office");
   await tab(page, "Soon").click();
   // It is a row of its own after all that can start, and stays there.
@@ -301,18 +373,19 @@ test("linked tasks get a topic only when it is asked for by name", async ({ hori
   await horizon.topic("Garden", "soon", "Dig");
   const page = await desktop();
   const form = page.getByRole("dialog");
-  await menu(page, "Wax the car", "Wait for another task…");
+  await act(page, "Wax the car", "+ Wait for…");
   await form.getByRole("button", { name: /^Dig/ }).click();
   await expect(form).toContainText("They will share the topic “Garden”.");
   await expect(form.getByLabel("Make a topic for them")).toHaveCount(0);
   await form.getByRole("button", { name: "Cancel" }).click();
-
-  await menu(page, "Wax the car", "Wait for another task…");
+  await form.getByRole("button", { name: "+ Wait for…" }).click();
   await form.getByRole("button", { name: /^Wash the car/ }).click();
   await form.getByLabel("Make a topic for them").check();
   await expect(form.getByLabel("Topic name")).toBeFocused();
   await page.keyboard.type("Sell the car");
   await page.keyboard.press("Enter");
+  await expect(form.getByRole("button", { name: "Show in Sell the car" })).toBeVisible();
+  await close(form);
   await expect(list(page, "Next", "To do")).toHaveText([/Wash the car.*Sell the car/]);
   await openTopic(page, "Soon", "Sell the car");
   await expect(await waiting(page, "Sell the car")).toHaveText([/Wax the car/]);
@@ -322,7 +395,7 @@ test("linking to a task in Eventually says that the one that waits goes there", 
   await horizon.addNow("Put up the shelves");
   await horizon.add({ kind: "eventually" }, "Paint the wall");
   const page = await desktop();
-  await menu(page, "Put up the shelves", "Wait for another task…");
+  await act(page, "Put up the shelves", "+ Wait for…");
   const form = page.getByRole("dialog");
   await form.getByRole("button", { name: /^Paint the wall/ }).click();
   const says = form.getByText("“Put up the shelves” has to wait, so it moves from Next to Eventually, where “Paint the wall” is.");
@@ -331,6 +404,7 @@ test("linking to a task in Eventually says that the one that waits goes there", 
   await expect(says).toHaveCount(0);
   await form.getByLabel("Make a topic for them").uncheck();
   await form.getByRole("button", { name: "Link them" }).click();
+  await close(form);
   await expect(await waiting(page, "Eventually")).toHaveText([/Put up the shelves.*Waits for Paint the wall/]);
 });
 
@@ -342,34 +416,35 @@ test("putting a link back keeps the answer about its wait", async ({ horizon, de
   await horizon.act({ type: "end_wait", taskId: build, rev: await horizon.rev(build), linkId });
   await horizon.act({ type: "move", taskId: build, rev: await horizon.rev(build), home: { kind: "now" } });
   const page = await desktop();
-  const dialog = await details(page, "Build the desk");
-  await dialog.getByRole("button", { name: "Unlink", exact: true }).click();
+  const dialog = await panel(page, "Build the desk");
+  await dialog.getByRole("button", { name: /^Unlink/ }).click();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(dialog.getByRole("button", { name: "Unlink", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Unlink/ })).toBeVisible();
   expect((await horizon.task(build)).task).toMatchObject({ status: "open", home: { kind: "now" } });
 });
 
-test("a link is taken away from the menu of either task, and put back", async ({ horizon, desktop }) => {
+test("a link is taken away from the panel of either task, and put back", async ({ horizon, desktop }) => {
   const [first = ""] = await horizon.addNow("Measure the wall");
   const second = await horizon.act({ type: "create", text: "Order the paint", prereqId: first, delay: { kind: "days", n: 2 } });
   await horizon.act({ type: "create", text: "Paint the wall", prereqId: second });
   const page = await desktop();
-  await menu(page, "Measure the wall", "Unlink…");
-  const links = page.getByRole("dialog").getByRole("listitem");
-  await expect(links).toHaveText([/“Order the paint” waits for “Measure the wall”/]);
-  await links.getByRole("button", { name: "Unlink" }).click();
+  const dialog = await panel(page, "Measure the wall");
+  await dialog.getByRole("button", { name: "Unlink “Order the paint” from “Measure the wall”" }).click();
   await expect(page.getByRole("status")).toContainText("Unlinked “Order the paint” from “Measure the wall”");
   expect((await horizon.task(second)).task.status).toBe("open");
   await page.getByRole("button", { name: "Undo" }).click();
+  await close(dialog);
   await expect(await waiting(page, "Soon")).toHaveText([/Order the paint.*Can start 2 days after Measure the wall/, /Paint the wall/]);
 
   // The one in the middle has a link each way.
-  await menu(page, "Order the paint", "Unlink…");
-  await expect(links).toHaveText([/“Order the paint” waits for “Measure the wall”/, /“Paint the wall” waits for “Order the paint”/]);
-  await links.last().getByRole("button", { name: "Unlink" }).click();
+  await panel(page, "Order the paint");
+  await expect(dialog.getByRole("button", { name: "Unlink “Order the paint” from “Measure the wall”" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Unlink “Paint the wall” from “Order the paint”" }).click();
+  await expect(dialog.getByRole("button", { name: /^Unlink/ })).toHaveCount(1);
+  await close(dialog);
   await expect(await waiting(page, "Soon")).toHaveText([/Order the paint/]);
   await tab(page, "Soon").click();
-  await menu(page, "Paint the wall");
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Remove" })).toBeVisible();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Unlink…" })).toHaveCount(0);
+  await panel(page, "Paint the wall");
+  await expect(dialog.getByRole("button", { name: "Remove" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Unlink/ })).toHaveCount(0);
 });

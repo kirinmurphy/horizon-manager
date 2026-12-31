@@ -1,5 +1,6 @@
-import { useId, useState } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import { api, type Delay, type Task } from "./api.ts";
+import { isEnter } from "./enter.ts";
 import { homeLabel } from "./labels.ts";
 import { useLoaded } from "./usePlanner.ts";
 
@@ -8,10 +9,12 @@ export function TaskPicker({
   label,
   offers,
   onPick,
+  autoFocus = false,
 }: {
   label: string;
   offers: (task: Task) => boolean;
   onPick: (task: Task) => void;
+  autoFocus?: boolean;
 }) {
   const [filter, setFilter] = useState("");
   const { value: tasks } = useLoaded(api.tasks, "tasks");
@@ -19,16 +22,30 @@ export function TaskPicker({
   const matches = (tasks ?? []).filter(
     (task) => offers(task) && `${task.text} ${homeLabel(task)}`.toLowerCase().includes(wanted),
   );
+  const first = wanted ? matches[0] : undefined;
+  // The search can be part of a form, which this Enter must not submit.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!isEnter(event)) return;
+    event.preventDefault();
+    if (first) onPick(first);
+  };
   return (
     <div className="picker">
       <label>
         {label}
-        <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Type to search" />
+        <input
+          type="search"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Type to search"
+          autoFocus={autoFocus}
+        />
       </label>
       <ul className="matches">
         {matches.map((task) => (
           <li key={task.id}>
-            <button type="button" onClick={() => onPick(task)}>
+            <button type="button" className={task === first ? "chosen" : undefined} onClick={() => onPick(task)}>
               {task.text} <small>{homeLabel(task)}</small>
             </button>
           </li>

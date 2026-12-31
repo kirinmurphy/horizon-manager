@@ -112,12 +112,13 @@ export function useDrag(drops: Drops) {
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", finish);
-    window.addEventListener("keydown", key);
+    // Before anything that Escape would close.
+    window.addEventListener("keydown", key, true);
     stop.current = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", finish);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", key, true);
       stop.current = null;
     };
   };

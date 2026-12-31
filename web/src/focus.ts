@@ -12,7 +12,7 @@ function isFocusLost(): boolean {
 }
 
 /** The last dialog opened, which covers all else. */
-function topDialog(): HTMLElement | undefined {
+export function topDialog(): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>("dialog")].at(-1);
 }
 

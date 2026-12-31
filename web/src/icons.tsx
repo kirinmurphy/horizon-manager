@@ -2,6 +2,8 @@ import { css, type Sky } from "./sky.ts";
 
 /** Line drawings on a 24 by 24 grid. */
 export const ICONS = {
+  up: "M12 19V5.5 M6.5 11 12 5.5 17.5 11",
+  down: "M12 5v13.5 M6.5 13 12 18.5 17.5 13",
   close: "M6 6l12 12 M18 6 6 18",
   edit: "M4.5 19.5l1-4L16 5l3 3L8.5 18.5l-4 1Z M13.5 7.5l3 3",
   bin: "M4.5 6.5h15 M9.5 6.5v-2h5v2 M6.5 6.5l1 13h9l1-13 M10.5 10v6 M13.5 10v6",

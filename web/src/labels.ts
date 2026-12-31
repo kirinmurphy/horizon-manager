@@ -68,6 +68,16 @@ export function topicsOf(board: Board): TopicRow[] {
   return board.lists.flatMap((list) => list.topics);
 }
 
+/** Whether a task is still to be done, now or once its waits are over. */
+export function isActive({ status }: Task): boolean {
+  return status === "open" || status === "waiting";
+}
+
+/** The links that hold a task up. */
+export function inTheWay(task: Task): Blocker[] {
+  return task.blockers?.filter((blocker) => !blocker.satisfied) ?? [];
+}
+
 /** The list or topic a task lives in. */
 export function homeLabel(task: Task): string {
   return task.home.kind === "topic" ? (task.topic ?? "a topic") : LIST_NAMES[task.home.kind];

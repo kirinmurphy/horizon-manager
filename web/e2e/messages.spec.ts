@@ -1,4 +1,4 @@
-import { card, closeTopic, details, expect, list, menu, openTopic, tab, test } from "./horizon.ts";
+import { act, card, closeTopic, expect, list, openTopic, panel, tab, test } from "./horizon.ts";
 
 test("a refusal shows above the dialog it came from", async ({ phone }) => {
   const page = await phone();
@@ -28,7 +28,7 @@ test("typed text stays with its list while another is open", async ({ horizon, d
 test("an unsaved change can be retried from inside a dialog", async ({ horizon, phone }) => {
   const [id = ""] = await horizon.addNow("Alpha");
   const page = await phone();
-  const dialog = await details(page, "Alpha");
+  const dialog = await panel(page, "Alpha");
   await horizon.stop();
   await dialog.getByLabel("Note").fill("By the door");
   await dialog.getByRole("button", { name: "Save", exact: true }).tap();
@@ -53,7 +53,7 @@ test("a save without an answer is shown, then listed as not saved", async ({ pho
 test("an edit outlives a removal or deletion on another device", async ({ horizon, desktop }) => {
   const [id = ""] = await horizon.addNow("Alpha");
   const page = await desktop();
-  const dialog = await details(page, "Alpha");
+  const dialog = await panel(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
   await text.fill("Alpha, with many more words");
   const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -86,7 +86,7 @@ test("deleting a yearly date asks first", async ({ horizon, desktop }) => {
 test("Undo from the keyboard returns to the task", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha", "Bravo");
   const page = await desktop();
-  await menu(page, "Alpha", "Remove");
+  await act(page, "Alpha", "Remove");
   // The removal moves focus first. No person reaches Undo before it has.
   await expect(tab(page, "Next")).toBeFocused();
   await page.getByRole("button", { name: "Undo" }).focus();
@@ -213,11 +213,11 @@ test("an own change beside an open edit is not reported as someone else's", asyn
   await horizon.act({ type: "link", taskId: id, prereqId: estimate, rev: await horizon.rev(id) });
   const page = await desktop();
   await tab(page, "Soon").click();
-  const dialog = await details(page, "Alpha");
+  const dialog = await panel(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task" });
   await text.fill("Alpha, reworded");
-  await dialog.getByRole("button", { name: "Unlink", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Unlink", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: /^Unlink/ }).click();
+  await expect(dialog.getByRole("button", { name: /^Unlink/ })).toHaveCount(0);
   await expect(dialog.getByText("This task changed since you started editing.")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(list(page, "Soon", "To do")).toHaveText([/Alpha, reworded/]);
@@ -233,6 +233,6 @@ test("a completion without a recorded date says so", async ({ horizon, desktop }
     delete detail.task.completedOn;
     await route.fulfill({ response, json: detail });
   });
-  const dialog = await details(page, "Alpha");
+  const dialog = await panel(page, "Alpha");
   await expect(dialog).toContainText("Completed, with no date recorded, in Next");
 });

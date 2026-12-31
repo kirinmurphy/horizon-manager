@@ -198,7 +198,16 @@ Keep your real addresses, names and rules out of this repository.
    tailscale status --self --peers=false
    ```
 
-   If this command fails, solve that first: open the Tailscale app and sign in. Do not go on without it.
+   “Command not found” means that Terminal does not know Tailscale's command yet. With the app from Tailscale's own site, open
+   its Settings, find CLI integration, choose Show me how, then Install Now. With the one from the App Store, run this in each
+   Terminal window you use, or add it to `~/.zshrc`:
+
+   ```bash
+   alias tailscale="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+   ```
+
+   If the command fails in another way, open the Tailscale app and sign in. Do not go on until it works: it is also what stops
+   sharing.
 
 2. **Turn on HTTPS.** In the admin console's [DNS page](https://console.tailscale.com/admin/dns), enable
    MagicDNS, then choose Enable HTTPS.
@@ -335,7 +344,7 @@ client like the phone. Do the parts below in order, and go on only when each che
 | --- | --- | --- |
 | It stays awake with its lid as you will leave it | System Settings, Battery or Energy: prevent sleeping on power. Leave it for an hour, then `tailscale ping` it | It does not answer |
 | It is locked when you leave it, and FileVault is on | System Settings, Lock Screen, and Privacy & Security | Either is off |
-| Tailscale starts at login and is signed in | `tailscale status --self --peers=false` | It reports an error |
+| Tailscale starts at login and is signed in | `tailscale status --self --peers=false`. For “command not found”, see step 1 of [Reach it from your phone](#reach-it-from-your-phone) | It reports an error |
 | Its tools are new enough | `go version` (1.27), `node --version` (26), `npm --version`, `git --version` | One is missing or older |
 | There is room, and a private folder that no cloud service syncs | `df -h ~` | Less than 5 GB is free |
 | Nothing else makes its ports public | Your router's port forwards, and any other proxy on the Mac | One leads to this Mac |
@@ -345,15 +354,15 @@ fine. Do not turn on automatic login.
 
 ### Rehearse with made-up tasks
 
-Build Horizon there as in [Run Horizon v1](#run-horizon-v1). Start it on another port with a new folder, under the name
-from step 7 above:
+Do steps 1 and 2 of [Reach it from your phone](#reach-it-from-your-phone) first, because step 1 can change the Mac's name.
+Build Horizon there as in [Run Horizon v1](#run-horizon-v1). Start it on another port with a new folder, under the full name
+that step 7 describes:
 
 ```bash
 HORIZON_V1_HOSTS=my-mac.example-tailnet.ts.net ./bin/horizon --port 8791 --data-dir ~/horizon-rehearsal
 ```
 
-Follow [Reach it from your phone](#reach-it-from-your-phone), but skip its step 7, which the command above replaces. In step 8,
-share the rehearsal:
+Go on with step 3 there, but skip step 7, which the command above replaces. In step 8, share the rehearsal:
 
 ```bash
 tailscale serve --bg --https=443 http://127.0.0.1:8791
@@ -369,7 +378,9 @@ After its checks, use it with one hand. Refresh the other device after each acti
 | Laptop | Reopen “Measure the office” | “Order a desk” waits again. The history shows one completion and one reversal |
 | iPhone | Add two more tasks to Next, reorder them, then drag one by its handle onto the Soon tab, and choose Undo | The tab lights up, and Undo brings the task back. The laptop shows the same |
 
-Then stop sharing, check that the address no longer loads, stop Horizon with Ctrl-C and delete `~/horizon-rehearsal`.
+Then close every rehearsal page on every device, and the Home Screen app. The real planner will use the same address, and a
+page left open could send it a made-up change. Stop sharing, check that the address no longer loads, stop Horizon with
+Ctrl-C and delete `~/horizon-rehearsal`.
 
 ### Move the planner
 

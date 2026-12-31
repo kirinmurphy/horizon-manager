@@ -173,7 +173,7 @@ A waiting task cannot be in Next. The menu says which task or wait is in the way
 
 What it waits for keeps its place in Next, and changes home only to join a topic, as below. The waiting task does not return by itself when the wait ends; it shows **Ready** where it is. Moving either task later moves only that one.
 
-**Unlink…** in the ⋯ menu of either task takes the link away. Its Undo puts the link back without moving anything.
+**Unlink…** in the ⋯ menu of either task takes the link away. Its Undo puts the link back, with any answer about its wait, without moving anything.
 
 **Linking can put tasks in one topic.** It never makes a topic unless the owner asks for one by name:
 
@@ -622,6 +622,15 @@ None.
 - [x] Owner: a task linked to wait for one in Eventually should move there, and the form should say so — fixed (dee04b3)
 - [x] Owner: more space between the header's line and the tabs — fixed (4dc178e)
 - [x] Owner: the count of waiting tasks should be gray, not green — fixed (4dc178e)
+- [x] On a phone, a yearly date with a name of a few words puts its buttons on a line of their own — fixed in review (bc7a852, ae55dc5)
+- [x] Undo of Unlink asks again about a wait already answered, and drops a "More time" date — fixed in review (87ef1fa)
+- [x] Undoing a removal leaves tasks in the topic they joined to wait for the replacement — fixed in review (87ef1fa)
+- [x] The badge of an archived topic is a button that does nothing, and its topic opens by itself once restored — fixed in review (ec12815)
+- [x] Keyboard focus jumps to the heading when a task starts to wait — fixed in review (ec12815)
+- [x] A refused Undo says that removed tasks are in Settings; they are in the Archive — fixed in review (87ef1fa)
+- [x] A comment in the styles describes a rule that is gone — fixed in review (ec12815)
+- [x] Undoing a removal can put tasks back above others that never moved — fixed in review (ae55dc5)
+- [x] A task that was unlinked counts as changed on another device when its former first task is completed — fixed in review (ae55dc5)
 
 ### Verification
 
@@ -683,3 +692,9 @@ None.
 - GitHub checks passed at dee04b3, including browser tests in WebKit.
 - Tweaks at 4dc178e: web unit (51) and browser (158, in Chromium) tests passed on the owner's Mac; no Go code changed. Next, Soon, a topic and the linked tasks were looked at in light and dark, on a phone and a desktop. This commit changes only the header's space and the count's color, but by mistake has the same message as dee04b3.
 - GitHub checks passed at 4dc178e, including browser tests in WebKit.
+- Review, validation pass 1 at 4dc178e (fresh-context subagent), the first to cover the owner's tweaks: no blocking findings, six actionable, above. Its note was also fixed in 87ef1fa: when the database is converted, a task linked to an archived topic and to one in use now joins the one in use. In 25 random sequences of 200 steps no waiting task reached Next and no task was lost or shown twice.
+- Review: every screen was looked at with made-up tasks in light and dark, at 375 and 1000 pixels wide, which showed the first finding of this review. Nothing scrolls sideways and the pages report no errors.
+- GitHub checks passed at ec12815, including browser tests in WebKit.
+- Review, validation pass 2 at ec12815 (fresh-context subagent): no blocking findings, two actionable, above, both caused by 87ef1fa. Its note, yearly dates at 320 to 360 pixels, was fixed in ae55dc5. It converted 374 made-up databases from the dated format without a wrong count, place or home, and compared 1,358 undone moves and 919 undone unlinks with the state before them: all were exact.
+- CodeRabbit reviewed 4dc178e with seven comments, all fixed, answered and resolved (87ef1fa, 960898f). One could make the conversion of a planner with many shared prerequisites take extremely long.
+- Each new test of this review failed on the code before its fix. At ae55dc5 all Go tests, 51 web unit tests and 163 browser tests (in Chromium) passed on the owner's Mac.

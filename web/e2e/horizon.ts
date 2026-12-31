@@ -209,7 +209,9 @@ export async function move(page: Page, task: string, place: string) {
   await expect(dialog).toHaveCount(0);
 }
 
+/** Closes a dialog, once a form that was just saved over it has gone. */
 export async function close(dialog: Locator) {
+  await expect(dialog.getByRole("dialog")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
 }
 

@@ -204,14 +204,14 @@ test("a wait for another task can be found, changed and ended", async ({ horizon
   await horizon.addNow("Measure the office", "Order a desk", "Buy stamps");
   const page = await desktop();
   await act(page, "Order a desk", "Link to a task to do first");
-  const picker = page.getByRole("dialog");
+  const picker = page.getByRole("dialog", { name: "Link to a task to do first" });
   await picker.getByRole("searchbox").fill("measure");
   await expect(picker.getByRole("listitem").filter({ hasText: "Next" })).toHaveText([/Measure the office/]);
   await picker.getByRole("button", { name: /^Measure the office/ }).click();
   await expect(picker).toContainText("“Order a desk” has to wait, so it moves from Next to Soon.");
   await picker.getByLabel("How long").fill("2");
   await picker.getByRole("button", { name: "Link them" }).click();
-  await close(picker);
+  await close(page.getByRole("dialog", { name: "Task", exact: true }));
   await expect(await waiting(page, "Soon")).toContainText(["Can start 2 days after Measure the office"]);
 
   const dialog = await panel(page, "Order a desk");
@@ -386,20 +386,21 @@ test("linked tasks get a topic only when it is asked for by name", async ({ hori
   await horizon.addNow("Wash the car", "Wax the car");
   await horizon.topic("Garden", "soon", "Dig");
   const page = await desktop();
-  const form = page.getByRole("dialog");
+  const task = page.getByRole("dialog", { name: "Task", exact: true });
+  const form = page.getByRole("dialog", { name: "Link to a task to do first" });
   await act(page, "Wax the car", "Link to a task to do first");
   await form.getByRole("button", { name: /^Dig/ }).click();
   await expect(form).toContainText("They will share the topic “Garden”.");
   await expect(form.getByLabel("Make a topic for them")).toHaveCount(0);
   await form.getByRole("button", { name: "Cancel" }).click();
-  await form.getByRole("button", { name: "Link to a task to do first" }).click();
+  await task.getByRole("button", { name: "Link to a task to do first" }).click();
   await form.getByRole("button", { name: /^Wash the car/ }).click();
   await form.getByLabel("Make a topic for them").check();
   await expect(form.getByLabel("Topic name")).toBeFocused();
   await page.keyboard.type("Sell the car");
   await page.keyboard.press("Enter");
-  await expect(form.getByRole("button", { name: "Show in Sell the car" })).toBeVisible();
-  await close(form);
+  await expect(task.getByRole("button", { name: "Show in Sell the car" })).toBeVisible();
+  await close(task);
   await expect(list(page, "Next", "To do")).toHaveText([/Wash the car.*Sell the car/]);
   await openTopic(page, "Soon", "Sell the car");
   await expect(await waiting(page, "Sell the car")).toHaveText([/Wax the car/]);
@@ -410,7 +411,7 @@ test("linking to a task in Eventually says that the one that waits goes there", 
   await horizon.add({ kind: "eventually" }, "Paint the wall");
   const page = await desktop();
   await act(page, "Put up the shelves", "Link to a task to do first");
-  const form = page.getByRole("dialog");
+  const form = page.getByRole("dialog", { name: "Link to a task to do first" });
   await form.getByRole("button", { name: /^Paint the wall/ }).click();
   const says = form.getByText("“Put up the shelves” has to wait, so it moves from Next to Eventually, where “Paint the wall” is.");
   await expect(says).toBeVisible();
@@ -418,7 +419,7 @@ test("linking to a task in Eventually says that the one that waits goes there", 
   await expect(says).toHaveCount(0);
   await form.getByLabel("Make a topic for them").uncheck();
   await form.getByRole("button", { name: "Link them" }).click();
-  await close(form);
+  await close(page.getByRole("dialog", { name: "Task", exact: true }));
   await expect(await waiting(page, "Eventually")).toHaveText([/Put up the shelves.*Waits for Paint the wall/]);
 });
 

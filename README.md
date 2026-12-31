@@ -106,7 +106,8 @@ where you put it until you move it.
 
 **A task's panel** has its most used actions at the top, then the tasks it is linked to, then its name, deadline and
 note. Linked tasks are rows like those of any list: check one off, or press it to open it. **Move** lists every place
-the task can go: type to narrow them, or to name a new topic. History and Delete permanently are folded below.
+the task can go: type to narrow them, or to name a new topic. A badge on a row, such as “Soon” or the name of a topic,
+leads there. History and Delete permanently are folded below.
 **Delete Task**, at the end, puts the task in the Archive, where you can restore it. Moving or deleting a task closes
 its panel, unless you typed something that is not saved yet. Completing, moving and deleting all offer Undo.
 

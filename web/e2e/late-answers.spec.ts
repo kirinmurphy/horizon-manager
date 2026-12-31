@@ -64,7 +64,9 @@ test("a late save leaves the next dialog and its text open", async ({ horizon, d
   await act(page, "Alpha", "Add a follow up task");
   await page.getByLabel("Follow-up task").fill("Charlie");
   await page.getByRole("button", { name: "Add follow-up" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const dialog = await panel(page, "Bravo");
   await dialog.getByRole("textbox", { name: "Task", exact: true }).fill("Bravo, reworded");
   release();
@@ -150,12 +152,13 @@ test("a late save leaves another form of the same task open", async ({ horizon, 
   const dialog = await act(page, "Alpha", "Add a follow up task");
   await dialog.getByLabel("Follow-up task").fill("Bravo");
   await dialog.getByRole("button", { name: "Add follow-up" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await dialog.getByRole("button", { name: "Add a task to do first" }).click();
-  await dialog.getByLabel("Task to do first").fill("Get the estimate");
+  await dialog.getByRole("textbox", { name: "Task to do first" }).fill("Get the estimate");
   release();
   await expect(card(page, "Next").getByText("waiting for Alpha")).toHaveCount(1);
   await expect(dialog.getByLabel("Follow-up task")).toHaveCount(0);
-  await expect(dialog.getByLabel("Task to do first")).toHaveValue("Get the estimate");
+  await expect(dialog.getByRole("textbox", { name: "Task to do first" })).toHaveValue("Get the estimate");
 });
 
 test("what is typed in a task stays as the task is moved, raised, ordered and removed", async ({ horizon, desktop }) => {
@@ -164,17 +167,12 @@ test("what is typed in a task stays as the task is moved, raised, ordered and re
   const page = await desktop();
   const dialog = await panel(page, "Alpha");
   const text = dialog.getByRole("textbox", { name: "Task", exact: true });
-  const followUp = dialog.getByLabel("Follow-up task");
   const typed = async () => {
     await expect(text).toHaveValue("Alpha, reworded");
     await expect(dialog.getByLabel("Note")).toHaveValue("By the door");
-    await expect(followUp).toHaveValue("Charlie");
   };
   await text.fill("Alpha, reworded");
   await dialog.getByLabel("Note").fill("By the door");
-  await dialog.getByRole("button", { name: "Add a follow up task" }).click();
-  await followUp.fill("Charlie");
-
   await dialog.getByRole("button", { name: "Move down" }).click();
   await expect(list(page, "Next", "To do")).toHaveText([/Bravo/, /Alpha/]);
   await typed();
@@ -188,24 +186,49 @@ test("what is typed in a task stays as the task is moved, raised, ordered and re
   await typed();
   await dialog.getByRole("button", { name: "Delete Task" }).click();
   await expect(dialog).toContainText("Restore it to save your edit.");
-  await expect(dialog).toContainText("Restore it to save this.");
-  await expect(dialog.getByRole("button", { name: "Add follow-up" })).toBeDisabled();
   await typed();
 
   await dialog.getByRole("button", { name: "Restore" }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  // The follow-up is still to be added, so the task stays open.
-  await expect(page.getByRole("status").filter({ hasText: "Something else you typed for this task is not saved yet." })).toBeVisible();
-  await followUp.press("Enter");
-  await expect(followUp).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Charlie", exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
   expect((await horizon.task(id)).task).toMatchObject({ text: "Alpha, reworded", note: "By the door", level: 2, topic: "Garden" });
+});
+
+test("saving a task keeps it open while something else typed for it is not saved", async ({ horizon, desktop }) => {
+  const [alpha = "", bravo = ""] = await horizon.addNow("Alpha", "Bravo");
+  await horizon.act({ type: "link", taskId: bravo, rev: await horizon.rev(bravo), prereqId: alpha });
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  const dialog = await panel(page, "Bravo");
+  await dialog.getByRole("button", { name: "Add a wait for “Alpha”" }).click();
+  await dialog.getByLabel("How long").fill("2");
+  await dialog.getByLabel("Note").fill("By the door");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Something else you typed for this task is not saved yet." })).toBeVisible();
+  await expect(dialog.getByLabel("How long")).toHaveValue("2");
+});
+
+test("a follow-up typed for a task that another device removes can be saved once it is back", async ({ horizon, desktop }) => {
+  const [alpha = ""] = await horizon.addNow("Alpha");
+  const page = await desktop();
+  await act(page, "Alpha", "Add a follow up task");
+  const form = page.getByRole("dialog", { name: "Add a follow up task" });
+  await form.getByLabel("Follow-up task").fill("Bravo");
+  await horizon.act({ type: "remove", taskId: alpha, rev: await horizon.rev(alpha) });
+  await refresh(page);
+  await expect(form).toContainText("Restore it to save this.");
+  await expect(form.getByRole("button", { name: "Add follow-up" })).toBeDisabled();
+  await horizon.act({ type: "restore", taskId: alpha, rev: await horizon.rev(alpha) });
+  await refresh(page);
+  await form.getByRole("button", { name: "Add follow-up" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Task" }).getByRole("button", { name: "Bravo", exact: true })).toBeVisible();
 });
 
 test("a form that was opened and left empty does not keep the task open", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha");
   const page = await desktop();
-  const dialog = await act(page, "Alpha", "Add a follow up task");
+  const dialog = await act(page, "Alpha", "Move");
   const text = dialog.getByRole("textbox", { name: "Task", exact: true });
   // Text that is as it was is nothing to save.
   await text.fill("Alpha 2");

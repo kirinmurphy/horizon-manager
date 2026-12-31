@@ -217,9 +217,9 @@ test("Enter submits every form of a task, and Escape closes only that form", asy
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   const forms = [
     ["Move", dialog.getByRole("combobox", { name: "Move to" })],
-    ["Add a follow up task", dialog.getByLabel("Follow-up task")],
-    ["Add a task to do first", dialog.getByLabel("Task to do first")],
-    ["Link to a task to do first", dialog.getByRole("searchbox")],
+    ["Add a follow up task", page.getByLabel("Follow-up task")],
+    ["Add a task to do first", page.getByRole("textbox", { name: "Task to do first" })],
+    ["Link to a task to do first", page.getByRole("searchbox")],
   ] as const;
   for (const [name, box] of forms) {
     await button(name).press("Enter");
@@ -229,13 +229,16 @@ test("Enter submits every form of a task, and Escape closes only that form", asy
     await expect(box, name).toHaveCount(0);
     await expect(button(name)).toBeFocused();
   }
-  // With the focus elsewhere in the task, the latest closes first.
+  // A form covers the task until it is saved or cancelled.
   await button("Add a follow up task").click();
-  await button("Add a task to do first").click();
-  await dialog.getByRole("heading", { name: "Task", exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expect(dialog.getByLabel("Task to do first")).toHaveCount(0);
-  await expect(dialog.getByLabel("Follow-up task")).toBeVisible();
+  const form = page.getByRole("dialog", { name: "Add a follow up task" });
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toHaveCount(0);
+  await button("Add a follow up task").click();
+  // What a wait means is explained on demand.
+  await expect(form.getByRole("tooltip")).toBeHidden();
+  await form.getByRole("button", { name: "About waits" }).hover();
+  await expect(form.getByRole("tooltip")).toContainText("0 means no wait.");
 
   await dialog.getByLabel("Follow-up task").fill("Delta");
   await dialog.getByLabel("Follow-up task").press("Enter");

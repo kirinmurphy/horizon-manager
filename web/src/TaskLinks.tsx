@@ -1,6 +1,7 @@
-import { Fragment, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { type Blocker, type Delay, type Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
+import { Dialog } from "./Dialog.tsx";
 import { delayLabel, homeLabel, instantLabel, inTheWay, isActive, LIST_NAMES } from "./labels.ts";
 import { Layer } from "./Layer.tsx";
 import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
@@ -19,19 +20,19 @@ interface FormProps {
   onClose: () => void;
 }
 
-/** The forms that link a task to another, by the button that opens each. */
+/** The forms that link a task to another, by the button that opens each and names it. */
 const FORMS = { "Add a follow up task": FollowUp, "Add a task to do first": AddBefore, "Link to a task to do first": WaitForTask };
 
 /** What a task waits for and what waits for it, with what adds to either. `linked` has
  * the tasks at the other end. */
 export function TaskLinks({ task, linked, openDrafts }: { task: Task; linked: Task[]; openDrafts: OpenDrafts }) {
-  // More than one can be open, so that opening another drops nothing typed.
-  const [opened, setOpened] = useState<string[]>([]);
+  const [opened, setOpened] = useState<keyof typeof FORMS | null>(null);
+  const Form = opened && FORMS[opened];
   const behind = linked.filter(({ id }) => task.dependents?.includes(id));
   const ahead = task.blockers ?? [];
   const active = isActive(task);
-  const close = (name: string) => setOpened((names) => names.filter((other) => other !== name));
-  if (!active && opened.length + behind.length + ahead.length === 0) return null;
+  const close = () => setOpened(null);
+  if (!active && !opened && behind.length + ahead.length === 0) return null;
   return (
     <section className="panel links" aria-label="Links">
       {ahead.length > 0 && (
@@ -60,27 +61,20 @@ export function TaskLinks({ task, linked, openDrafts }: { task: Task; linked: Ta
           </ul>
         </>
       )}
-      {Object.entries(FORMS).map(([name, Form]) => (
-        <Fragment key={name}>
-          {active && (
-            <div className="adds">
-              <button
-                type="button"
-                className="link"
-                aria-expanded={opened.includes(name)}
-                onClick={() => (opened.includes(name) ? close(name) : setOpened([...opened, name]))}
-              >
-                {name}
-              </button>
-            </div>
-          )}
-          {opened.includes(name) && (
-            <Layer onClose={() => close(name)} className="opened">
-              <Form task={task} openDrafts={openDrafts} onClose={() => close(name)} />
-            </Layer>
-          )}
-        </Fragment>
-      ))}
+      {active && (
+        <div className="adds">
+          {(Object.keys(FORMS) as (keyof typeof FORMS)[]).map((name) => (
+            <button key={name} type="button" className="link" aria-haspopup="dialog" onClick={() => setOpened(name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {Form && (
+        <Dialog title={opened} onClose={close}>
+          <Form task={task} openDrafts={openDrafts} onClose={close} />
+        </Dialog>
+      )}
     </section>
   );
 }
@@ -196,7 +190,7 @@ function FollowUp({ task, openDrafts, onClose }: FormProps) {
     <form onSubmit={save}>
       <label>
         Follow-up task
-        <input value={text} autoFocus onChange={(event) => setText(event.target.value)} required maxLength={2000} />
+        <input value={text} autoFocus data-first onChange={(event) => setText(event.target.value)} required maxLength={2000} />
       </label>
       <p className="preview">
         “{text || "The follow-up"}” waits for “{task.text}”
@@ -229,6 +223,7 @@ function AddBefore({ task, openDrafts, onClose }: FormProps) {
         <input
           value={text}
           autoFocus
+          data-first
           onChange={(event) => setText(event.target.value)}
           placeholder="Get an estimate"
           required
@@ -256,7 +251,15 @@ function WaitForTask({ task, openDrafts, onClose }: FormProps) {
   if (prereq) return <LinkForm task={task} prereq={prereq} openDrafts={openDrafts} onClose={onClose} />;
   const linked = task.blockers?.map((blocker) => blocker.prereqId) ?? [];
   return (
-    <TaskPicker label={`“${task.text}” waits for`} offers={(other) => other.id !== task.id && !linked.includes(other.id)} onPick={setPrereq} autoFocus />
+    // The browser would have Escape only clear the search.
+    <Layer onClose={onClose}>
+      <TaskPicker label={`“${task.text}” waits for`} offers={(other) => other.id !== task.id && !linked.includes(other.id)} onPick={setPrereq} autoFocus />
+      <footer>
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </footer>
+    </Layer>
   );
 }
 
@@ -268,7 +271,7 @@ function FormEnd({ task, onClose, autoFocus, children }: { task: Task; onClose: 
     <>
       {removed && <p role="status">This task was removed. Restore it to save this.</p>}
       <footer>
-        <ActionButton type="submit" disabled={removed} autoFocus={autoFocus}>
+        <ActionButton type="submit" disabled={removed} autoFocus={autoFocus} data-first={autoFocus || undefined}>
           {children}
         </ActionButton>
         <button type="button" onClick={onClose}>

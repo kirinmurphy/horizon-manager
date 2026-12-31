@@ -1,7 +1,7 @@
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
-import type { Level, ListView, Task } from "./api.ts";
+import type { Level, ListKind, ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, dueOf, homeKey, homeLabel, inTheWay, isActive, levelOf, neededLabel, topicsOf } from "./labels.ts";
+import { blockerLabel, dueOf, homeKey, homeLabel, inTheWay, isActive, levelOf, LIST_NAMES, neededLabel, topicsOf } from "./labels.ts";
 import { LevelName } from "./levels.tsx";
 import { useNavigation } from "./navigation.ts";
 import { NoteMark } from "./NoteLinks.tsx";
@@ -162,16 +162,13 @@ export function TaskRow({ task, list, link }: { task: Task; list: ListView; link
                   <span className="badge">{homeLabel(task)}</span>
                 </button>
               )}
-              {elsewhere && topicId === undefined && (
-                <small className="place badge" data-kind={task.home.kind}>
+              {elsewhere && topicId === undefined && task.home.kind === "topic" && (
+                <small className="place badge" data-kind="topic">
                   {homeLabel(task)}
                 </small>
               )}
-              {shownInNext && (
-                <small className="place badge" data-kind="now">
-                  In Next
-                </small>
-              )}
+              {elsewhere && task.home.kind !== "topic" && <ListBadge kind={task.home.kind}>{homeLabel(task)}</ListBadge>}
+              {shownInNext && <ListBadge kind="now">In Next</ListBadge>}
             </div>
           )}
         </div>
@@ -184,6 +181,28 @@ export function TaskRow({ task, list, link }: { task: Task; list: ListView; link
       </div>
       {link?.below}
     </li>
+  );
+}
+
+/** Names a list that a task is in, and leads there. */
+function ListBadge({ kind, children }: { kind: ListKind; children: string }) {
+  const { open, showHome } = useNavigation();
+  const name = `Go to ${LIST_NAMES[kind]}`;
+  return (
+    <button
+      type="button"
+      className="place press"
+      data-kind={kind}
+      aria-label={name}
+      title={name}
+      onClick={() => {
+        // It can be in the panel of a task, which would cover the list.
+        open(null);
+        showHome({ kind });
+      }}
+    >
+      <span className="badge">{children}</span>
+    </button>
   );
 }
 

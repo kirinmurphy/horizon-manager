@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from "react";
 import { api, type Delay, type Task } from "./api.ts";
 import { isEnter } from "./enter.ts";
+import { Hint } from "./Hint.tsx";
 import { homeLabel } from "./labels.ts";
 import { useLoaded } from "./usePlanner.ts";
 
@@ -40,6 +41,7 @@ export function TaskPicker({
           onKeyDown={onKeyDown}
           placeholder="Type to search"
           autoFocus={autoFocus}
+          data-first={autoFocus || undefined}
         />
       </label>
       <ul className="matches">
@@ -86,7 +88,9 @@ export function DelayFields({ value, onChange }: { value: Delay; onChange: (dela
           <option value="hours">hours</option>
         </select>
       </label>
-      <small id={hint}>0 means no wait. One day means the next calendar day; 24 hours means a full day of hours.</small>
+      <Hint id={hint} about="About waits">
+        0 means no wait. One day means the next calendar day; 24 hours means a full day of hours.
+      </Hint>
     </fieldset>
   );
 }

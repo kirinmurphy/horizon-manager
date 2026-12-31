@@ -1,6 +1,6 @@
 ---
 id: 6becwqjo
-next_action: The work is built, reviewed and pushed. Try it yourself and approve it with /plan-review on this plan
+next_action: The review is complete and only your approval is missing. Give it with /plan-review on this plan, then merge its pull request
 blocked_by: []
 depends_on: []
 related: [t4k9w2zb, p7r4m2qd]
@@ -365,13 +365,11 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 | **User decision, during implementation.** What a wait means is behind an info icon to the right of its fields | Text always shown | The owner asked for it. It shows on pointing, on a tap and with the keyboard |
 | **User decision, during implementation.** More space between a label and its field, in every form | The space first built | The owner asked for it |
 | **User decision, during implementation.** Every badge that names a list or a topic leads there. An archived topic's badge stays text | Only topic badges | The owner's words were “wherever there is a badge for another view … we should do it”. This reading was told to the owner |
+| **User decision, during review (2026-12-31).** The check of the panel on a real iPhone moves to the plan “Use Horizon from your phone over a private connection” (`p7r4m2qd`) | Keep it here and wait; use the iOS Simulator | The owner is not testing over Tailscale yet, and that plan already has checks on a real iPhone |
 
 ## Not tested
 
-- [ ] The panel on a real iPhone. Open a task, press Move and check that the places show without the keyboard. Type a
-      name for a new topic and press the keyboard's button to create it. In a note, Return adds a line. In a task's name,
-      it saves. In “Add a follow up task”, tap the info icon beside the wait: its explanation shows. Expected: each does so,
-      and no keyboard covers what is being chosen. Needs a person: a physical device.
+Nothing. The check of the panel on a real iPhone moved to the plan `p7r4m2qd`, as the Decision Log says.
 
 ## Post-merge checks
 
@@ -426,3 +424,10 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 - At bfc14c6: 202 browser tests and 97 client unit tests passed locally
 - Review, pass 3 at bfc14c6 (fresh-context subagent), over the last two fixes: clean, no blocking or actionable finding. Its one note stays: a wait typed for a task that another device completes shows a disabled button without saying why
 - Known limit, left as it is: Undo of a topic's move restores the order that was shown. If the topic was first only because the tasks above it had lost their level, it stays above one that is raised again later
+- CI passed at bfc14c6, with the browser tests in WebKit
+
+### Result
+
+- Status: complete
+- Reviewed implementation commit: bfc14c6e5baf3576d59f24dfb207644ceb02854c
+- Base commit: 7258a602ee060205e6cdcc5636ee1f0c1f9881f1

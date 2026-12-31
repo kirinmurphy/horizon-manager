@@ -395,7 +395,12 @@ func (p *Planner) undoRemove(c Command) (string, error) {
 		p.putBack(t)
 	}
 	for _, t := range tasks {
-		p.unarchive(t)
+		// A completed task can be in an archived topic, so it goes back to it.
+		from := t.Home
+		if !t.Done {
+			p.outOfArchive(t)
+		}
+		p.unarchive(t, from)
 	}
 	return tasks[len(tasks)-1].ID, nil
 }
@@ -414,10 +419,8 @@ func (p *Planner) reattach(l *Link) {
 	}
 }
 
-func (p *Planner) unarchive(t *Task) {
+func (p *Planner) unarchive(t *Task, from Home) {
 	t.Archived, t.ArchivedAt, t.ArchivedBy = false, time.Time{}, ""
-	from := t.Home
-	p.outOfArchive(t)
 	p.record(t.ID, "restored", Owner, Event{From: from.String(), To: t.Home.String()})
 }
 
@@ -429,7 +432,9 @@ func (p *Planner) restore(c Command) (string, error) {
 	if !t.Archived {
 		return "", refuse(CodeInvalid, "That task is not removed.")
 	}
-	p.unarchive(t)
+	from := t.Home
+	p.outOfArchive(t)
+	p.unarchive(t, from)
 	return t.ID, nil
 }
 

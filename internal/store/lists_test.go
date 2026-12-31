@@ -433,6 +433,21 @@ func TestDeletingATopicKeepsItsTasks(t *testing.T) {
 	}
 }
 
+func TestWaitingForFinishedWorkOfATopicBeingArchived(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Soon)
+	done, open := r.add(topic, "Photos"), r.add(topic, "Visa")
+	outside := r.add(inSoon, "Celebrate")
+	r.on(outside, planner.Command{Type: "link", PrereqID: open, Delay: &planner.Delay{Kind: planner.DelayDays, N: 3}})
+	r.move(outside, inSoon)
+	complete(r, done)
+	link := r.task(outside).Blockers[0].LinkID
+	r.onTopic(topic, planner.Command{Type: "archive_topic", Choice: "remove", Seen: []string{open},
+		Resolutions: map[string]planner.Resolution{link: {Do: "replace", ReplacementID: done}}})
+	equal(t, "status", r.task(outside).Status, "waiting")
+	r.wantHome(outside, inSoon)
+}
+
 func TestReopeningWorkOfAnArchivedTopic(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	topic := r.newTopic("Fictional trip", planner.Eventually)
@@ -443,6 +458,23 @@ func TestReopeningWorkOfAnArchivedTopic(t *testing.T) {
 	r.on(id, planner.Command{Type: "reopen"})
 	r.wantHome(id, inEventually)
 	equal(t, "out of now", []any{r.task(id).InNow, len(r.list(inNow).Open)}, []any{false, 0})
+}
+
+func TestUndoingTheRemovalOfFinishedWorkInAnArchivedTopic(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	topic := r.newTopic("Fictional trip", planner.Eventually)
+	id := r.add(topic, "Pack")
+	r.move(id, inNow)
+	complete(r, id)
+	r.onTopic(topic, planner.Command{Type: "archive_topic"})
+	before := r.task(id)
+	removal := r.nextID()
+	r.on(id, planner.Command{ID: removal, Type: "remove"})
+	r.do(planner.Command{Type: "undo_remove", UndoActionID: removal})
+	r.wantHome(id, topic)
+	equal(t, "in next as before", r.task(id).InNow, before.InNow)
+	r.onTopic(topic, planner.Command{Type: "restore_topic"})
+	equal(t, "returns with its topic", ids(r.topic(topic).Completed), []string{id})
 }
 
 // ---- notes ----

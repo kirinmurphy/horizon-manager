@@ -127,6 +127,8 @@ func (p *Planner) archiveTopic(c Command) (string, error) {
 			unseen = unseen || !slices.Contains(c.Seen, task.ID)
 		}
 	}
+	// Archived first, so a task that now waits for finished work here does not join it.
+	t.Archived = true
 	switch {
 	case len(open) == 0:
 	case c.Choice == "keep":
@@ -139,7 +141,6 @@ func (p *Planner) archiveTopic(c Command) (string, error) {
 	default:
 		return "", &Error{Code: CodeOpenTasks, Message: "This topic still has open tasks.", Details: OpenTasks{ids}}
 	}
-	t.Archived = true
 	p.recordTopic(t, "topic_archived", Event{})
 	return t.ID, nil
 }

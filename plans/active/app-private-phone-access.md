@@ -1,6 +1,6 @@
 ---
 id: p7r4m2qd
-next_action: Resume /plan-execute in the recorded worktree to prepare host updates and verify that the phone can reach only Horizon through Tailscale using fictional data.
+next_action: Finish the independent check of the host updater and the setup guide with /plan-execute, then review it with the always-on Mac and iPhone at hand.
 blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
 related: [xk8h19n5, 7j678juq, 994084a8]
@@ -162,14 +162,13 @@ flowchart LR
 
 ## Implementation plan
 
-- [ ] Recheck the merged revision, installed source and actual data directory. Confirm the host Mac's login behavior, power settings, storage, trusted users, toolchain and existing Tailscale account. Resolve connectivity before making network changes.
-- [ ] Revise the README and prepare host setup and update steps. Keep the service and updater separate. Use the existing build and restore paths. Supply an owner checklist with a stop condition for each failed check.
-- [ ] Document the device permissions above and rehearse denial and revocation before live use. Verify the restricted Tailscale login cannot administer the network. The owner performs all policy and account changes.
-- [ ] Add the scheduled command and an opt-in macOS login item template with install, pause and removal instructions. Keep the existing installer responsible for swaps and recovery. Add `scripts/update-host.test.mjs` using disposable clones and a test login item. Include it beside the installer tests in `scripts/check.sh`.
-- [ ] Rehearse setup, restart, update, backup, transfer, restore and rollback in isolated directories with fictional data. Prove a failed restore cannot start an empty planner. Fix reproducible faults with a failing regression test first.
-- [ ] Guide the owner through the private setup with fictional tasks. Verify access and perform the walkthrough below. Stop the trial route and service. Resolve and retest any real iPhone issues.
-- [ ] Prepare the final move and recovery instructions. Keep trial files separate from real data. Record only build identifiers and sanitized results.
-- [ ] Test automatic updates in an isolated installation with the everyday Mac offline. Confirm that a repeated update does nothing and a failed upgrade restores both the working program and its data.
+- [x] Recheck the merged revision and the installed source by build stamp only.
+- [x] Revise the README with host checks, device permissions, denial and revocation, rehearsal, the move, going back, recovery and updates, each with a stop condition.
+- [x] Add the scheduled command `scripts/update-host.mjs`, its login item template and its tests, and include them in `scripts/check.sh`. The existing installer still owns swaps and recovery.
+- [x] Rehearse backup, transfer, restore, restart and the updater's setup commands with fictional data. A damaged backup leaves no planner to start.
+- [x] Prove updates, repeated updates and rollback in isolated installations that depend on no other machine, including a real macOS login item.
+
+Work that needs the owner's accounts, the always-on Mac or the iPhone is under Not tested, or under Post-merge checks when it needs the merged setup.
 
 ## Validation
 
@@ -212,6 +211,13 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 | Laptop browser | Reopen the measurement. The order waits again and history shows one completion and one reversal. |
 | iPhone | Add two ordinary tasks, reorder them, then drag one by its handle onto Soon. The tab lights up. Undo returns the task to Next. Confirm the result on the laptop. |
 
+## Not tested
+
+- [ ] The always-on Mac is ready. Steps: do each row of the table that opens “Run it on an always-on Mac” in the README. Expected: no row reaches its “Stop if”. Needs a person: it is a physical device the agent cannot reach.
+- [ ] Access rules hold before any device is added. Steps: README “Reach it from your phone”, steps 1 to 6, on a trusted laptop. Expected: Tailscale saves the rules with their tests passing, the phone's user cannot open admin settings, and the phone reaches nothing before its grant. Needs a person: it uses the owner's Tailscale account, which an agent must not change.
+- [ ] Only allowed devices reach Horizon. Steps: share the rehearsal copy on port 8791 as in “Rehearse with made-up tasks”, then do every row of the check table in “Reach it from your phone”, including mobile data, the refused device and the withdrawn grant. Expected: the last column of each row. Needs a person: it takes physical devices and the owner's account.
+- [ ] The planner works with one hand on the iPhone, opened from the Home Screen. Steps: the five-row table in “Rehearse with made-up tasks”. Expected: the See column, with readable text and a drag that lights up the tab. Needs a person: it needs a physical iPhone and judgment of feel.
+
 ## Post-merge checks
 
 - [ ] Follow the move procedure using the merged setup. Verify the real planner, make an ordinary edit from the phone and see it on the laptop. Confirm the old Mac's login item stays inactive after login. Needs the merge: this switches the live installation to the merged setup. Needs a person: only the owner moves and recognizes real data and controls those devices.
@@ -249,3 +255,10 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - The owner confirmed the always-on laptop is also a Mac and chose to keep automatic updates with backups and rollback. The host checks merged main independently of the everyday Mac.
 - The 15-minute check separates installation from closure. It uses the existing installer so local and scheduled updates share backup, failure and rollback behavior.
 - The owner chose daily personal use first. Combine account support and shared SQLite in iteration 2 when invitations are useful.
+- The updater is a single file with its own copy of the login-item reading, because it runs outside the clone and must not import code from it. Alternative: import from the clone, which would let an edited clone change its own checks.
+- Its settings pin the port, data folder and private name, and a difference from the login item stops updates. Alternative: trust the login item, which would accept one that points at an old trial folder.
+- A stop request goes through `--pause`, which waits for a running swap. Alternative: only unloading the login item, which could cut a swap off.
+- After a rollback that set newer data aside, updates pause until the owner runs `--resume`. A rollback that kept current data does not pause them: the installer already refuses that version and a fix can still arrive.
+- The guide names devices by both their IPv4 and IPv6 addresses, because the Tailscale documentation does not say that one covers the other.
+- Checks that need the owner's account or devices moved from the task list to Not tested. The agent cannot do them, and the review walks the owner through them before approval.
+- No new version number: nothing that ends up in the program changed.

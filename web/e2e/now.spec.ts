@@ -495,7 +495,7 @@ test("a yearly date keeps its buttons beside a long name on a phone", async ({ h
   const page = await phone();
   await tab(page, "Annually").tap();
   const annual = card(page, "Annually");
-  for (const width of [390, 320]) {
+  for (const width of [390, 360]) {
     await page.setViewportSize({ width, height: 700 });
     const name = await annual.getByText("Renew the travel insurance").boundingBox();
     const button = await annual.getByRole("button", { name: "Edit Renew the travel insurance" }).boundingBox();

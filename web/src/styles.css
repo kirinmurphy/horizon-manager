@@ -1149,9 +1149,11 @@ details.panel {
   color: inherit;
 }
 
-/* A long name wraps, so that its date and buttons stay beside it on a phone. */
+/* A long name wraps between words, so that its date and buttons stay beside it on a
+ * phone. They go below it only when its longest word leaves them no room. */
 .annual .line > :first-child {
-  flex-basis: 5rem;
+  flex-basis: 0;
+  overflow-wrap: break-word;
 }
 
 /* A yearly date that is almost here. */

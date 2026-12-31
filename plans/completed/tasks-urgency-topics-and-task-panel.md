@@ -1,6 +1,6 @@
 ---
 id: 6becwqjo
-next_action: The work is approved and merged. Check the installed Horizon and close the plan with /plan-close on this plan
+next_action:
 blocked_by: []
 depends_on: []
 related: [t4k9w2zb, p7r4m2qd]

@@ -1,49 +1,107 @@
 import { expect, test } from "vitest";
-import type { Task, TopicRow } from "./api.ts";
-import { dropPlace, inShownOrder, rowsOf, stepTarget } from "./order.ts";
+import type { Annual, Level, Task, TopicRow } from "./api.ts";
+import { dropPlace, inShownOrder, levelsAt, rowsOf, stepTarget } from "./order.ts";
 
-/** A list in this order. A capital letter stands for a topic. */
-function listOf(...order: string[]) {
+const NOW = Date.parse("2027-03-03T12:00:00Z");
+const TODAY = "2027-03-03";
+const TOMORROW = "2027-03-04";
+const levelOf = levelsAt(NOW, "UTC");
+
+type Kind = Level | "today" | "tomorrow" | "topic" | { yearly: string };
+
+/** A list in this order. Each row has its level, or the date or kind that decides it. */
+function listOf(rows: Record<string, Kind>) {
+  const pick = <T>(make: (id: string, kind: Kind) => T | null) => Object.entries(rows).flatMap(([id, kind]) => make(id, kind) ?? []);
   return {
-    order,
-    open: order.filter((id) => id === id.toLowerCase()).map((id) => ({ id, circled: false }) as Task),
-    topics: order.filter((id) => id !== id.toLowerCase()).map((id) => ({ id }) as TopicRow),
+    order: Object.keys(rows),
+    open: pick((id, kind) => {
+      if (typeof kind === "number") return { id, level: kind } as Task;
+      if (kind === "today" || kind === "tomorrow") return { id, level: 0, deadline: kind === "today" ? TODAY : TOMORROW } as Task;
+      return null;
+    }),
+    topics: pick((id, kind) => (kind === "topic" ? ({ id } as TopicRow) : null)),
+    annual: pick((id, kind) => (typeof kind === "object" ? ({ id, next: kind.yearly } as Annual) : null)),
   };
 }
-const none = () => false;
 
-test("places follow the order on screen when the clock has highlighted a task", () => {
+test("rows are shown by level, each level in the owner's order", () => {
+  const list = listOf({ T: "topic", a: 0, b: 1, far: { yearly: "2027-03-09" }, c: 2, d: "tomorrow", now: { yearly: TODAY }, e: 1 });
+  expect(inShownOrder(rowsOf(list), levelOf).map(({ id }) => id)).toEqual(["c", "now", "b", "d", "e", "T", "a", "far"]);
+});
+
+test("places follow the order on screen when the clock has raised a task", () => {
   // The service still has b in the middle; the screen already shows it first.
-  const list = listOf("a", "b", "c");
-  const near = (task: Task) => task.circled || task.id === "b";
-  expect(stepTarget("a", list, 1, near)).toEqual({ beforeId: null });
-  expect(dropPlace("a", list, "b", "before", near)).toEqual({ beforeId: "b", circled: true });
-  expect(dropPlace("a", list, "b", "after", near)).toBeNull();
+  const list = listOf({ a: 0, b: "today", c: 0 });
+  expect(stepTarget("a", list, 1, levelOf)).toEqual({ beforeId: null });
+  expect(dropPlace("a", list, "b", "before", levelOf)).toEqual({ beforeId: "b", level: 2 });
+  expect(dropPlace("a", list, "b", "after", levelOf)).toBeNull();
 });
 
 test("a row that a list does not order cannot be placed in it", () => {
-  const list = listOf("b", "c");
-  expect(stepTarget("a", list, 1, none)).toBeUndefined();
-  expect(dropPlace("a", list, "b", "before", none)).toBeNull();
-  expect(dropPlace("b", list, "elsewhere", "before", none)).toBeNull();
+  const list = listOf({ b: 0, c: 0 });
+  expect(stepTarget("a", list, 1, levelOf)).toBeUndefined();
+  expect(dropPlace("a", list, "b", "before", levelOf)).toBeNull();
+  expect(dropPlace("b", list, "elsewhere", "before", levelOf)).toBeNull();
 });
 
-test("topics and tasks are placed among each other", () => {
-  const list = listOf("a", "T", "b", "U");
-  expect(stepTarget("a", list, -1, none)).toBeUndefined();
-  expect(stepTarget("a", list, 1, none)).toEqual({ beforeId: "b" });
-  expect(stepTarget("U", list, -1, none)).toEqual({ beforeId: "b" });
-  expect(stepTarget("b", list, 1, none)).toEqual({ beforeId: null });
-  expect(dropPlace("T", list, "U", "after", none)).toEqual({ beforeId: null });
-  expect(dropPlace("U", list, "a", "before", none)).toEqual({ beforeId: "a" });
-  expect(dropPlace("a", list, "T", "before", none)).toBeNull();
+test("topics, tasks and yearly dates are placed among each other", () => {
+  const list = listOf({ a: 0, T: "topic", b: 0, y: { yearly: "2027-03-09" } });
+  expect(stepTarget("a", list, -1, levelOf)).toBeUndefined();
+  expect(stepTarget("a", list, 1, levelOf)).toEqual({ beforeId: "b" });
+  expect(stepTarget("y", list, -1, levelOf)).toEqual({ beforeId: "b" });
+  expect(stepTarget("b", list, 1, levelOf)).toEqual({ beforeId: null });
+  expect(dropPlace("T", list, "y", "after", levelOf)).toEqual({ beforeId: null });
+  expect(dropPlace("y", list, "a", "before", levelOf)).toEqual({ beforeId: "a" });
+  expect(dropPlace("a", list, "T", "before", levelOf)).toBeNull();
 });
 
-test("a topic stays below highlighted tasks", () => {
-  const list = listOf("T", "a", "b");
-  const lit = (task: Task) => task.id === "b";
-  expect(inShownOrder(rowsOf(list), lit).map(({ id }) => id)).toEqual(["b", "T", "a"]);
-  expect(stepTarget("T", list, -1, lit)).toBeUndefined();
-  expect(dropPlace("T", list, "b", "before", lit)).toBeNull();
-  expect(dropPlace("a", list, "b", "after", lit)).toEqual({ beforeId: "T" });
+test("a step stays within a level", () => {
+  const list = listOf({ a: 2, b: 1, c: 1, d: 0 });
+  expect(stepTarget("b", list, -1, levelOf)).toBeUndefined();
+  expect(stepTarget("b", list, 1, levelOf)).toEqual({ beforeId: "d" });
+  expect(stepTarget("c", list, 1, levelOf)).toBeUndefined();
+});
+
+test("a dropped task keeps its level where that fits, and else gets the nearest that does", () => {
+  const list = listOf({ u1: 2, u2: 2, p1: 1, n1: 0, n2: 0, n3: 0 });
+  const drop = (id: string, nextTo: string, side: "before" | "after") => dropPlace(id, list, nextTo, side, levelOf);
+  // Between two of the same level.
+  expect(drop("n1", "u1", "after")).toEqual({ beforeId: "u2", level: 2 });
+  expect(drop("p1", "n1", "after")).toEqual({ beforeId: "n2", level: 0 });
+  expect(drop("u1", "n2", "after")).toEqual({ beforeId: "n3", level: 0 });
+  // At either end.
+  expect(drop("n1", "u1", "before")).toEqual({ beforeId: "u1", level: 2 });
+  expect(drop("u2", "n3", "after")).toEqual({ beforeId: null, level: 0 });
+  // Between two levels, both fit.
+  expect(drop("u1", "u2", "after")).toEqual({ beforeId: "p1" });
+  expect(drop("n2", "u2", "after")).toEqual({ beforeId: "p1", level: 1 });
+  expect(drop("u1", "p1", "after")).toEqual({ beforeId: "n1", level: 1 });
+  expect(drop("n3", "p1", "after")).toEqual({ beforeId: "n1" });
+});
+
+test("between the last urgent row and the first without a level, a task keeps any level", () => {
+  const list = listOf({ u1: 2, u2: 2, n1: 0, n2: 0, n3: 0 });
+  expect(dropPlace("n3", list, "u2", "after", levelOf)).toEqual({ beforeId: "n1" });
+  expect(dropPlace("u1", list, "u2", "after", levelOf)).toEqual({ beforeId: "n1" });
+});
+
+test("a task cannot go below the level of its deadline", () => {
+  const list = listOf({ due: "today", soon: "tomorrow", p: 1, n1: 0, n2: 0 });
+  expect(dropPlace("due", list, "n1", "after", levelOf)).toBeNull();
+  expect(dropPlace("due", list, "p", "before", levelOf)).toBeNull();
+  expect(dropPlace("soon", list, "n1", "after", levelOf)).toBeNull();
+  expect(dropPlace("soon", list, "p", "after", levelOf)).toEqual({ beforeId: "n1" });
+  expect(dropPlace("soon", list, "due", "before", levelOf)).toEqual({ beforeId: "due", level: 2 });
+});
+
+test("topics and yearly dates move only within their level", () => {
+  const list = listOf({ u: 2, now: { yearly: TODAY }, p: 1, T: "topic", n: 0, far: { yearly: "2027-03-09" } });
+  expect(stepTarget("T", list, -1, levelOf)).toBeUndefined();
+  for (const id of ["T", "far"]) {
+    expect(dropPlace(id, list, "u", "before", levelOf)).toBeNull();
+    expect(dropPlace(id, list, "now", "after", levelOf)).toBeNull();
+  }
+  expect(dropPlace("far", list, "p", "after", levelOf)).toEqual({ beforeId: "T" });
+  expect(dropPlace("now", list, "u", "before", levelOf)).toEqual({ beforeId: "u" });
+  expect(dropPlace("now", list, "p", "after", levelOf)).toBeNull();
 });

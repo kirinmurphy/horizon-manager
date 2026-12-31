@@ -81,7 +81,8 @@ function AnnualRow({ entry }: { entry: Annual }) {
   );
 }
 
-function AnnualForm({ entry, onDone }: { entry?: Annual; onDone?: () => void }) {
+/** Adds a yearly date, or edits one. */
+export function AnnualForm({ entry, onDone }: { entry?: Annual; onDone?: () => void }) {
   const { board, act } = usePlanner();
   // The draft stays tied to the version it started from, so that a newer one is
   // never overwritten unseen.

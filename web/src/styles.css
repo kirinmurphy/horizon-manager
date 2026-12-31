@@ -11,7 +11,9 @@
   --edge: light-dark(#b9c6d3, #45566a);
   --field: light-dark(#78879a, #7d8ea1);
   --accent: light-dark(#1b6e45, #7ed3a3);
-  --highlight: light-dark(#cdeed9, #1f4d36);
+  --priority: light-dark(#cdeed9, #1f4d36);
+  --urgent: light-dark(#ffdcc7, #5c2f1b);
+  --alarm: light-dark(#a63a06, #ffa77a);
   --danger: light-dark(#a8261c, #ff9d92);
   --target: light-dark(#d6e6f7, #2a435c);
   --now: light-dark(#1b8050, #5cc48c);
@@ -573,10 +575,6 @@ dialog .toast {
   min-height: 2.75rem;
 }
 
-label.task .body {
-  align-items: center;
-}
-
 /* Everything about a task shares its line until there is no more room. Its dates
  * and counts are the first to go below, and its topic stays beside its name. */
 .task .main,
@@ -623,7 +621,7 @@ label.task .body {
   background: color-mix(in srgb, var(--hue) 14%, var(--card));
 }
 
-.highlighted .badge {
+[data-level] .badge {
   color: inherit;
 }
 
@@ -753,22 +751,43 @@ label.task .body {
   stroke: var(--now);
 }
 
-.highlighted {
-  background: var(--highlight);
+[data-level="1"] {
+  background: var(--priority);
+}
+
+[data-level="2"] {
+  background: var(--urgent);
+}
+
+.task[data-level="1"] {
   box-shadow: inset 4px 0 var(--accent);
 }
 
-.highlighted .text {
+.task[data-level="2"] {
+  box-shadow: inset 8px 0 var(--alarm);
+}
+
+[data-level="1"] .text {
   font-weight: 600;
 }
 
+[data-level="2"] .text {
+  font-weight: 700;
+}
+
+/* Tells the highest level apart without its color. */
+.alarm {
+  margin-inline-start: 0.4rem;
+  color: var(--alarm);
+  font-weight: 800;
+}
+
 /* Small print is too faint on the fill. */
-.highlighted small:not(.urgent, .place) {
+[data-level] small:not(.urgent, .place) {
   color: inherit;
 }
 
 .done .text,
-label.done .body,
 .met {
   color: var(--faint);
   text-decoration: line-through;
@@ -818,9 +837,16 @@ body:has(.carried) * {
   pointer-events: none;
 }
 
-.carried.highlighted {
-  background: var(--highlight);
+.carried[data-level] {
   font-weight: 600;
+}
+
+.carried[data-level="1"] {
+  background: var(--priority);
+}
+
+.carried[data-level="2"] {
+  background: var(--urgent);
 }
 
 .carried span {
@@ -926,7 +952,7 @@ summary {
   display: none;
 }
 
-.attention li:not(:has(> .task)) {
+.attention li {
   padding: 0.35rem var(--gutter);
   border-bottom: 1px solid var(--rule);
 }
@@ -1227,6 +1253,37 @@ dialog footer {
   border-radius: 0;
   background: var(--panel);
   text-align: start;
+}
+
+.levels {
+  display: flex;
+}
+
+.levels button {
+  border-radius: 0;
+}
+
+.levels button + button {
+  border-inline-start-width: 0;
+}
+
+.levels button:first-child {
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+
+.levels button:last-child {
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.levels button:not([aria-pressed="true"]) {
+  background: var(--card);
+}
+
+/* The chosen one is underlined too, so that its color is not the only sign. */
+.levels [aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .picker {

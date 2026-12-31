@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Task } from "./api.ts";
-import { blockerLabel, dateLabel, dayLabel, dueOf, historyLabel, homeKey, isIn, neededLabel, parseHome, versionLabel } from "./labels.ts";
+import cases from "./levels.cases.json";
+import { blockerLabel, dateIn, dateLabel, dateLevel, dayLabel, dueOf, historyLabel, homeKey, isIn, levelOf, neededLabel, parseHome, versionLabel } from "./labels.ts";
 
 const today = "2027-03-03"; // a Wednesday
 
@@ -38,7 +39,7 @@ test("a waiting line names the prerequisite and its delay", () => {
   expect(after("hours", 24)).toBe("Can start 24 hours after Measure the office");
 });
 
-const task: Task = { id: "1", rev: 1, text: "Send the form", home: { kind: "now" }, circled: false, status: "open" };
+const task: Task = { id: "1", rev: 1, text: "Send the form", home: { kind: "now" }, level: 0, status: "open" };
 const NOON = Date.parse("2027-03-03T17:00:00Z"); // 12:00 in New York
 
 function due(deadline: string, dueAt?: string, now = NOON) {
@@ -64,6 +65,13 @@ test("a deadline with a time counts down once it is near", () => {
   // Shortly before midnight, an hour just after it is close too.
   const late = Date.parse("2027-03-04T04:00:00Z");
   expect(due("2027-03-04", "2027-03-04T06:00:00Z", late)).toMatchObject({ text: "Due in 2h", near: true });
+});
+
+// The service puts lists in order by the same rule, so it is tested with the same cases.
+test.each(cases)("the level of $name", ({ now, zone, deadline, owner, next, want }) => {
+  const at = Date.parse(now);
+  const level = next ? dateLevel(next, dateIn(at, zone)) : levelOf({ level: (owner ?? 0) as Task["level"], deadline }, at, zone);
+  expect(level).toBe(want);
 });
 
 test("a passed deadline is overdue, by the planning time zone", () => {

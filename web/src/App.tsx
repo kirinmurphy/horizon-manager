@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Board, type Home, type ListKind, type ListView } from "./api.ts";
+import { AnnualDone, AnnualPopup } from "./AnnualLine.tsx";
 import { AnnualPanel } from "./AnnualPanel.tsx";
 import { Archive } from "./Archive.tsx";
-import { Attention, remindersDone } from "./Attention.tsx";
+import { Attention } from "./Attention.tsx";
 import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useFocusOnShown, useFocusRecovery } from "./focus.ts";
-import { isHighlighted, LIST_NAMES, topicsOf } from "./labels.ts";
+import { LIST_NAMES, topicsOf } from "./labels.ts";
 import { Icon, ICONS, Logo } from "./icons.tsx";
 import { LinkedPopup, loadLinked } from "./LinkedPopup.tsx";
 import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { NavigationProvider, type Navigation, type Overlay } from "./navigation.ts";
+import { levelsAt, rowName } from "./order.ts";
 import { QuestionDialog } from "./Questions.tsx";
 import { css, skyAt } from "./sky.ts";
 import { TaskDetails } from "./TaskDetails.tsx";
@@ -20,6 +22,7 @@ import { LinkForm, TaskMenu } from "./TaskMenu.tsx";
 import { TopicPopup } from "./TopicPopup.tsx";
 import { NewTopic, TopicMenu } from "./Topics.tsx";
 import { PlannerProvider, useLoaded, usePlanner, usePlannerState } from "./usePlanner.ts";
+import { useAnnualActions } from "./useAnnualActions.ts";
 import { useDrag } from "./useDrag.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 import { useTopicActions } from "./useTopicActions.ts";
@@ -59,6 +62,7 @@ function Planner({ board }: { board: Board }) {
   const { question, notify, now } = usePlanner();
   const actions = useTaskActions();
   const topicActions = useTopicActions();
+  const annualActions = useAnnualActions();
   const [active, setActive] = useState<Tab>("now");
   const [topicId, setTopicId] = useState<string | null>(null);
   const topic = topicsOf(board).find(({ id }) => id === topicId) ?? null;
@@ -81,13 +85,15 @@ function Planner({ board }: { board: Board }) {
     };
   }, [open]);
   const zone = board.settings.timeZone;
+  const levelOf = levelsAt(now, zone);
   const sky = skyAt(now, zone);
   const { dragging, start, carriedRef } = useDrag({
-    isHighlighted: (task) => isHighlighted(task, now, zone),
+    levelOf,
     onOrder: (task, list, place) => void actions.place(task, list, place),
     onHome: (task, home) => void actions.move(task, home),
     onTopicOrder: (topic, list, place) => void topicActions.place(topic, list, place),
     onTopicList: (topic, list) => void topicActions.move(topic, list),
+    onAnnualOrder: (annual, list, place) => void annualActions.place(annual, list, place),
     onLink: (task, prereqId) => {
       const openNext = opener();
       const [topicThen, linkedThen] = [shownTopic.current, shownLinked.current];
@@ -165,11 +171,12 @@ function Planner({ board }: { board: Board }) {
   const carried = dragging && row && (
     <div
       ref={carriedRef}
-      className={["carried", row.task && isHighlighted(row.task, now, zone) && "highlighted", dropKey && "over-home"].filter(Boolean).join(" ")}
+      data-level={levelOf(row) || undefined}
+      className={["carried", dropKey && "over-home"].filter(Boolean).join(" ")}
       style={{ width: dragging.width }}
       aria-hidden="true"
     >
-      <span>{row.task ? row.task.text : row.topic.name}</span>
+      <span>{rowName(row)}</span>
     </div>
   );
 
@@ -210,7 +217,7 @@ function Planner({ board }: { board: Board }) {
               key={kind}
               list={list}
               active={kind === active}
-              alsoDone={kind === "now" ? remindersDone(board.attention) : []}
+              alsoDone={kind === "now" ? board.attention.annualDone.map((each) => <AnnualDone key={each.id} occurrence={each} />) : []}
               typed={drafts}
             >
               {kind === "now" && <Attention attention={board.attention} />}
@@ -244,6 +251,8 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
       );
     case "topic":
       return <TopicMenu key={overlay.topic.id} topic={topicsOf(board).find(({ id }) => id === overlay.topic.id) ?? overlay.topic} />;
+    case "annual":
+      return <AnnualPopup key={overlay.annual.id} annual={overlay.annual} />;
     case "new-topic":
       return <NewTopic list={overlay.list} />;
     case "archive":

@@ -47,8 +47,8 @@ type Task struct {
 	NowPosition int
 	// Numbered holds a mark from earlier versions of Horizon. Nothing sets or shows it.
 	Numbered bool
-	// Circled marks work the owner highlighted as high priority.
-	Circled bool
+	// Level is the one the owner set. A close deadline can raise it: see shownLevel.
+	Level Level
 
 	Deadline     Date
 	DeadlineTime string // HH:MM in the planning zone, or empty
@@ -69,6 +69,15 @@ type Task struct {
 	UpdatedAt time.Time
 	Rev       int64
 }
+
+// Level says how much something stands out.
+type Level int
+
+const (
+	NoLevel Level = iota
+	Priority
+	Urgent
+)
 
 // BeforeMove is a task's place as it was before a move.
 type BeforeMove struct {
@@ -140,7 +149,11 @@ type Annual struct {
 	// owner checked it off.
 	SettledFor Date
 	SettledOn  Date
-	Rev        int64
+	// NowPosition is its place in Now, for the yearly date PlacedFor only. It is in
+	// one sequence with those of the tasks and topics there.
+	NowPosition int
+	PlacedFor   Date
+	Rev         int64
 }
 
 type Contact struct {

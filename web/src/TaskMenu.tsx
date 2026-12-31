@@ -2,9 +2,10 @@ import { useId, useState, type FormEvent } from "react";
 import { api, type Blocker, type Delay, type Home, type ListView, type Task } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { blockerLabel, homeLabel, isHighlighted, isIn, LIST_NAMES, topicsOf } from "./labels.ts";
+import { blockerLabel, homeLabel, isIn, LIST_NAMES, topicsOf } from "./labels.ts";
+import { LevelChoice } from "./levels.tsx";
 import { useNavigation, type MenuStep } from "./navigation.ts";
-import { stepTarget } from "./order.ts";
+import { levelsAt, stepTarget } from "./order.ts";
 import { DelayFields, NO_DELAY, TaskPicker } from "./pickers.tsx";
 import { useLoaded, usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
@@ -37,11 +38,11 @@ export function TaskMenu({ task, list, start }: { task: Task; list: ListView | n
 
 function Actions({ task, list, onStep }: { task: Task; list: ListView | null; onStep: (step: MenuStep) => void }) {
   const { open } = useNavigation();
-  const { board, now } = usePlanner();
+  const { board, now, busyWith } = usePlanner();
   const actions = useTaskActions();
-  const lit = (other: Task) => isHighlighted(other, now, board.settings.timeZone);
-  const up = list && stepTarget(task.id, list, -1, lit);
-  const down = list && stepTarget(task.id, list, 1, lit);
+  const levelOf = levelsAt(now, board.settings.timeZone);
+  const up = list && stepTarget(task.id, list, -1, levelOf);
+  const down = list && stepTarget(task.id, list, 1, levelOf);
   const run = (action: () => Promise<unknown>) => () => {
     open(null);
     void action();
@@ -52,9 +53,7 @@ function Actions({ task, list, onStep }: { task: Task; list: ListView | null; on
       <button type="button" onClick={() => open({ kind: "task", taskId: task.id })}>
         Details and history
       </button>
-      <button type="button" onClick={run(() => actions.highlight(task))}>
-        {task.circled ? "Remove highlight" : "Highlight"}
-      </button>
+      <LevelChoice level={task.level} saving={busyWith(task.id)} onChange={(level) => void actions.setLevel(task, level)} />
       {list?.order.includes(task.id) && (
         <div className="pair">
           <ActionButton type="button" disabled={!up} onClick={run(async () => up && actions.place(task, list, up))}>

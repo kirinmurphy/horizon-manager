@@ -1,4 +1,4 @@
-import type { Blocker, Board, Delay, Home, HistoryEvent, ListKind, RunningVersion, Task, TopicRow } from "./api.ts";
+import type { Blocker, Board, Delay, Home, HistoryEvent, Level, ListKind, RunningVersion, Task, TopicRow } from "./api.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -78,7 +78,7 @@ export interface Due {
   text: string;
   /** The deadline itself. */
   exact: string;
-  /** Close enough to highlight, or past. */
+  /** Hours away, or past. */
   near: boolean;
   /** Past. */
   urgent: boolean;
@@ -117,10 +117,19 @@ export function neededLabel(task: Task, today: string): { text: string; short: s
   return { text, short, urgent };
 }
 
-/** Whether a task stands out: the owner highlighted it, or its deadline is close
- * or past. The service orders lists by the same rule. */
-export function isHighlighted(task: Task, now: number, zone: string): boolean {
-  return task.circled || (dueOf(task, now, zone)?.near ?? false);
+export const LEVEL_NAMES: Record<Level, string> = { 0: "None", 1: "Priority", 2: "Urgent" };
+
+/** The level that a date calls for. */
+export function dateLevel(date: string | undefined, today: string): Level {
+  if (!date) return 0;
+  const days = daysFrom(today, date);
+  return days <= 0 ? 2 : days === 1 ? 1 : 0;
+}
+
+/** The level a task is shown with: the owner's, or its deadline's when that is
+ * higher. The service orders lists by the same rule. */
+export function levelOf(task: Pick<Task, "level" | "deadline">, now: number, zone: string): Level {
+  return Math.max(task.level, dateLevel(task.deadline, dateIn(now, zone))) as Level;
 }
 
 /** Whole hours once there are two or more, never more than is left. */
@@ -203,7 +212,7 @@ const ACTIONS: Record<string, string> = {
   deadline_moved: "Moved because of its deadline",
   carried_over: "Carried forward",
   reordered: "Reordered",
-  marked: "Changed marks",
+  marked: "Changed the highlight",
   review_prompted: "Asked whether this is still a priority",
   review_seen: "Saw the review question",
   reviewed: "Reviewed",

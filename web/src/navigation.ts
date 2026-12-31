@@ -1,5 +1,5 @@
 import { createContext, useContext, type PointerEvent } from "react";
-import type { Home, ListView, Task, TopicList, TopicRow } from "./api.ts";
+import type { Annual, Home, ListView, Task, TopicList, TopicRow } from "./api.ts";
 import type { Dragged, DropTarget } from "./useDrag.ts";
 
 export type Overlay =
@@ -7,6 +7,7 @@ export type Overlay =
   | { kind: "menu"; task: Task; list: ListView | null; start?: MenuStep }
   | { kind: "link"; task: Task; prereq: Task }
   | { kind: "topic"; topic: TopicRow }
+  | { kind: "annual"; annual: Annual }
   | { kind: "new-topic"; list: TopicList }
   | { kind: "archive" }
   | { kind: "data" };
@@ -27,7 +28,7 @@ export interface Navigation {
   popTopic: (id: string) => void;
   /** Opens a task with all it is linked to, over whatever list is on screen. */
   popLinked: (taskId: string) => void;
-  /** What is being dragged, by the ID of its task or topic. */
+  /** What is being dragged, by the ID of its row. */
   drag: { id: string; target: DropTarget | null } | null;
   /** Shows messages in a dialog while it is on top: it covers everything else.
    * Returns how to stop. */

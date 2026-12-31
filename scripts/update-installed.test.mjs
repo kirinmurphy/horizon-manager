@@ -164,7 +164,7 @@ const versions = {
   works: [(clone) => appendFileSync(join(clone, MAIN), "\n// A newer version.\n")],
   wontStart: [beforeOpening(refuseToServe)],
   upgradesThenFails: [
-    edit("internal/store/schema.go", "{run: gatherLinkedTasks}}", "{run: gatherLinkedTasks}, {sql: `CREATE TABLE later (id TEXT)`}}"),
+    edit("internal/store/schema.go", "\n`}}\n", "\n`}, {sql: `CREATE TABLE later (id TEXT)`}}\n"),
     afterOpening(refuseToServe),
   ],
   deletesTasks: [withSQL, beforeOpening(deleteTasks)],

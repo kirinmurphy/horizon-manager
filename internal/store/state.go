@@ -78,7 +78,7 @@ func loadState(tx *sql.Tx) (*planner.State, error) {
 }
 
 const taskColumns = `id, text, note, grp, icon, warn, home_kind, topic_id, position, in_now, now_position, numbered,
-	circled, deadline, deadline_time, done, completed_at, completed_on, archived, archived_at, archived_by,
+	level, deadline, deadline_time, done, completed_at, completed_on, archived, archived_at, archived_by,
 	created_at, updated_at, rev, before_move`
 
 func loadTasks(tx *sql.Tx, s *planner.State) error {
@@ -87,7 +87,7 @@ func loadTasks(tx *sql.Tx, s *planner.State) error {
 		var topic sql.NullString
 		var completed, archived, created, updated, beforeMove string
 		if err := r.Scan(&t.ID, &t.Text, &t.Note, &t.Group, &t.Icon, &t.Warn, &t.Home.Kind, &topic,
-			&t.Position, &t.InNow, &t.NowPosition, &t.Numbered, &t.Circled, &t.Deadline, &t.DeadlineTime,
+			&t.Position, &t.InNow, &t.NowPosition, &t.Numbered, &t.Level, &t.Deadline, &t.DeadlineTime,
 			&t.Done, &completed, &t.CompletedOn, &t.Archived, &archived, &t.ArchivedBy,
 			&created, &updated, &t.Rev, &beforeMove); err != nil {
 			return err
@@ -140,10 +140,11 @@ func loadLinks(tx *sql.Tx, s *planner.State) error {
 }
 
 func loadAnnual(tx *sql.Tx, s *planner.State) error {
-	return each(tx, `SELECT id, name, month, day, notice_days, settled_for, settled_on, rev
-		FROM annual`, func(r *sql.Rows) error {
+	return each(tx, `SELECT id, name, month, day, notice_days, settled_for, settled_on, now_position,
+		placed_for, rev FROM annual`, func(r *sql.Rows) error {
 		a := &planner.Annual{}
-		if err := r.Scan(&a.ID, &a.Name, &a.Month, &a.Day, &a.Notice, &a.SettledFor, &a.SettledOn, &a.Rev); err != nil {
+		if err := r.Scan(&a.ID, &a.Name, &a.Month, &a.Day, &a.Notice, &a.SettledFor, &a.SettledOn,
+			&a.NowPosition, &a.PlacedFor, &a.Rev); err != nil {
 			return err
 		}
 		s.Annual[a.ID] = a
@@ -211,6 +212,11 @@ func topicContentOf(t planner.Topic) planner.Topic {
 	return t
 }
 
+func annualContentOf(a planner.Annual) planner.Annual {
+	a.NowPosition, a.PlacedFor, a.Rev = 0, "", 0
+	return a
+}
+
 // saveState writes the difference between before and s, giving every task whose
 // content or links changed a new revision. Revisions come from one
 // ever-increasing sequence, so a value is never reused.
@@ -249,6 +255,11 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 			t.Rev = next()
 		}
 	}
+	for id, a := range s.Annual {
+		if old, existed := before.annual[id]; !existed || annualContentOf(old) != annualContentOf(*a) {
+			a.Rev = next()
+		}
+	}
 	tasks, removedTasks := diff(before.tasks, s.Tasks)
 	topics, removedTopics := diff(before.topics, s.Topics)
 	annual, removedAnnual := diff(before.annual, s.Annual)
@@ -273,10 +284,9 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 		}
 	}
 	for _, a := range annual {
-		a.Rev = next()
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO annual (id, name, month, day, notice_days, settled_for,
-			settled_on, rev) VALUES (?,?,?,?,?,?,?,?)`, a.ID, a.Name, a.Month, a.Day, a.Notice, a.SettledFor,
-			a.SettledOn, a.Rev); err != nil {
+			settled_on, now_position, placed_for, rev) VALUES (?,?,?,?,?,?,?,?,?,?)`, a.ID, a.Name, a.Month, a.Day,
+			a.Notice, a.SettledFor, a.SettledOn, a.NowPosition, a.PlacedFor, a.Rev); err != nil {
 			return err
 		}
 	}
@@ -326,13 +336,13 @@ func writeTask(tx *sql.Tx, t *planner.Task) error {
 		ON CONFLICT(id) DO UPDATE SET text=excluded.text, note=excluded.note, grp=excluded.grp,
 		icon=excluded.icon, warn=excluded.warn, home_kind=excluded.home_kind, topic_id=excluded.topic_id,
 		position=excluded.position, in_now=excluded.in_now, now_position=excluded.now_position,
-		numbered=excluded.numbered, circled=excluded.circled, deadline=excluded.deadline,
+		numbered=excluded.numbered, level=excluded.level, deadline=excluded.deadline,
 		deadline_time=excluded.deadline_time, done=excluded.done, completed_at=excluded.completed_at,
 		completed_on=excluded.completed_on, archived=excluded.archived, archived_at=excluded.archived_at,
 		archived_by=excluded.archived_by, updated_at=excluded.updated_at, rev=excluded.rev,
 		before_move=excluded.before_move`,
 		t.ID, t.Text, t.Note, t.Group, t.Icon, t.Warn, t.Home.Kind, topic, t.Position, t.InNow, t.NowPosition,
-		t.Numbered, t.Circled, t.Deadline, t.DeadlineTime, t.Done, formatTime(t.CompletedAt), t.CompletedOn,
+		t.Numbered, t.Level, t.Deadline, t.DeadlineTime, t.Done, formatTime(t.CompletedAt), t.CompletedOn,
 		t.Archived, formatTime(t.ArchivedAt), t.ArchivedBy, formatTime(t.CreatedAt), formatTime(t.UpdatedAt),
 		t.Rev, beforeMove)
 	return err

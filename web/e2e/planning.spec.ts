@@ -147,16 +147,25 @@ test("a wait for another task can be found, changed and ended", async ({ horizon
   await expect(list(page, "Soon", "To do")).toHaveText([/Order a desk/]);
 });
 
-test("the keyboard reorders, highlights and completes", async ({ horizon, desktop }) => {
-  await horizon.addNow("Alpha", "Bravo");
+test("the keyboard reorders, changes levels and completes", async ({ horizon, desktop }) => {
+  const [alpha = ""] = await horizon.addNow("Alpha", "Bravo");
   const page = await desktop();
   const rows = list(page, "Next", "To do");
   await page.getByRole("button", { name: "Bravo", exact: true }).focus();
   await page.keyboard.press("Alt+ArrowUp");
   await expect(rows).toHaveText([/Bravo/, /Alpha/]);
   await page.getByRole("button", { name: "Alpha", exact: true }).focus();
-  await page.keyboard.press("c");
-  await expect(rows).toHaveText([/Alpha/, /Bravo/]);
+  for (const [level, order] of [
+    [1, [/Alpha/, /Bravo/]],
+    [2, [/Alpha/, /Bravo/]],
+    [0, [/Bravo/, /Alpha/]],
+  ] as const) {
+    await page.keyboard.press("c");
+    await expect.poll(async () => (await horizon.task(alpha)).task.level).toBe(level);
+    await expect(rows).toHaveText([...order]);
+    // A press while the one before it is being saved does nothing.
+    await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).not.toHaveAttribute("aria-disabled");
+  }
   await page.getByRole("checkbox", { name: "Complete Alpha" }).press("Space");
   await expect(list(page, "Next", "Completed")).toHaveText([/Alpha/]);
 });
@@ -220,16 +229,30 @@ test("undoing a drop puts back the place", async ({ horizon, desktop }) => {
   await expect(rows).toHaveText([/Alpha/, /Bravo/, /Charlie/]);
 });
 
-test("dragging past the highlighted tasks changes the highlight", async ({ horizon, desktop }) => {
+test("dragging among tasks of another level changes the level", async ({ horizon, desktop }) => {
   const [alpha = ""] = await horizon.addNow("Alpha", "Bravo", "Charlie");
-  await horizon.act({ type: "mark", taskId: alpha, rev: await horizon.rev(alpha), circled: true });
+  await horizon.act({ type: "mark", taskId: alpha, rev: await horizon.rev(alpha), level: 1 });
   const page = await desktop();
   const rows = list(page, "Next", "To do");
   const row = (text: string) => rows.filter({ hasText: text });
   await drag(page, row("Charlie"), row("Alpha"), 0.1);
-  await expect(rows).toHaveText([/Charlie \(high priority\)/, /Alpha \(high priority\)/, /Bravo/]);
+  await expect(rows).toHaveText([/Charlie \(Priority\)/, /Alpha \(Priority\)/, /Bravo/]);
   await drag(page, row("Charlie"), row("Bravo"), 0.9);
-  await expect(rows).toHaveText([/Alpha \(high priority\)/, /Bravo/, /^\s*Charlie(?! \(high)/]);
+  await expect(rows).toHaveText([/Alpha \(Priority\)/, /Bravo/, /^\s*Charlie(?! \(Priority)/]);
+});
+
+test("a deadline today keeps its task from being dragged below its level", async ({ horizon, desktop }) => {
+  await horizon.addNow("Alpha", "Bravo", "Charlie");
+  await horizon.act({ type: "create", text: "Pay the bill", home: { kind: "now" }, deadline: "2027-03-03" });
+  const page = await desktop();
+  const rows = list(page, "Next", "To do");
+  const row = (text: string) => rows.filter({ hasText: text });
+  await expect(rows).toHaveText([/Pay the bill! \(Urgent\)/, /Alpha/, /Bravo/, /Charlie/]);
+  await drag(page, row("Pay the bill"), row("Bravo"), 0.9);
+  await expect(rows).toHaveText([/Pay the bill! \(Urgent\)/, /Alpha/, /Bravo/, /Charlie/]);
+  // Just below it, a task keeps having no level.
+  await drag(page, row("Charlie"), row("Alpha"), 0.1);
+  await expect(rows).toHaveText([/Pay the bill/, /^\s*Charlie(?!.*\()/, /Alpha/, /Bravo/]);
 });
 
 test("a topic's tasks can be ordered and linked by dragging", async ({ horizon, desktop }) => {

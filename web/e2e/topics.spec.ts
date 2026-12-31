@@ -1,4 +1,4 @@
-import { card, closeTopic, details, drag, expect, list, menu, openTopic, waiting, tab, test } from "./horizon.ts";
+import { card, closeTopic, details, drag, expect, list, menu, openTopic, setLevel, tab, test, waiting } from "./horizon.ts";
 
 test("a topic is made on the phone, filled, and shown in its list", async ({ phone }) => {
   const page = await phone();
@@ -123,8 +123,8 @@ test("topics and tasks are put in one order", async ({ horizon, desktop }) => {
   await tab(page, "Soon").click();
   await expect(rows).toHaveText([/Bravo/, /Alpha/, /Garden/, /Errands/]);
 
-  // A highlighted task goes above topics, which cannot be highlighted.
-  await menu(page, "Alpha", "Highlight");
+  // A task with a level goes above topics, which have none.
+  await setLevel(page, "Alpha", "Priority");
   await expect(rows).toHaveText([/Alpha/, /Bravo/, /Garden/, /Errands/]);
   await drag(page, row("Garden"), row("Alpha"), 0.1);
   await expect(rows).toHaveText([/Alpha/, /Bravo/, /Garden/, /Errands/]);
@@ -163,8 +163,8 @@ test("dialogs opened from a topic return to it", async ({ horizon, desktop }) =>
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(book).toBeFocused();
-  await menu(page, "Book the train", "Highlight");
-  await expect(topic.getByText("(high priority)")).toHaveCount(1);
+  await setLevel(page, "Book the train", "Priority");
+  await expect(topic.getByText("(Priority)")).toHaveCount(1);
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -185,6 +185,12 @@ export async function menu(page: Page, task: string, ...path: string[]) {
   for (const name of path) await page.getByRole("dialog").last().getByRole("button", { name, exact: true }).click();
 }
 
+/** Gives a task a level, and closes what that was chosen in. */
+export async function setLevel(page: Page, task: string, level: "None" | "Priority" | "Urgent") {
+  await menu(page, task, level);
+  await page.getByRole("dialog").last().getByRole("button", { name: "Close" }).click();
+}
+
 export async function details(page: Page, task: string): Promise<Locator> {
   // An open topic is over the lists, and can have the name of the task.
   const open = page.getByRole("dialog");
@@ -206,7 +212,7 @@ export async function typeDate(page: Page, month: string, day: string, year: str
 }
 
 /** One group of the reminders that Next starts with. */
-export function reminders(page: Page, group: "Did it come through?" | "Held up" | "Yearly dates"): Locator {
+export function reminders(page: Page, group: "Did it come through?" | "Held up"): Locator {
   return card(page, "Next").getByRole("region", { name: group });
 }
 

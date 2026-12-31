@@ -1,10 +1,11 @@
 import type { KeyboardEvent, PointerEvent } from "react";
-import type { ListView, Task } from "./api.ts";
+import type { Level, ListView, Task } from "./api.ts";
 import { useKeptFocus } from "./focus.ts";
-import { blockerLabel, dueOf, homeKey, homeLabel, isHighlighted, neededLabel, topicsOf } from "./labels.ts";
+import { blockerLabel, dueOf, homeKey, homeLabel, levelOf, neededLabel, topicsOf } from "./labels.ts";
+import { LevelName } from "./levels.tsx";
 import { useNavigation } from "./navigation.ts";
 import { NoteMark } from "./NoteLinks.tsx";
-import { stepTarget, taskRow } from "./order.ts";
+import { levelsAt, stepTarget, taskRow } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
@@ -22,6 +23,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const active = task.status === "open" || task.status === "waiting";
   // It always comes after the tasks that can start, so there is nowhere to drag it.
   const waits = task.status === "waiting";
+  const level = active ? levelOf(task, now, zone) : 0;
   const due = active ? dueOf(task, now, zone) : null;
   const needed = active ? neededLabel(task, board.planningDate) : null;
   // The next row says what it waits for, so the name is only for a length of time or a second date.
@@ -33,9 +35,8 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   // An archived topic cannot be opened.
   const topicId = topicsOf(board).find(({ id }) => id === task.home.topicId)?.id;
 
-  const lit = (other: Task) => isHighlighted(other, now, zone);
   const step = (by: -1 | 1) => {
-    const target = stepTarget(task.id, list, by, lit);
+    const target = stepTarget(task.id, list, by, levelsAt(now, zone));
     // An order is only known once every earlier change is saved.
     if (target && !busy) void actions.place(task, list, target);
   };
@@ -48,7 +49,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
       return;
     }
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.key === "c") void actions.highlight(task);
+    if (event.key === "c") void actions.setLevel(task, ((task.level + 1) % 3) as Level);
     else if (event.key === "m") open({ kind: "menu", task, list });
   };
 
@@ -63,7 +64,6 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
   const target = drag?.target;
   const classes = [
     "task",
-    active && isHighlighted(task, now, zone) && "highlighted",
     done && "done",
     drag?.id === task.id && "dragging",
     target?.kind === "link" && target.taskId === task.id && "drop-link",
@@ -75,6 +75,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
       <div
         className={classes.filter(Boolean).join(" ")}
         data-task-id={active ? task.id : undefined}
+        data-level={level || undefined}
         data-ordered={list.order.includes(task.id) ? "" : undefined}
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
@@ -106,7 +107,7 @@ export function TaskRow({ task, list }: { task: Task; list: ListView }) {
               {task.icon && `${task.icon} `}
               {task.text}
               {task.note && <NoteMark note={task.note} />}
-              {task.circled && active && <span className="hidden"> (high priority)</span>}
+              <LevelName level={level} />
             </button>
             <div className="facts">
               {active && task.ready && <small className="ready">Ready</small>}

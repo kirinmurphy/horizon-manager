@@ -26,5 +26,5 @@ export function LinkedPopup({ taskId, onClose }: { taskId: string; onClose: () =
 export async function loadLinked(taskId: string): Promise<ListView> {
   const tasks = await api.linked(taskId);
   const being = (status: Task["status"]) => tasks.filter((task) => task.status === status);
-  return { home: { kind: "topic" }, rev: "", order: [], open: [], topics: [], dueSoon: being("open"), waiting: being("waiting"), completed: being("done") };
+  return { home: { kind: "topic" }, rev: "", order: [], open: [], topics: [], annual: [], dueSoon: being("open"), waiting: being("waiting"), completed: being("done") };
 }

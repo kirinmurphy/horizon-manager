@@ -3,6 +3,7 @@ package planner
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -36,8 +37,9 @@ type TaskView struct {
 	// Topic is the name of the task's topic.
 	Topic string `json:"topic,omitempty"`
 	// InNow marks a topic's task that is also in Now.
-	InNow   bool `json:"inNow,omitempty"`
-	Circled bool `json:"circled"`
+	InNow bool `json:"inNow,omitempty"`
+	// Level is the owner's: 0 for none, 1 for Priority, 2 for Urgent.
+	Level Level `json:"level"`
 
 	Deadline     Date   `json:"deadline,omitempty"`
 	DeadlineTime string `json:"deadlineTime,omitempty"`
@@ -71,17 +73,18 @@ type Needed struct {
 	WaitDays int `json:"waitDays,omitempty"`
 }
 
-// ListView is what one list or topic shows. Only Now has DueSoon: tasks that live
-// elsewhere and are there for their date. Only Soon and Eventually have Topics.
+// ListView is what one list or topic shows. Only Now has Annual, and DueSoon: tasks
+// that live elsewhere and are there for their date. Only the lists have Topics.
 type ListView struct {
 	Home Home   `json:"home"`
 	Rev  string `json:"rev"`
-	// Order has the IDs of Open and Topics, which share one order.
-	Order   []string   `json:"order"`
-	Open    []TaskView `json:"open"`
-	Topics  []TopicRow `json:"topics"`
-	DueSoon []TaskView `json:"dueSoon"`
-	Waiting []TaskView `json:"waiting"`
+	// Order has the IDs of Open, Topics and Annual, which share one order.
+	Order   []string     `json:"order"`
+	Open    []TaskView   `json:"open"`
+	Topics  []TopicRow   `json:"topics"`
+	Annual  []AnnualView `json:"annual"`
+	DueSoon []TaskView   `json:"dueSoon"`
+	Waiting []TaskView   `json:"waiting"`
 	// Completed holds what was done here today.
 	Completed []TaskView `json:"completed"`
 }
@@ -121,13 +124,12 @@ type HeldView struct {
 
 // Attention holds what Now shows besides tasks that can be started.
 type Attention struct {
-	Asks      []AskView        `json:"asks"`
-	Held      []HeldView       `json:"held"`
-	Annual    []AnnualReminder `json:"annual"`
-	FollowUps []ContactView    `json:"followUps"`
+	Asks      []AskView     `json:"asks"`
+	Held      []HeldView    `json:"held"`
+	FollowUps []ContactView `json:"followUps"`
 	// What was checked off today stays in view, so that it can be undone.
-	AnnualDone    []AnnualReminder `json:"annualDone"`
-	FollowUpsDone []ContactView    `json:"followUpsDone"`
+	AnnualDone    []AnnualOccurrence `json:"annualDone"`
+	FollowUpsDone []ContactView      `json:"followUpsDone"`
 }
 
 type ContactView struct {
@@ -152,11 +154,11 @@ type Board struct {
 func (p *Planner) ListRev(h Home) string {
 	var order []string
 	for _, r := range p.shownRows(h) {
-		mark := ""
-		if r.task != nil && r.task.Circled {
-			mark = "*"
+		var level Level
+		if r.task != nil {
+			level = r.task.Level
 		}
-		order = append(order, r.id()+mark)
+		order = append(order, fmt.Sprint(r.id(), " ", level))
 	}
 	sum := sha256.Sum256([]byte(strings.Join(order, "\n")))
 	return hex.EncodeToString(sum[:8])
@@ -166,7 +168,7 @@ func (p *Planner) View(t *Task) TaskView {
 	dates := p.schedule()
 	v := TaskView{
 		ID: t.ID, Rev: t.Rev, Text: t.Text, Note: t.Note, Group: t.Group, Icon: t.Icon, Warn: t.Warn,
-		Home: t.Home, InNow: t.InNow, Circled: t.Circled,
+		Home: t.Home, InNow: t.InNow, Level: t.Level,
 		Deadline: t.Deadline, DeadlineTime: t.DeadlineTime, Ready: p.ready(t), AtRisk: dates.atRisk(t),
 		Status: "open", CompletedOn: t.CompletedOn,
 	}
@@ -209,13 +211,16 @@ func (p *Planner) linkView(l *Link) Blocker {
 }
 
 func (p *Planner) ListView(h Home) ListView {
-	v := ListView{Home: h, Rev: p.ListRev(h), Order: []string{}, Open: []TaskView{}, Topics: []TopicRow{},
+	v := ListView{Home: h, Rev: p.ListRev(h), Order: []string{}, Open: []TaskView{}, Topics: []TopicRow{}, Annual: []AnnualView{},
 		DueSoon: []TaskView{}, Waiting: []TaskView{}, Completed: []TaskView{}}
 	for _, r := range p.shownRows(h) {
 		v.Order = append(v.Order, r.id())
-		if r.topic != nil {
+		switch {
+		case r.topic != nil:
 			v.Topics = append(v.Topics, p.topicRow(r.topic))
-		} else {
+		case r.annual != nil:
+			v.Annual = append(v.Annual, p.annualView(r.annual))
+		default:
 			v.Open = append(v.Open, p.rowView(r.task))
 		}
 	}
@@ -259,8 +264,8 @@ func (p *Planner) completed(keep func(*Task) bool) []*Task {
 }
 
 // dueSoon lists the tasks that Now shows only for their date: they can be started,
-// the date is close, and the owner did not put them there. Highlighted ones come
-// first, each group by date.
+// the date is close, and the owner did not put them there. They are
+// in order of level, each level by date.
 func (p *Planner) dueSoon() []*Task {
 	dates := p.schedule()
 	var out []*Task
@@ -278,8 +283,8 @@ func (p *Planner) dueSoon() []*Task {
 		return string(n.on) + " 24:00"
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		if a, b := p.highlighted(out[i]), p.highlighted(out[j]); a != b {
-			return a
+		if a, b := p.shownLevel(out[i]), p.shownLevel(out[j]); a != b {
+			return a > b
 		}
 		return key(out[i]) < key(out[j])
 	})
@@ -421,8 +426,7 @@ func (p *Planner) Board() Board {
 
 func (p *Planner) attention() Attention {
 	a := Attention{Asks: []AskView{}, Held: []HeldView{},
-		FollowUps: []ContactView{}, FollowUpsDone: []ContactView{}}
-	a.Annual, a.AnnualDone = p.annualReminders()
+		AnnualDone: p.annualDone(), FollowUps: []ContactView{}, FollowUpsDone: []ContactView{}}
 	for _, l := range p.sortedLinks() {
 		if t := p.State.Tasks[l.TaskID]; l.DetachedBy == "" && t.Open() && p.asks(l) {
 			a.Asks = append(a.Asks, AskView{p.View(t), l.ID, p.State.Tasks[l.PrereqID].Text})

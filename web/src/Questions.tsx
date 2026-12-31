@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { api, type Affected, type Command, type ListView, type Resolution, type Task } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { blockerLabel, dateLabel, delayLabel, homeLabel, homeName, LIST_NAMES, monthDay } from "./labels.ts";
-import { rowsOf } from "./order.ts";
+import { rowName, rowsOf } from "./order.ts";
 import { TaskPicker } from "./pickers.tsx";
 import { useLoaded, usePlanner, type Question } from "./usePlanner.ts";
 
@@ -11,7 +11,7 @@ export function QuestionDialog({ question }: { question: Question }) {
   const { refusal, command } = question;
   if (refusal.code === "open_tasks") return <OpenTasksQuestion question={question} />;
   if (refusal.code === "needs_resolution") return <DependentsQuestion question={question} />;
-  if (command.type === "reorder") return <OrderConflict question={question} />;
+  if (command.type === "reorder" || command.type === "reorder_annual") return <OrderConflict question={question} />;
   if (command.topicId) return <TopicConflict question={question} />;
   if (command.annualId) return <AnnualConflict question={question} />;
   return <TaskConflict question={question} />;
@@ -182,9 +182,10 @@ function TaskConflict({ question }: { question: Question }) {
 function OrderConflict({ question }: { question: Question }) {
   const { board } = usePlanner();
   const { command } = question;
-  const topicId = command.home?.topicId;
+  // Only Next puts yearly dates in an order.
+  const { kind, topicId } = command.home ?? { kind: "now" };
   const topic = useLoaded(async () => (topicId ? api.topic(topicId) : null), topicId ?? "");
-  const list = topicId ? topic.value : board.lists.find(({ home }) => home.kind === command.home?.kind);
+  const list = topicId ? topic.value : board.lists.find(({ home }) => home.kind === kind);
   return (
     <Conflict question={question} ready={Boolean(list)} missing={topic.missing} onApply={() => list && question.answer({ ...command, listRev: list.rev })}>
       {list && <CurrentOrder list={list} />}
@@ -195,8 +196,8 @@ function OrderConflict({ question }: { question: Question }) {
 function CurrentOrder({ list }: { list: ListView }) {
   return (
     <ol>
-      {rowsOf(list).map(({ id, task, topic }) => (
-        <li key={id}>{task ? task.text : topic.name}</li>
+      {rowsOf(list).map((row) => (
+        <li key={row.id}>{rowName(row)}</li>
       ))}
     </ol>
   );

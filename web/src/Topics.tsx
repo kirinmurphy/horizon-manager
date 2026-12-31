@@ -1,11 +1,11 @@
 import { useId, useRef, useState, type FormEvent, type PointerEvent } from "react";
-import type { ListView, Task, TopicList, TopicRow } from "./api.ts";
+import type { ListView, TopicList, TopicRow } from "./api.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useKeptFocus } from "./focus.ts";
-import { homeKey, isHighlighted, LIST_NAMES } from "./labels.ts";
+import { homeKey, LIST_NAMES } from "./labels.ts";
 import { useNavigation } from "./navigation.ts";
-import { stepTarget } from "./order.ts";
+import { levelsAt, stepTarget } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTopicActions } from "./useTopicActions.ts";
@@ -92,9 +92,9 @@ export function TopicMenu({ topic }: { topic: TopicRow }) {
   const { open } = useNavigation();
   const actions = useTopicActions();
   const list = board.lists.find(({ home }) => home.kind === topic.list);
-  const lit = (task: Task) => isHighlighted(task, now, board.settings.timeZone);
-  const up = list && stepTarget(topic.id, list, -1, lit);
-  const down = list && stepTarget(topic.id, list, 1, lit);
+  const levelOf = levelsAt(now, board.settings.timeZone);
+  const up = list && stepTarget(topic.id, list, -1, levelOf);
+  const down = list && stepTarget(topic.id, list, 1, levelOf);
   const other: TopicList = topic.list === "soon" ? "eventually" : "soon";
   const run = (action: () => Promise<unknown>) => () => {
     open(null);

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { card, details, expect, list, menu, openTopic, waiting, reminders, tab, test, typeDate } from "./horizon.ts";
+import { card, details, expect, list, menu, openTopic, setLevel, tab, test, typeDate, waiting } from "./horizon.ts";
 
 async function slow(page: Page, path: string) {
   await page.route(path, async (route) => {
@@ -34,7 +34,7 @@ test.describe("a birthday answered late", () => {
     await horizon.act({ type: "save_annual", name: "Sam Birthday", month: 1, day: 2 });
     const page = await phone();
     await horizon.stop();
-    await page.getByRole("checkbox", { name: "Done: Sam Birthday is today" }).tap();
+    await page.getByRole("checkbox", { name: "Done: Sam Birthday" }).tap();
     const unsaved = page.getByRole("list", { name: "Unsaved changes" });
     await expect(unsaved).toBeVisible();
     horizon.setClock("2027-01-03T09:00:00Z");
@@ -43,7 +43,7 @@ test.describe("a birthday answered late", () => {
     await expect(unsaved).toHaveCount(0);
     horizon.setClock("2027-12-31T09:00:00Z");
     await page.reload();
-    await expect(reminders(page, "Yearly dates")).toContainText("Sam Birthday");
+    await expect(list(page, "Next", "To do")).toHaveText([/Sam Birthday/]);
   });
 });
 
@@ -62,12 +62,12 @@ test("quick changes to one task are not mistaken for another device's", async ({
   const [id = ""] = await horizon.addNow("Alpha");
   const page = await desktop();
   await slow(page, "**/api/board");
-  await menu(page, "Alpha", "Highlight");
+  await setLevel(page, "Alpha", "Priority");
   await menu(page, "Alpha", "Soon");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await tab(page, "Soon").click();
-  await expect(list(page, "Soon", "To do")).toHaveText([/Alpha \(high priority\)/]);
-  expect((await horizon.task(id)).task).toMatchObject({ circled: true, home: { kind: "soon" } });
+  await expect(list(page, "Soon", "To do")).toHaveText([/Alpha \(Priority\)/]);
+  expect((await horizon.task(id)).task).toMatchObject({ level: 1, home: { kind: "soon" } });
 });
 
 test("two outdated changes each get their question", async ({ horizon, desktop }) => {
@@ -77,14 +77,14 @@ test("two outdated changes each get their question", async ({ horizon, desktop }
     await horizon.act({ type: "edit", taskId: id, rev: (await horizon.task(id)).task.rev, note: "By the door" });
   }
   await slow(page, "**/api/actions");
-  await menu(page, "Alpha", "Highlight");
-  await menu(page, "Bravo", "Highlight");
+  await setLevel(page, "Alpha", "Priority");
+  await setLevel(page, "Bravo", "Priority");
   const question = page.getByRole("dialog", { name: "Changed on another device" });
   for (const name of ["Alpha", "Bravo"]) {
-    await expect(question.getByText(`Highlight “${name}”`)).toBeVisible();
+    await expect(question.getByText(`Make “${name}” Priority`)).toBeVisible();
     await question.getByRole("button", { name: "Apply my change" }).click();
   }
-  await expect(card(page, "Next").getByText("(high priority)")).toHaveCount(2);
+  await expect(card(page, "Next").getByText("(Priority)")).toHaveCount(2);
   await expect(page.getByRole("checkbox", { name: "Complete Alpha" })).toBeEnabled();
 });
 
@@ -145,9 +145,9 @@ test("tasks ticked off in quick succession are all completed", async ({ horizon,
   await page.getByRole("checkbox", { name: "Complete Bravo" }).tap();
   // Completing Alpha changes Charlie too, which is still this page's own doing.
   await waiting(page, "Soon");
-  await menu(page, "Charlie", "Highlight");
+  await setLevel(page, "Charlie", "Priority");
   // Every save before it is slowed too.
-  await expect(page.locator(".task.highlighted")).toHaveText(/Charlie/, { timeout: 15_000 });
+  await expect(page.locator(".task[data-level]")).toHaveText(/Charlie/, { timeout: 15_000 });
   await tab(page, "Next").tap();
   await expect(list(page, "Next", "Completed")).toHaveCount(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);

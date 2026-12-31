@@ -2,6 +2,9 @@
 // here decides where work belongs.
 
 export type ListKind = "now" | "soon" | "eventually";
+/** How much a task stands out: 0 is no level, 1 Priority, and 2 Urgent. */
+export type Level = 0 | 1 | 2;
+
 /** The lists that hold topics. */
 export type TopicList = Exclude<ListKind, "now">;
 
@@ -43,7 +46,8 @@ export interface Task {
   topic?: string;
   /** On a topic's task: it is in Next too. */
   inNow?: boolean;
-  circled: boolean;
+  /** The level the owner gave it. Its deadline can call for a higher one. */
+  level: Level;
   deadline?: string;
   deadlineTime?: string;
   /** The instant of a deadline that has a time. */
@@ -83,10 +87,12 @@ export interface TopicRow {
 export interface ListView {
   home: Home;
   rev: string;
-  /** The IDs of `open` and `topics`, which share one order. */
+  /** The IDs of `open`, `topics` and `annual`, which share one order. */
   order: string[];
   open: Task[];
   topics: TopicRow[];
+  /** In Next: yearly dates that are close. */
+  annual: Annual[];
   /** In Next: tasks that live elsewhere and are there for their date. */
   dueSoon: Task[];
   waiting: Task[];
@@ -113,8 +119,8 @@ export interface Held {
   blockers: Blocker[];
 }
 
-/** A yearly date that Next shows. */
-export interface AnnualReminder {
+/** A yearly date and one day that it falls on. */
+export interface AnnualOccurrence {
   id: string;
   rev: number;
   name: string;
@@ -135,9 +141,8 @@ export interface Annual {
 export interface Attention {
   asks: Ask[];
   held: Held[];
-  annual: AnnualReminder[];
-  /** What was checked off today. */
-  annualDone: AnnualReminder[];
+  /** The yearly dates checked off today. */
+  annualDone: AnnualOccurrence[];
 }
 
 export interface Settings {
@@ -219,7 +224,7 @@ export interface Command {
   note?: string;
   deadline?: string;
   deadlineTime?: string;
-  circled?: boolean;
+  level?: Level;
   /** Where a task goes, or the list being ordered. */
   home?: Home;
   /** False takes a topic's task out of Next, or keeps it out as it moves. */

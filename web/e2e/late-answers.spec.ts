@@ -50,10 +50,10 @@ test("undoing a reminder asks nothing again after its conflict was answered", as
   const id = await horizon.act({ type: "save_annual", name: "Kim Birthday", month: 3, day: 3 });
   const page = await desktop();
   await horizon.act({ type: "save_annual", annualId: id, rev: 1, name: "Kim B. Birthday", month: 3, day: 3 });
-  await page.getByRole("checkbox", { name: "Done: Kim Birthday is today" }).click();
+  await page.getByRole("checkbox", { name: "Done: Kim Birthday" }).click();
   await page.getByRole("button", { name: "Apply my change" }).click();
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("checkbox", { name: "Done: Kim B. Birthday is today" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Done: Kim B. Birthday" })).not.toBeChecked();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 

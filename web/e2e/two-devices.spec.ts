@@ -1,4 +1,4 @@
-import { card, details, expect, list, menu, waiting, tab, test } from "./horizon.ts";
+import { card, details, expect, list, menu, setLevel, tab, test, waiting } from "./horizon.ts";
 
 // These run the real program on the real clock.
 test.use({ at: "" });
@@ -8,11 +8,11 @@ test("capture on the phone, plan on the desktop, check off on the phone", async 
   await onPhone.getByLabel("Add a task to Next").fill("Measure the office");
   await onPhone.keyboard.press("Enter");
   await expect(list(onPhone, "Next", "To do")).toHaveText([/Measure the office/]);
-  await menu(onPhone, "Measure the office", "Highlight");
-  await expect(card(onPhone, "Next").getByText("(high priority)")).toBeAttached();
+  await setLevel(onPhone, "Measure the office", "Priority");
+  await expect(card(onPhone, "Next").getByText("(Priority)")).toBeAttached();
 
   const onDesktop = await desktop();
-  await expect(list(onDesktop, "Next", "To do")).toHaveText([/Measure the office \(high priority\)/]);
+  await expect(list(onDesktop, "Next", "To do")).toHaveText([/Measure the office \(Priority\)/]);
   await menu(onDesktop, "Measure the office", "Add a follow-up task…");
   await onDesktop.getByLabel("Follow-up task").fill("Order a desk");
   await expect(onDesktop.getByText("“Order a desk” waits for “Measure the office”")).toBeVisible();
@@ -89,6 +89,20 @@ test("a stale reorder is refused until the owner has seen the new order", async 
   await expect(conflict.getByRole("listitem")).toHaveText(["Alpha", "Bravo", "Charlie", "Delta"]);
   await conflict.getByRole("button", { name: "Apply my change" }).click();
   await expect(list(page, "Next", "To do")).toHaveText([/Alpha/, /Charlie/, /Bravo/, /Delta/]);
+});
+
+test("a stale move of a yearly date is refused the same way", async ({ horizon, desktop }) => {
+  const { planningDate } = await horizon.board();
+  const day = new Date(Date.parse(planningDate) + 3 * 86_400_000);
+  await horizon.act({ type: "save_annual", name: "Robin Birthday", month: day.getUTCMonth() + 1, day: day.getUTCDate(), notice: 10 });
+  await horizon.addNow("Alpha", "Bravo");
+  const page = await desktop();
+  await horizon.addNow("Charlie");
+  await card(page, "Next").getByRole("button", { name: "Robin Birthday" }).press("Alt+ArrowUp");
+  const conflict = page.getByRole("dialog", { name: "Changed on another device" });
+  await expect(conflict.getByRole("listitem")).toHaveText(["Alpha", "Bravo", "Charlie", "Robin Birthday"]);
+  await conflict.getByRole("button", { name: "Apply my change" }).click();
+  await expect(list(page, "Next", "To do")).toHaveText([/Alpha/, /Robin Birthday/, /Bravo/, /Charlie/]);
 });
 
 test("a change made while the Mac is asleep waits for a manual retry", async ({ horizon, phone }) => {

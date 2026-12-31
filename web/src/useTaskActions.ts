@@ -1,5 +1,5 @@
-import type { Blocker, Command, Home, ListView, Task } from "./api.ts";
-import { homeName } from "./labels.ts";
+import type { Blocker, Command, Home, Level, ListView, Task } from "./api.ts";
+import { homeName, LEVEL_NAMES } from "./labels.ts";
 import type { Place } from "./order.ts";
 import { usePlanner, type Outcome } from "./usePlanner.ts";
 
@@ -47,8 +47,8 @@ export function useTaskActions() {
     reopen: (task: Task) =>
       on(task, { type: "reopen", undo: task.completedOn === board.planningDate }, `Reopen “${task.text}”`),
 
-    highlight: (task: Task) =>
-      on(task, { type: "mark", circled: !task.circled }, `${task.circled ? "Remove the highlight from" : "Highlight"} “${task.text}”`),
+    setLevel: (task: Task, level: Level) =>
+      on(task, { type: "mark", level }, level === 0 ? `Remove the level of “${task.text}”` : `Make “${task.text}” ${LEVEL_NAMES[level]}`),
 
     move: (task: Task, home: Home, { inNow, newTopic }: MoveOptions = {}) => {
       const to = newTopic ?? homeName(home, board);
@@ -85,9 +85,9 @@ export function useTaskActions() {
       );
     },
 
-    place: (task: Task, list: ListView, { beforeId, circled }: Place) =>
+    place: (task: Task, list: ListView, { beforeId, level }: Place) =>
       act(
-        { type: "reorder", taskId: task.id, home: list.home, listRev: list.rev, beforeId: beforeId ?? undefined, circled },
+        { type: "reorder", taskId: task.id, home: list.home, listRev: list.rev, beforeId: beforeId ?? undefined, level },
         `Reorder “${task.text}” in ${homeName(list.home, board)}`,
       ),
 

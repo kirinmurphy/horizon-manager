@@ -5,7 +5,7 @@ blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
 related: [xk8h19n5, 7j678juq]
 reviewed_commit: 948f27152be8dcce911877ef961c0446771d5da1
-worktree:
+worktree: app-private-phone-access
 case_study: write
 ---
 

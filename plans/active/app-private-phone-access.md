@@ -1,10 +1,10 @@
 ---
 id: p7r4m2qd
-next_action: Run /plan-execute to prepare the host updater and rehearse private access and recovery with fictional data before moving the live planner.
+next_action: Resume /plan-execute in the recorded worktree to prepare host updates and verify that the phone can reach only Horizon through Tailscale using fictional data.
 blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
-related: [xk8h19n5, 7j678juq]
-reviewed_commit: 948f27152be8dcce911877ef961c0446771d5da1
+related: [xk8h19n5, 7j678juq, 994084a8]
+reviewed_commit: 7258a602ee060205e6cdcc5636ee1f0c1f9881f1
 worktree: app-private-phone-access
 case_study: write
 ---
@@ -13,22 +13,24 @@ case_study: write
 
 ## Summary
 
-The owner wants to put the everyday Mac to sleep and still reach the same planner from a phone or another laptop. Move the existing planner to the separate always-on Mac laptop. Every device signed in as the owner on the existing Tailscale network opens one private HTTPS address.
+In iteration 1, the owner can put the everyday Mac to sleep and still use the same planner from the public iPhone and approved laptops. The separate always-on Mac serves one private HTTPS address. The phone can reach only Horizon through Tailscale.
 
 ## Goals
 
 - Preserve tasks, topics, links, yearly dates, contacts, settings and history. Keep one live database and a recoverable copy on another disk.
 - Open Horizon from the iPhone Home Screen over cellular and from laptops at home or away, with no separate Horizon login.
-- Prove that other remote identities cannot reach the page or API and that the owner can work one-handed on a real iPhone.
+- Prove that unapproved devices cannot reach the page or API, that the phone cannot reach other private services through Tailscale and that the owner can work one-handed.
 - Resume service after login on the host Mac and install merged updates automatically with backups and rollback, even when the everyday Mac is off.
 
 ## Scope
 
-The laptop runs the existing Go program with its built-in web app and a local SQLite database. The VPS stays unused. No database replication, public endpoint, new login, native app, offline saves, Python import or change to the planning rules, API or database format.
+The laptop runs the existing Go program with its built-in web app and a local SQLite database. The VPS stays unused. No database replication, public endpoint, new Horizon login, native app, offline saves, Python import or change to the planning rules, API or database format.
+
+Keep Tailscale configuration at the network boundary and Host checks in the HTTP layer. Keep the existing single-user store and planning rules. Defer guest access, account tables, identity mapping and data isolation to iteration 2.
 
 ## Current state
 
-Local and remote main matched at 948f271. The priority lists landed in a63db12 and the owner confirmed conversion on December 30. The later sky change affects the web app. Verify the installed build separately before moving data.
+Local and remote main matched at 7258a60, including the version footer. The priority lists landed in a63db12 and the owner confirmed conversion on December 30. Verify the installed build separately before moving data.
 
 | Existing behavior | Evidence |
 | --- | --- |
@@ -56,7 +58,16 @@ flowchart LR
 
 Horizon grants full read and write access to every caller, including local processes on the laptop. Require a trusted single-user host. Lock the screen, keep it powered and awake with networking available in its normal lid position, and verify that no other proxy or port forward exposes Horizon.
 
-All devices using the owner's Tailscale identity qualify, including future sign-ins. A lost or forgotten device is a reason to revoke it promptly. A device with a [tag identity](https://tailscale.com/docs/features/tags) does not inherit the owner's access. Signing into the same home Wi-Fi confers no access.
+Approve devices individually. The private network that Tailscale connects is the tailnet. Use a separate non-administrative Tailscale login on the phone and keep administrative credentials, recovery methods and sessions on trusted devices. A new device signed into either account must not inherit Horizon access.
+
+| Source | Allowed through Tailscale | Verify before moving data |
+| --- | --- | --- |
+| Public iPhone | Only the host's dedicated Horizon listener on TCP 443 | Deny other hosts, other host ports, remote shell, screen sharing, storage, routed home subnets and exit-node use. |
+| Approved owner laptops | The same listener plus independently authorized services | Preserve necessary administration from a trusted laptop. |
+| Other clients, including new sign-ins and tagged devices | No Horizon access | Neither the page nor API responds. |
+| Host Mac | No new access to other private machines | Review outbound grants and remove unnecessary access with the owner. |
+
+A stolen unlocked phone may read, change, export or restore the planner. From a trusted device, revoke a lost device immediately, remove its policy entry and verify denial before assigning a replacement. Review device addresses after re-enrollment or reassignment. Tailscale rules cannot restrict ordinary Wi-Fi traffic or protect accounts whose credentials are on the phone. Check local network exposure separately.
 
 Use the README's `local.horizon` login item on the always-on Mac. Set its explicit private data directory and `HORIZON_V1_HOSTS` together, preserving other settings. The [Tailscale client](https://tailscale.com/docs/how-to/run-unattended) and Horizon run in the user's login session. After a reboot the owner must log in on the host. Test with the screen locked and the Mac awake. Do not enable automatic login.
 
@@ -66,7 +77,7 @@ The owner makes all account, network and live data changes. Give them exact comm
 
 1. Open Tailscale on the laptop and clients. Check the signed-in account, network and device list in the admin console. Identify stale or lost devices and resolve them before granting access. Check [key expiry](https://tailscale.com/docs/features/access-control/key-expiry) and reauthenticate as needed. Confirm the host and clients are online. If the CLI fails, verify the app and CLI pairing and sign-in before continuing. Check the host by Tailscale IP and then full DNS name. For name-only failure inspect MagicDNS and client DNS. If both fail check device approval, expiry, connectivity and policy without broadening access.
 2. Record the current policy privately, preserve administrative access and inspect existing Serve and Funnel routes. Stop on a conflicting listener or public route. Check the host and network names before requesting a certificate. The [certificate name enters a public log](https://tailscale.com/docs/how-to/set-up-https-certificates). Choose a neutral machine name first and confirm MagicDNS and HTTPS in DNS settings.
-3. Use the owner's exact [user selector](https://tailscale.com/docs/reference/syntax/grants) as source and one host alias for the laptop's Tailscale IP as destination on TCP 443. Review [all matching grants and older ACLs](https://tailscale.com/docs/features/access-control/grants/grants-explained) together. Narrow overlapping access, including default allow-all, preserving unrelated services. Test before saving and verify the effective policy afterward, including both address families where available. Remove Horizon’s route and verify it is gone before reverting to any broader policy. If isolation would break other uses, stop with Horizon unshared.
+3. Use [device aliases](https://tailscale.com/docs/reference/syntax/grants) for the approved source addresses and host. Allow only TCP 443 for Horizon. Check both address families where available. [Grants add together](https://tailscale.com/docs/features/access-control/grants/grants-explained). Review broad user, group, wildcard, shared-device and legacy ACL permissions, including default allow-all. Narrow overlaps before adding the phone. Test the full policy before saving and verify it afterward. Preserve trusted administration. If isolation conflicts with required access, leave Horizon unshared. Remove and verify the route is gone before restoring a broader policy.
 4. Start Horizon on port 8791 with `--data-dir` pointing at a new disposable directory outside Git. Use fictional data. Allow the laptop's full Tailscale DNS name without a scheme or path in Horizon. Keep the backend on loopback. Use [Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) only after the rules pass. Never enable public Funnel for Horizon.
 
 ```sh
@@ -152,6 +163,7 @@ flowchart LR
 
 - [ ] Recheck the merged revision, installed source and actual data directory. Confirm the host Mac's login behavior, power settings, storage, trusted users, toolchain and existing Tailscale account. Resolve connectivity before making network changes.
 - [ ] Revise the README and prepare host setup and update steps. Keep the service and updater separate. Use the existing build and restore paths. Supply an owner checklist with a stop condition for each failed check.
+- [ ] Document the device permissions above and rehearse denial and revocation before live use. Verify the restricted Tailscale login cannot administer the network. The owner performs all policy and account changes.
 - [ ] Add the scheduled command and an opt-in macOS login item template with install, pause and removal instructions. Keep the existing installer responsible for swaps and recovery. Add `scripts/update-host.test.mjs` using disposable clones and a test login item. Include it beside the installer tests in `scripts/check.sh`.
 - [ ] Rehearse setup, restart, update, backup, transfer, restore and rollback in isolated directories with fictional data. Prove a failed restore cannot start an empty planner. Fix reproducible faults with a failing regression test first.
 - [ ] Guide the owner through the private setup with fictional tasks. Verify access and perform the walkthrough below. Stop the trial route and service. Resolve and retest any real iPhone issues.
@@ -167,7 +179,9 @@ Use the merged priority-list interface. Rehearse the documented commands with th
 | Build using the README. Exercise `cmd/horizon`, `internal/store` and `internal/httpapi` with their Go tests when relevant | Loopback only, allowed name accepted, unexpected name rejected, cross-site write refused, API responses marked no-store, second writer and used restore destination refused. |
 | Restore a manual snapshot with the last saved edit into a new directory, restart, then try a damaged copy | The good copy preserves records, settings, links and history, including that edit. A bad copy fails without activating a replacement. A second restore from a private off-host copy works. |
 | `web/e2e/private-app.spec.ts`, `two-devices.spec.ts` and `planning.spec.ts` with the built app | Installation metadata, no retained personal browser data, cross-device edits, conflicts and manual retry work. A lost reply followed by retry produces one change. Exercise touch drag in Chromium and on iPhone. |
-| [Policy tests](https://tailscale.com/docs/reference/syntax/policy-file) before sharing | Owner can reach the laptop on TCP 443. Other users and tagged clients cannot. Include checks for unrelated access that must survive the edit. |
+| [Policy tests](https://tailscale.com/docs/reference/syntax/policy-file) before sharing | Assert every row of the device table, including an unapproved device under the same login. Verify unrelated trusted access survives. |
+| On cellular with Tailscale on, use the phone to open Horizon and known owner-controlled test services on another host, a different host port and a routed subnet where configured | Only Horizon loads. Confirm test services respond from an authorized client. A stopped service proves nothing about the rule. Verify no admin privileges. |
+| Temporarily withdraw the phone grant during rehearsal and retry fresh requests | Both page and API become unreachable from the phone while an approved laptop still works. Restore the narrow grant and verify access returns. |
 | Inspect Serve and Funnel, then try fresh requests for `/` and `/api/health` | Only the intended loopback target is shared privately. No public route to Horizon. Owner gets the app and a health response naming Horizon. A 421 means check the configured DNS name. |
 | Repeat from a disallowed identity and over cellular with Tailscale off | Neither endpoint loads. A Horizon error response still means the network let the request through. If no second identity exists, record the missing live check separately and verify a denied source in policy tests. |
 | Connect over cellular, use Safari's Add to Home Screen and launch from the icon | Opens standalone without another login. The same URL works on another laptop and on the everyday Mac as a client. Direct remote access to 8790 fails. |
@@ -211,7 +225,7 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 | Section | Change |
 | --- | --- |
 | Run Horizon v1 and Start it at login | Distinguish the host from clients. Give exact startup, sleep, restart, update and retirement steps. Preserve existing settings when adding the host name. |
-| Reach it from your phone and Privacy | Replace the per-device example for this setup with a fictional owner grant, tests and rollback. Cover sign-in recovery, certificate disclosure, lost devices, direct access, Funnel checks and replacing localhost shortcuts. |
+| Reach it from your phone and Privacy | Give fictional per-device grants, denial tests and rollback. Cover separate phone credentials, revocation, certificate disclosure, direct access, Funnel checks and replacing localhost shortcuts. |
 | Use it every day and Back up and recover | Explain connection failures, refreshing, transfer, verification, off-host retention, recovery and switching back after edits. |
 | Develop v1 | Document the host update command, dry run, schedule, prerequisites, recovery, tests and how local post-merge updates differ. |
 
@@ -223,12 +237,14 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 | Update the installed Horizon automatically after a merge (1y5gy448) | Landed dependency at 5eef7e5. Its assumption that the everyday Mac will keep running the live copy ends at cutover. The local updater contract remains intact. |
 | Plan by priority and topic instead of by day (t4k9w2zb) | Landed dependency at a63db12, now completed. The owner confirmed conversion. Use the converted planner and the merged restore behavior. |
 | Add and complete tasks offline on iPhone (xk8h19n5) | Unlanded downstream dependency. That plan depends on private access. Its Python, Mac and card references need refreshing against the Go host and lists when promoted. No offline work here. |
-| Show which version of Horizon is running, and when it was merged (7j678juq) | Resolved plan-vs-plan conflict over where to verify installation. The footer remains in review at 6186620 and is optional. Before cutover its localhost check applies on the everyday Mac, afterward on the host. If merged first, preserve its shared program-source list, test setup and version rules. |
+| Show which version of Horizon is running, and when it was merged (7j678juq) | Completed at 7258a60. Use the footer on the source and host. Preserve `scripts/program-sources.mjs` and the version checks. |
+| Give each person a private planner in Horizon (994084a8) | Iteration 2 depends on this deployment. Only that plan admits guests and scopes data in shared SQLite. |
 
 ## Decision Log
 
 - The owner split phone access out of v1 on 2026-12-29. The original plan assumed the everyday Mac would host the app.
 - The owner chose the separate always-on laptop over the VPS, moving the existing planner and retiring the old service after verification.
-- The owner chose all devices signed in as them over selecting individual devices. Review the whole account before sharing, including devices that have not been used recently.
+- The owner replaced the original all-devices policy with explicit device limits for personal access. The phone must reach only Horizon over Tailscale.
 - The owner confirmed the always-on laptop is also a Mac and chose to keep automatic updates with backups and rollback. The host checks merged main independently of the everyday Mac.
 - The 15-minute check separates installation from closure. It uses the existing installer so local and scheduled updates share backup, failure and rollback behavior.
+- The owner chose daily personal use first. Combine account support and shared SQLite in iteration 2 when invitations are useful.

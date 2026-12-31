@@ -207,6 +207,26 @@ test("topics and tasks are put in one order", async ({ horizon, desktop }) => {
   await expect(rows).toHaveText([/Bravo/, /Garden/, /Alpha/, /Errands/]);
 });
 
+test("in Next, a topic goes above and below an urgent task of another list", async ({ horizon, desktop }) => {
+  await horizon.topic("Trip", "now");
+  await horizon.addNow("Alpha", "Bravo");
+  await horizon.act({ type: "create", text: "Pay", home: { kind: "soon" }, deadline: "2027-03-03" });
+  const page = await desktop();
+  const rows = list(page, "Next", "To do");
+  const row = (text: string) => rows.filter({ hasText: text });
+  const below = [/Pay/, /Trip/, /Alpha/, /Bravo/];
+  const above = [/Trip/, /Pay/, /Alpha/, /Bravo/];
+  await expect(rows).toHaveText(below);
+  await drag(page, row("Trip"), row("Pay"), 0.1);
+  await expect(rows).toHaveText(above);
+  await drag(page, row("Trip"), row("Pay"), 0.9);
+  await expect(rows).toHaveText(below);
+  await topicMenu(page, "Trip", "Move up");
+  await expect(rows).toHaveText(above);
+  await topicMenu(page, "Trip", "Move down");
+  await expect(rows).toHaveText(below);
+});
+
 test("a topic's ring closes as its tasks are done", async ({ horizon, desktop }) => {
   await horizon.topic("Trip", "soon", "Book the train", "Pack the bags");
   const page = await desktop();

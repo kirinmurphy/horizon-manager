@@ -123,8 +123,8 @@ today. The Archive, behind the file cabinet at the top, holds everything complet
 deleted, which you can restore.
 
 **Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Next, Soon or Eventually,
-in the same order, and has no level of its own, so you can put it before or after any task, also above Urgent ones. A
-topic that you put first stays first. **Add topic**, beside the box that adds tasks, makes one. Where a task has its checkbox, a topic has a ring that turns green as its tasks are done, and closes
+in the same order, and has no level of its own, so you can put it before or after any task, also above Urgent ones. One
+that you put first stays first until you put something above it. **Add topic**, beside the box that adds tasks, makes one. Where a task has its checkbox, a topic has a ring that turns green as its tasks are done, and closes
 when all of them are. An empty topic has a plus there instead: press it to add the first task.
 
 Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list from their panels. You

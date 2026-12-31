@@ -142,9 +142,9 @@ function targetAt(x: number, y: number, { row, list }: Dragged, canLink: boolean
     if (topicId) return into;
     if (canLink && taskId) return { kind: "link", taskId };
   }
-  if (ordered === undefined || !list.order.includes(row.id)) return into;
   const side = depth < 0.5 ? "before" : "after";
   const place = dropPlace(row.id, list, overId, side, levelOf);
+  if (!place && (ordered === undefined || !list.order.includes(row.id))) return into;
   return place && { kind: "order", nextTo: overId, side, place };
 }
 

@@ -22,8 +22,8 @@ type Command struct {
 	Note         *string `json:"note,omitempty"`
 	Deadline     *string `json:"deadline,omitempty"`
 	DeadlineTime *string `json:"deadlineTime,omitempty"`
-	// Level is the one the owner gives a task, or the one a topic had where Undo puts it
-	// back.
+	// Level is the one the owner gives a task, or the one that orders a topic in its
+	// new place.
 	Level *Level `json:"level,omitempty"`
 
 	// Home is where a task goes, or the list being ordered. A move to a topic

@@ -91,13 +91,17 @@ func (p *Planner) placeTopic(t *Topic, list HomeKind, c Command) error {
 		return err
 	}
 	h := Home{Kind: list}
-	position := p.endOf(h)
-	rows := p.placed(h)
-	if i := indexOf(rows, c.BeforeID); i >= 0 {
-		position = *rows[i].positionIn(h)
-		p.makeRoom(t.ID, h, position)
+	end, rows := p.endOf(h), p.placed(h)
+	shown := slices.DeleteFunc(p.shownRows(h), func(r row) bool { return r.topic == t })
+	t.List, t.Position, t.Level = list, end, level
+	// The stored place of a row of another level says nothing about this one's.
+	if next := indexOf(shown, c.BeforeID); next == 0 || next > 0 && p.levelOf(shown[next]) != level {
+		return p.putBefore(h, t.ID, c.BeforeID)
 	}
-	t.List, t.Position, t.Level = list, position, level
+	if i := indexOf(rows, c.BeforeID); i >= 0 {
+		t.Position = *rows[i].positionIn(h)
+		p.makeRoom(t.ID, h, t.Position)
+	}
 	return nil
 }
 
@@ -109,6 +113,12 @@ func (p *Planner) reorderTopic(c Command) (string, error) {
 	h := Home{Kind: t.List}
 	if err := p.checkOrder(h, c.ListRev); err != nil {
 		return "", err
+	}
+	if c.Level != nil {
+		if err := checkLevel(*c.Level); err != nil {
+			return "", err
+		}
+		t.Level = *c.Level
 	}
 	if err := p.putBefore(h, t.ID, c.BeforeID); err != nil {
 		return "", err

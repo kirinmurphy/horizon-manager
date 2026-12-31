@@ -30,9 +30,9 @@ export function useTopicActions() {
       return outcome;
     },
 
-    place: (topic: TopicRow, list: ListView, { beforeId }: Place) =>
+    place: (topic: TopicRow, list: ListView, { beforeId, level }: Place) =>
       act(
-        { type: "reorder_topic", topicId: topic.id, listRev: list.rev, beforeId: beforeId ?? undefined },
+        { type: "reorder_topic", topicId: topic.id, listRev: list.rev, beforeId: beforeId ?? undefined, level },
         `Reorder “${topic.name}” in ${LIST_NAMES[topic.list]}`,
       ),
 

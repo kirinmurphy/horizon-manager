@@ -366,18 +366,18 @@ func TestATopicGoesAboveTasksOfAnyLevel(t *testing.T) {
 	trip, shed := r.newTopic("Trip", planner.Soon), r.newTopic("Shed", planner.Soon)
 	order := func() []string { return r.list(inSoon).Order }
 	mark := func(id string, level planner.Level) { r.on(id, planner.Command{Type: "mark", Level: &level}) }
-	put := func(h planner.Home, before string) {
-		r.do(planner.Command{Type: "reorder_topic", TopicID: h.TopicID, BeforeID: before, ListRev: r.list(inSoon).Rev})
+	put := func(h planner.Home, before string, level planner.Level) {
+		r.do(planner.Command{Type: "reorder_topic", TopicID: h.TopicID, BeforeID: before, Level: &level, ListRev: r.list(inSoon).Rev})
 	}
 	putTask := func(id, before string) {
 		r.do(planner.Command{Type: "reorder", TaskID: id, Home: &inSoon, BeforeID: before, ListRev: r.list(inSoon).Rev})
 	}
 	mark(urgent, planner.Urgent)
 	mark(marked, planner.Priority)
-	put(trip, marked)
+	put(trip, marked, planner.NoLevel)
 	equal(t, "among levels", order(), []string{urgent, trip.TopicID, marked, plain, last, shed.TopicID})
-	put(trip, urgent)
-	put(shed, marked)
+	put(trip, urgent, planner.Urgent)
+	put(shed, marked, planner.NoLevel)
 	equal(t, "above them all", order(), []string{trip.TopicID, urgent, shed.TopicID, marked, plain, last})
 	mark(last, planner.Urgent)
 	equal(t, "a topic put first stays first", order(), []string{trip.TopicID, urgent, last, shed.TopicID, marked, plain})
@@ -415,10 +415,36 @@ func TestATopicGoesAboveTasksOfAnyLevel(t *testing.T) {
 	mark(plain, planner.Priority)
 	equal(t, "the topics no longer stay first", order(), []string{plain, last, trip.TopicID, shed.TopicID})
 
-	put(shed, "")
+	put(shed, "", planner.NoLevel)
 	r.onTopic(shed, planner.Command{Type: "move_topic", List: planner.Now})
 	r.onTopic(shed, planner.Command{Type: "move_topic", List: planner.Soon})
 	equal(t, "a moved topic goes last", order(), []string{plain, last, trip.TopicID, shed.TopicID})
+}
+
+func TestUndoPutsATopicBackAmongItsLevel(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	plain, bill := r.add(inSoon, "Plain"), r.add(inSoon, "Bill")
+	trip := r.newTopic("Trip", planner.Soon)
+	r.on(bill, planner.Command{Type: "mark", Level: ptr(planner.Urgent)})
+	r.do(planner.Command{Type: "reorder_topic", TopicID: trip.TopicID, BeforeID: bill, Level: ptr(planner.Urgent), ListRev: r.list(inSoon).Rev})
+	r.do(planner.Command{Type: "reorder_topic", TopicID: trip.TopicID, BeforeID: plain, ListRev: r.list(inSoon).Rev})
+	want := []string{bill, trip.TopicID, plain}
+	equal(t, "last of its level", r.list(inSoon).Order, want)
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Eventually})
+	r.onTopic(trip, planner.Command{Type: "move_topic", List: planner.Soon, BeforeID: plain, Level: ptr(planner.Urgent)})
+	equal(t, "move undone", r.list(inSoon).Order, want)
+	r.onTopic(trip, planner.Command{Type: "archive_topic"})
+	r.onTopic(trip, planner.Command{Type: "restore_topic", BeforeID: plain, Level: ptr(planner.Urgent)})
+	equal(t, "archiving undone", r.list(inSoon).Order, want)
+}
+
+func TestATopicPutLastStaysBelowWhatBecomesUrgent(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	a, b := r.newTopic("A", planner.Soon).TopicID, r.newTopic("B", planner.Soon).TopicID
+	r.do(planner.Command{Type: "reorder_topic", TopicID: a, ListRev: r.list(inSoon).Rev})
+	task := r.add(inSoon, "Task")
+	r.on(task, planner.Command{Type: "mark", Level: ptr(planner.Urgent)})
+	equal(t, "order", r.list(inSoon).Order, []string{task, b, a})
 }
 
 func TestReorderingMovesNothingElse(t *testing.T) {
@@ -499,7 +525,7 @@ func TestATopicInNow(t *testing.T) {
 	// A task that is in Next too has a row of its own.
 	r.move(photos, inNow)
 	equal(t, "and its task", order(), []string{single, trip.TopicID, photos})
-	r.do(planner.Command{Type: "reorder_topic", TopicID: trip.TopicID, BeforeID: single, ListRev: r.list(inNow).Rev})
+	r.do(planner.Command{Type: "reorder_topic", TopicID: trip.TopicID, BeforeID: single, Level: ptr(planner.Urgent), ListRev: r.list(inNow).Rev})
 	r.do(planner.Command{Type: "reorder", TaskID: photos, Home: &inNow, BeforeID: single, ListRev: r.list(inNow).Rev})
 	equal(t, "ordered", order(), []string{trip.TopicID, photos, single})
 	r.on(single, planner.Command{Type: "mark", Level: ptr(planner.Priority)})

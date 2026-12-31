@@ -115,7 +115,8 @@ function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blo
   const { linkId, text } = blocker;
   const change = savedDelay.n > 0 ? "Change the wait" : "Add a wait";
   const wait = waitLabel(blocker, board.settings.timeZone);
-  const below = (
+  // A removed task has nothing to change here.
+  const below = (wait || active) && (
     <div className="below">
       <p>
         {wait && <span>{wait}</span>}

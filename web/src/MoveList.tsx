@@ -42,9 +42,11 @@ export function MoveList({ task, run }: { task: Task; run: (action: () => Promis
   const isHere = isTyped(homeLabel(task)) || LISTS.some((kind) => isIn(task, { kind }) && isTyped(LIST_NAMES[kind]));
   const canCreate = typed !== "" && !isHere && !topicsOf(board).some(({ name }) => isTyped(name));
   const shown = canCreate ? [...matches, create] : matches;
+  // The name of a place it cannot go to yet stands for no other place that holds the word.
+  const isBarred = matches.some(({ name, go }) => !go && isTyped(name));
   const ready = shown.filter(({ go }) => go);
   const best = matches.find(({ name, go }) => go && isTyped(name)) ?? (matches.length > 0 ? matches.find(({ go }) => go) : ready[0]);
-  const chosen = ready.find(({ key }) => key === picked) ?? (typed && !isHere ? best : undefined);
+  const chosen = ready.find(({ key }) => key === picked) ?? (typed && !isHere && !isBarred ? best : undefined);
 
   const chosenKey = chosen?.key;
   useEffect(() => {

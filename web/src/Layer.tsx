@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { isComposing } from "./enter.ts";
 import { restoreFocus, topDialog } from "./focus.ts";
 
 interface OpenLayer {
@@ -28,7 +29,7 @@ function innermost(): OpenLayer | undefined {
 
 function onKeyDown(event: KeyboardEvent) {
   // During a drag, Escape ends only that.
-  if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+  if (event.key !== "Escape" || isComposing(event) || event.defaultPrevented) return;
   const layer = innermost();
   if (!layer) return;
   // Keeps the browser from closing the dialog around it too.

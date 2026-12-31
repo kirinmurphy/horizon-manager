@@ -10,7 +10,7 @@ interface MoveOptions {
   newTopic?: string;
 }
 
-/** The actions that rows, menus and Next's reminders share. Each sends the
+/** The actions that rows, a task's panel and Next's reminders share. Each sends the
  * revision of the task the owner was looking at. */
 export function useTaskActions() {
   const { board, act, notify } = usePlanner();

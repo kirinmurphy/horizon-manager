@@ -1,10 +1,14 @@
 import type { KeyboardEvent } from "react";
 
-/** Whether this is Enter by itself, and not the one that finishes a word in an input
- * method, such as for Japanese. Safari tells that one only by its code. */
+/** Whether an input method, such as for Japanese, takes this key for the word it is
+ * putting together. Safari tells the last one only by its code. */
+export function isComposing(event: globalThis.KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+/** Whether this is Enter by itself, and not the one that finishes such a word. */
 export function isEnter(event: KeyboardEvent): boolean {
-  const { isComposing, keyCode } = event.nativeEvent;
-  return event.key === "Enter" && !event.shiftKey && !isComposing && keyCode !== 229;
+  return event.key === "Enter" && !event.shiftKey && !isComposing(event.nativeEvent);
 }
 
 /** Presses the button that submits the form of a box with several lines, where Enter

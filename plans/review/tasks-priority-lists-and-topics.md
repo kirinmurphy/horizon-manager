@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Run /plan-review. It must check the changes since 51f8b0d in full, because no validation pass has covered them. The owner first tries the conversion on a copy of their real tasks (the open entry under Not tested), then approves before pull request 5 is merged.
+next_action: The review is finished except for one check only the owner can do, trying the conversion on a copy of their real tasks (the open entry under Not tested). Then run /plan-review to record that result and ask the owner for approval; pull request 5 is merged after that.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -150,7 +150,7 @@ When every task in a topic is done, the topic offers to archive itself. Archivin
 
 The Archive lists archived topics, to restore or delete permanently. Restoring one brings back the topic with its completed tasks. Deleting one makes the completed and removed tasks still in it single tasks whose home is Soon, and erases the topic's name.
 
-Reopening a completed task, or restoring a removed one, whose topic is archived makes it a single task in the topic's list.
+Reopening a completed task, or restoring a removed one, whose topic is archived makes it a single task in the topic's list. Undoing the removal of a completed one puts it back in the archived topic.
 
 ### Close deadlines
 
@@ -631,6 +631,8 @@ None.
 - [x] A comment in the styles describes a rule that is gone — fixed in review (ec12815)
 - [x] Undoing a removal can put tasks back above others that never moved — fixed in review (ae55dc5)
 - [x] A task that was unlinked counts as changed on another device when its former first task is completed — fixed in review (ae55dc5)
+- [x] Undoing the removal of a completed task whose topic is archived takes it out of that topic and out of Next. No menu offers this removal, so only a direct request could cause it — fixed in review (6853a7a)
+- [x] A task that starts to wait for completed work of a topic being archived joins the topic and is in no list. It takes a second device or a direct request — fixed in review (6853a7a)
 
 ### Verification
 
@@ -698,3 +700,15 @@ None.
 - Review, validation pass 2 at ec12815 (fresh-context subagent): no blocking findings, two actionable, above, both caused by 87ef1fa. Its note, yearly dates at 320 to 360 pixels, was fixed in ae55dc5. It converted 374 made-up databases from the dated format without a wrong count, place or home, and compared 1,358 undone moves and 919 undone unlinks with the state before them: all were exact.
 - CodeRabbit reviewed 4dc178e with seven comments, all fixed, answered and resolved (87ef1fa, 960898f). One could make the conversion of a planner with many shared prerequisites take extremely long.
 - Each new test of this review failed on the code before its fix. At ae55dc5 all Go tests, 51 web unit tests and 163 browser tests (in Chromium) passed on the owner's Mac.
+- GitHub's checks failed once at ae55dc5, on the new test for yearly dates at 320 pixels: its fonts are wider. Fixed in 6dabb29, where both checks passed.
+- Review, validation pass 3 at ae55dc5 (fresh-context subagent): no blocking or actionable findings. Its note is the last finding above. About 290 random sequences of up to 70 actions, with undos, restarts and time zone changes, and 86 converted databases gave no wrong place, order, link or status.
+- Undone removals, which differed 8 times in 2,689 in pass 2: a repeat with 6,000 fixed seeds at 6dabb29 undid 34,912 removals, and 58 were not exact. All 58 had one cause, which was not intended: the completed task in an archived topic, above. The same seeds at the fixed code gave no difference in 34,912 removals, 7,936 moves and 5,424 unlinks.
+- Review, validation pass 4 at 6853a7a (fresh-context subagent): clean, no blocking or actionable findings. Both new tests fail on the code before the fix. Refused archivings change nothing.
+- Known limit, left as it is: when a removed task is replaced by one in Eventually, the task that waits for it stays in its list. Linking the two directly moves it to Eventually.
+- GitHub checks passed at 6853a7a, including browser tests in WebKit.
+
+### Result
+
+- Status: pending
+- Reviewed implementation commit: 6853a7aac1982c5578b3a18510a67028c108a88d
+- Base commit: 5eef7e57d34cf90d94da60c6e9b2100d7610cab5

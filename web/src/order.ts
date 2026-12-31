@@ -83,7 +83,6 @@ export function dropPlace(id: string, list: Ordered, nextTo: string, side: "befo
   const at = beside + (side === "after" ? 1 : 0);
   if (at === from) return null;
   const above = others.slice(0, at);
-  const beforeId = nextOwned(others.slice(at));
   const aboveIt = above.findLast(({ topic }) => !topic);
   const belowIt = others.slice(at).find(({ topic }) => !topic);
   const highest = aboveIt ? levelOf(aboveIt) : 2;
@@ -91,6 +90,7 @@ export function dropPlace(id: string, list: Ordered, nextTo: string, side: "befo
   const current = levelOf(moved);
   if (moved.topic) {
     // One that is put first stays first, whatever becomes urgent later.
+    const beforeId = nextOwned(others.slice(at));
     if (at === 0) return { beforeId, level: 2 };
     // Of one level, those shown only for their date come last.
     const fits = LEVELS.filter((level) => level >= lowest && level <= highest && !above.some((row) => !owned(row) && levelOf(row) === level));
@@ -98,6 +98,10 @@ export function dropPlace(id: string, list: Ordered, nextTo: string, side: "befo
     return level === undefined ? null : { beforeId, level };
   }
   const level = Math.min(Math.max(current, lowest), highest) as Level;
+  // It shows above those of its level that are here only for their date, so it goes
+  // there. Any further down, it would take the topics in between along.
+  const last = above.findIndex((row) => !owned(row) && levelOf(row) === level);
+  const beforeId = nextOwned(others.slice(last < 0 ? at : last));
   if (level === current) return beforeId === nextOwned(shown.slice(from + 1)) ? null : { beforeId };
   return moved.task && levelOf(taskRow({ ...moved.task, level })) === level ? { beforeId, level } : null;
 }

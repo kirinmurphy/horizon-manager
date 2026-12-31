@@ -129,6 +129,13 @@ test("a topic goes above and below tasks shown only for their date", () => {
   expect(dropPlace("a", first, "pay", "before", levelOf)).toBeNull();
 });
 
+test("a row that keeps its level goes above those of that level shown only for their date", () => {
+  const list = listOf({ a: 1, b: 1, pay: { dated: 1 }, T: "topic", c: 0 });
+  expect(dropPlace("a", list, "T", "after", levelOf)).toEqual({ beforeId: "T" });
+  // It is there already.
+  expect(dropPlace("b", list, "T", "after", levelOf)).toBeNull();
+});
+
 test("yearly dates move only within their level", () => {
   const list = listOf({ u: 2, now: { yearly: TODAY }, p: 1, T: "topic", n: 0, far: { yearly: "2027-03-09" } });
   expect(dropPlace("far", list, "u", "before", levelOf)).toBeNull();

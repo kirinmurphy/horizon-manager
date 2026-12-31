@@ -227,6 +227,21 @@ test("in Next, a topic goes above and below an urgent task of another list", asy
   await expect(rows).toHaveText(below);
 });
 
+test("in Next, a task dropped below a topic does not take the topic along", async ({ horizon, desktop }) => {
+  await horizon.addNow("Alpha", "Bravo");
+  await horizon.topic("Trip", "now");
+  await horizon.addNow("Call");
+  await horizon.act({ type: "create", text: "Pay", home: { kind: "soon" }, deadline: "2027-03-04" });
+  const page = await desktop();
+  await setLevel(page, "Alpha", "Priority");
+  await setLevel(page, "Bravo", "Priority");
+  const rows = list(page, "Next", "To do");
+  const row = (text: string) => rows.filter({ hasText: text });
+  await expect(rows).toHaveText([/Alpha/, /Bravo/, /Pay/, /Trip/, /Call/]);
+  await drag(page, row("Alpha"), row("Trip"), 0.9);
+  await expect(rows).toHaveText([/Bravo/, /Alpha/, /Pay/, /Trip/, /Call/]);
+});
+
 test("a topic's ring closes as its tasks are done", async ({ horizon, desktop }) => {
   await horizon.topic("Trip", "soon", "Book the train", "Pack the bags");
   const page = await desktop();

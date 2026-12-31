@@ -498,6 +498,30 @@ test("a task opens together with what it is linked to", async ({ horizon, deskto
   await expect(dialog.getByRole("list", { name: "Waits for" })).toBeVisible();
 });
 
+test("on a phone, what a wait means is explained inside every form that asks for one", async ({ horizon, phone }) => {
+  const [measure = "", order = ""] = await horizon.addNow("Measure", "Order");
+  await horizon.act({ type: "link", taskId: order, rev: await horizon.rev(order), prereqId: measure });
+  const page = await phone();
+  await tab(page, "Soon").tap();
+  const task = await panel(page, "Order");
+  const isExplained = async (form: Locator) => {
+    await form.getByRole("button", { name: "About waits" }).tap();
+    const text = await form.getByRole("tooltip").boundingBox();
+    const icon = await form.getByRole("button", { name: "About waits" }).boundingBox();
+    const unit = await form.getByLabel("Unit").boundingBox();
+    const around = await form.boundingBox();
+    if (!text || !icon || !unit || !around) throw new Error("not shown");
+    expect(text.x).toBeGreaterThanOrEqual(around.x);
+    expect(text.x + text.width).toBeLessThanOrEqual(around.x + around.width);
+    // To the right of the fields, not below them.
+    expect(icon.x).toBeGreaterThanOrEqual(unit.x + unit.width);
+  };
+  await task.getByRole("button", { name: "Add a wait for “Measure”" }).tap();
+  await isExplained(task);
+  await task.getByRole("button", { name: "Add a follow up task" }).tap();
+  await isExplained(page.getByRole("dialog", { name: "Add a follow up task" }));
+});
+
 test("the badge of a list leads there, also from a task", async ({ horizon, desktop }) => {
   const [measure = ""] = await horizon.add(SOON, "Measure");
   await horizon.act({ type: "create", text: "Order", prereqId: measure });

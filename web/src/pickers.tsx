@@ -65,7 +65,7 @@ export function DelayFields({ value, onChange }: { value: Delay; onChange: (dela
   // A link without a wait is saved without a unit.
   const kind = value.kind || "days";
   return (
-    <fieldset className="inline" aria-describedby={hint}>
+    <fieldset className="inline wait" aria-describedby={hint}>
       <legend>Once that is done, wait</legend>
       <label className="short">
         How long

@@ -163,7 +163,7 @@ function TopicForm({ topic, list }: { topic?: TopicRow; list?: ListKind }) {
     <form className="inline" onSubmit={(event) => void save(event)}>
       <label>
         Name
-        <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={2000} />
+        <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={2000} data-first={!topic || undefined} />
       </label>
       <ActionButton type="submit">{topic ? "Rename" : "Create topic"}</ActionButton>
     </form>

@@ -247,18 +247,26 @@ label:not(.field, .option, .check) > :is(input:not([type="checkbox"], [type="rad
   margin-top: 0.3rem;
 }
 
-/* Explains the fields before it. */
-.hint {
+/* On one line, with the explanation above it and never wider than the fields. */
+fieldset.wait {
   position: relative;
+  flex-wrap: nowrap;
+}
+
+fieldset.wait > .medium {
+  min-width: 0;
+}
+
+.hint {
   flex: none;
 }
 
 .hint [role="tooltip"] {
   position: absolute;
-  right: 0;
-  bottom: calc(100% + 0.25rem);
+  left: 0;
+  bottom: calc(var(--tap) + 1rem);
   z-index: 2;
-  width: min(17rem, 70vw);
+  width: min(17rem, 100%);
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--edge);
   border-radius: 0.5rem;

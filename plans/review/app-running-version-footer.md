@@ -298,3 +298,8 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 - Status: complete
 - Reviewed implementation commit: 618662048ee26adff7215861937cbb7ddd86b019
 - Base commit: 948f27152be8dcce911877ef961c0446771d5da1
+
+### Approval
+- Decision: approved
+- Reviewed implementation commit: 618662048ee26adff7215861937cbb7ddd86b019
+- Confirmed by: human

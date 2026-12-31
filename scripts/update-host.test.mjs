@@ -121,11 +121,11 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     const start = host.runningCommit();
     const helper = join(host.data, "planner.db-wal");
     host.flag("leave-helper", helper);
-    await host.fails(/^blocked: The last update stopped at the point of replacing Horizon/m);
+    await host.fails(/^blocked: The last update stopped after its backup, before replacing Horizon/m);
     host.unflag("leave-helper");
     assert.equal(host.runningCommit(), start);
     assert.deepEqual(await host.tasks(), TASKS);
-    await untouched(host, async () => assert.match((await host.succeeds()).tail, /^paused:.*may be damaged/m));
+    await untouched(host, async () => assert.match((await host.succeeds()).tail, /^paused:.*before replacing Horizon/m));
     await host.succeeds("--resume");
     await host.succeeds();
     assert.equal(host.runningCommit(), commit);
@@ -280,6 +280,16 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     await host.succeeds("--resume");
     await host.succeeds();
     assert.equal(host.commit(), later);
+  });
+
+  scenario("says on its error output what could not reach the log", async (host) => {
+    for (const file of ["update.lock", "update.log"]) {
+      mkdirSync(join(host.folder, file));
+      const { status, stderr } = spawnSync(process.execPath, [host.script()], { env: host.env, encoding: "utf8" });
+      assert.equal(status, 1);
+      assert.match(stderr, /could not be used|EISDIR/);
+      rmSync(join(host.folder, file), { recursive: true });
+    }
   });
 
   scenario("goes back when a version will not start, and installs the next one that works", async (host) => {

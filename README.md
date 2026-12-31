@@ -244,8 +244,8 @@ Keep your real addresses, names and rules out of this repository.
    }
    ```
 
-   The second grant is only an example of what a laptop may need to look after the host; leave it out if you use neither
-   remote shell nor screen sharing. Tailscale refuses to save rules whose tests fail. Add a test for every other machine,
+   The second grant is only an example of what a laptop may need to look after the host. If you use neither remote shell nor
+   screen sharing, leave it out, and take `host-mac:22` out of the laptop's `accept` list too, or the tests fail. Tailscale refuses to save rules whose tests fail. Add a test for every other machine,
    home network or exit node you have. The last test stands for a new device under the phone's login.
 
    Leave the phone's names, its grant and its tests out until step 6 gives you its addresses. Review the `ssh` section
@@ -279,6 +279,8 @@ Keep your real addresses, names and rules out of this repository.
    ```bash
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
    ```
+
+   Horizon can take a few seconds to stop. If the last command answers with error 5, wait and run it again.
 
 8. **Start Serve.** It keeps running after a restart. Horizon does too only if it starts at login.
 
@@ -463,7 +465,11 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
    item away, with the two commands of step 4 above.
 5. On the everyday Mac, install the same commit that the always-on Mac runs, or a newer one. An older program refuses a
    backup from a newer one.
-6. Restore the backup there into another new folder, as in steps 5 to 8 above, and point the login item at that folder.
+6. Restore the backup there into another new folder, as in steps 5 and 6 above. Stop unless it says `READY`.
+7. Move the everyday Mac's login item back with the `mv` command above, but **do not start it yet**: it still names the old
+   folder. Point it at the new one with the `plutil` command of step 7 above, with the new folder's name and without
+   `HORIZON_V1_HOSTS`. If `plutil -p` shows a `--data-dir` in it, change that instead, because it wins.
+8. Start it with the `launchctl bootstrap` command, and compare everything as in step 8 above.
 
 If you cannot make a backup, keep both copies and change nothing until you know which edits each has.
 
@@ -539,9 +545,9 @@ The first word of each line in the log says how a check ended. The log never hol
 | Word | Meaning | Do |
 | --- | --- | --- |
 | `current`, `updated` | All is well | Nothing. Reload open pages after an update |
-| `failed` | GitHub did not answer, or the new version could not be built. Horizon was left alone | Nothing at first: every check tries again. If it lasts a day, see below |
+| `failed` | GitHub did not answer, or the new version could not be built. Horizon was left alone | Nothing at first: every check tries again. If it lasts a day, see below. A version that “failed earlier” is not tried again, but the next one merged is |
 | `paused` | You paused updates, or one failed in a way that needs you | Read the reason in the line. If it names a folder, compare that [as described below](#after-an-update-that-failed). If Horizon could not be replaced, check that it works and make a backup. Then `--resume` |
-| `blocked` | Something is not as expected, such as a stopped Horizon, a changed clone, a rewritten `main` or an update that was cut off | Read the reason. Nothing is repaired for you. If the clone is at fault, pause, delete it, and make it again with step 1 |
+| `blocked` | Something is not as expected, such as a stopped Horizon, a changed clone, a rewritten `main` or an update that was cut off | Nothing if it is one line just after a restart, and the next says `current`: Horizon was still starting. Otherwise read the reason. Nothing is repaired for you. If the clone is at fault, pause, delete it, and make it again with step 1 |
 
 When `failed` lasts, the reason in the line says where to look:
 

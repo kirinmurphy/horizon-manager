@@ -367,7 +367,7 @@ async function install(config, horizon, commit) {
   }
   if (!ok && (await requestedBackups(config)).some((name) => !earlier.backups.includes(name))) {
     // Trying again would interrupt Horizon at every check.
-    const reason = "The last update stopped at the point of replacing Horizon, which was not replaced. Horizon may not stop properly, or its database may be damaged.";
+    const reason = "The last update stopped after its backup, before replacing Horizon. One possible cause is a Horizon that does not stop, or a damaged database.";
     await pauseFor(reason);
     throw blocked(reason, "Check Horizon, then run this with --resume.", details);
   }
@@ -489,6 +489,7 @@ try {
   if (!command || rest.length) throw new Error(usage);
   await command();
 } catch (error) {
-  say(error.message);
+  // The login item keeps this stream, for what could not reach the log.
+  console.error(error.message);
   process.exitCode = 1;
 }

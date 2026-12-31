@@ -354,8 +354,10 @@ before(() => {
   }
   command(base, "git", "clone", "--quiet", REPO, template);
   command(template, "git", "checkout", "--quiet", "-B", "main");
-  cpSync(join(REPO, SCRIPT), join(template, SCRIPT));
-  command(template, "git", "add", SCRIPT);
+  for (const file of [SCRIPT, "scripts/program-sources.mjs"]) {
+    cpSync(join(REPO, file), join(template, file));
+    command(template, "git", "add", file);
+  }
   command(template, "git", "commit", "--quiet", "--allow-empty", "--message", "Script under test");
   command(template, "git", "update-ref", "refs/remotes/origin/main", "HEAD");
   writeFileSync(join(template, "web/dist/index.html"), "<!doctype html>");

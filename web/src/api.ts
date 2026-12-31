@@ -194,6 +194,16 @@ export interface DataInfo {
   backups: Backup[];
 }
 
+/** The Horizon that is running, which may be newer than this page. */
+export interface RunningVersion {
+  version: string;
+  commit?: string;
+  /** When its commit was made, which for merged code is the merge. */
+  mergedAt?: string;
+  /** Built with uncommitted edits, or without a record of its commit. */
+  development: boolean;
+}
+
 export interface Resolution {
   do: "release" | "remove" | "replace";
   replacementId?: string;
@@ -300,6 +310,7 @@ async function request<T>(path: string, body?: unknown, limit = LIMIT_MS): Promi
 
 export const api = {
   board: () => request<Board>("/api/board"),
+  version: () => request<RunningVersion>("/api/health"),
   topic: (id: string) => request<TopicView>(`/api/topics/${encodeURIComponent(id)}`),
   tasks: () => request<Task[]>("/api/tasks"),
   /** A task with every task it is tied to by links. */

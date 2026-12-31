@@ -23,6 +23,7 @@ import { PlannerProvider, useLoaded, usePlanner, usePlannerState } from "./usePl
 import { useDrag } from "./useDrag.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 import { useTopicActions } from "./useTopicActions.ts";
+import { VersionFooter } from "./VersionFooter.tsx";
 
 type Tab = ListKind | "annually";
 
@@ -218,6 +219,7 @@ function Planner({ board }: { board: Board }) {
         })}
         <AnnualPanel active={active === "annually"} />
       </main>
+      <VersionFooter />
       {top ? createPortal(carried, top) : carried}
       {topic && <TopicPopup key={topic.id} topic={topic} typed={drafts} onClose={() => setTopicId(null)} />}
       {linkedId && <LinkedPopup key={linkedId} taskId={linkedId} onClose={() => setLinkedId(null)} />}

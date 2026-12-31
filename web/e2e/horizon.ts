@@ -3,11 +3,14 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, devices, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import type { Board, Command, Home, TaskDetail, TopicList } from "../src/api.ts";
+import type { Board, Command, Home, RunningVersion, TaskDetail, TopicList } from "../src/api.ts";
 
 export { expect };
 
 const BIN = join(import.meta.dirname, "../../bin");
+
+/** What the service says about its build. What is left out has a fixed value. */
+type Build = Partial<RunningVersion>;
 
 /** One running service on its own disposable data directory. */
 export class Horizon {
@@ -16,8 +19,12 @@ export class Horizon {
   private readonly clock = join(this.root, "clock");
   private process: ChildProcess | null = null;
 
-  /** `at` fixes the time; without it the real service and clock run. */
-  constructor(private readonly at?: string) {
+  /** `at` fixes the time; without it the real service and clock run. A new `build`
+   * counts from the next start, and only with a fixed time. */
+  constructor(
+    private readonly at?: string,
+    public build: Build = {},
+  ) {
     if (at) this.setClock(at);
   }
 
@@ -30,8 +37,12 @@ export class Horizon {
   async start() {
     const port = this.url ? new URL(this.url).port : "0";
     const args = ["--data-dir", join(this.root, "store"), "--port", port, "--timezone", "UTC"];
+    const { version, commit, mergedAt, development } = this.build;
+    const build = Object.entries({ version, commit, "merged-at": mergedAt, development }).flatMap(([name, value]) =>
+      value === undefined ? [] : [`--${name}=${value}`],
+    );
     const child = this.at
-      ? spawn(join(BIN, "clockserver"), [...args, "--clock", this.clock])
+      ? spawn(join(BIN, "clockserver"), [...args, "--clock", this.clock, ...build])
       : spawn(join(BIN, "horizon"), ["serve", ...args]);
     this.process = child;
     this.url = await new Promise<string>((resolve, reject) => {
@@ -128,13 +139,16 @@ export const test = base.extend<{
   /** The time the service believes it is, or empty for the real program and
    * clock. Fixed by default, so that no test depends on the day it runs. */
   at: string;
+  /** The build that the service reports, with a fixed time only. */
+  build: Build;
   horizon: Horizon;
   desktop: () => Promise<Page>;
   phone: () => Promise<Page>;
 }>({
   at: [WEDNESDAY, { option: true }],
-  horizon: async ({ at }, use) => {
-    const horizon = new Horizon(at || undefined);
+  build: [{}, { option: true }],
+  horizon: async ({ at, build }, use) => {
+    const horizon = new Horizon(at || undefined, build);
     await horizon.start();
     await use(horizon);
     await horizon.destroy();

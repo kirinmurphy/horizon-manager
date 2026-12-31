@@ -82,6 +82,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 | Stop starting it at login | Stop it, then delete `~/Library/LaunchAgents/local.horizon.plist` |
 | See why it did not start | Read `~/Library/Logs/Horizon.log` |
 
+The end of the page shows which version is running, such as “Version 0.1.1 · December 30”. The date is the day of
+the newest merge on GitHub that it was built from, not the day this copy was updated. A page that was open during an update shows the version
+now running and offers to reload. Versions below 1.0.0 are a beta.
+
 ## Use it every day
 
 **Lists.** Work lives in one of three lists, named for how soon you want it done: **Next**, **Soon** and
@@ -391,12 +395,17 @@ cd web && npx playwright install chromium
 | Client labels, deadlines, links and order | `npm test` in `web/` |
 | The built app in two browser sessions, one phone-sized | `npm run e2e` in `web/` |
 | Updating an installed copy, with stand-ins for `launchctl` | `node --test scripts/update-installed.test.mjs` |
+| Whether your change has the new version it needs | `node scripts/check-version.mjs`, after `git fetch` |
+| That check itself | `node --test scripts/check-version.test.mjs` |
+
+Every change to the program needs a new version: see “Versions” in [AGENTS.md](AGENTS.md).
 
 `scripts/check.sh` also runs the Python tests; set `PYTHON` to an interpreter that has `requirements.txt`.
 Several tests open local ports. All use disposable directories and made-up tasks. On a Mac, set
 `HORIZON_TEST_REAL_LAUNCHD=1` to also test updating through the real `launchctl`, with a throwaway login item.
 
-GitHub runs `scripts/check.sh` on every pull request and on `main`. It also runs the browser tests in WebKit, the
+GitHub runs `scripts/check.sh` on every pull request and on `main`, and `scripts/check-version.mjs` beside it on pull
+requests. It also runs the browser tests in WebKit, the
 engine Safari is built on. To do that here, run `npx playwright install webkit` once in `web/`, then:
 
 ```bash
@@ -407,11 +416,15 @@ That is still not Safari on an iPhone, which needs checking by hand.
 
 For live reloading, run `./bin/horizon` on a disposable directory, then `npm run dev` in `web/`.
 
+A program built with uncommitted edits or new files, or run with `go run`, shows “Development build of” its version and
+no date. A build of a commit that is not merged looks like a release, dated by that commit.
+
 | Folder | Owns |
 | --- | --- |
 | `internal/planner` | Every planning rule, with the time passed in. No storage or HTTP |
 | `internal/store` | The database, one transaction per action, history, backups |
 | `internal/legacy` | Importing the Python planner's data |
+| `internal/version` | The version and build that is running, and the list of versions |
 | `internal/httpapi` | The API, its access checks and the web files |
 | `web/src` | The React client. It shows what the service decided and makes no planning decisions |
 

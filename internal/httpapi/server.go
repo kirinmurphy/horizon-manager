@@ -15,6 +15,7 @@ import (
 
 	"github.com/kirinmurphy/horizon-manager/internal/planner"
 	"github.com/kirinmurphy/horizon-manager/internal/store"
+	"github.com/kirinmurphy/horizon-manager/internal/version"
 )
 
 type Config struct {
@@ -23,6 +24,8 @@ type Config struct {
 	Hosts []string
 	// Web is the built client.
 	Web fs.FS
+	// Version is the running build, which the page shows.
+	Version version.Info
 }
 
 const maxBody = 1 << 20
@@ -30,7 +33,7 @@ const maxBody = 1 << 20
 // New returns the service's handler. There is no login: whoever can reach it
 // can read and change everything, so it must only listen on loopback.
 func New(s *store.Store, cfg Config) http.Handler {
-	api := &api{s}
+	api := &api{store: s, version: cfg.Version}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", api.health)
 	mux.HandleFunc("GET /api/board", api.board)
@@ -103,7 +106,10 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }
 
-type api struct{ store *store.Store }
+type api struct {
+	store   *store.Store
+	version version.Info
+}
 
 func reply(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -147,7 +153,11 @@ func readBody(w http.ResponseWriter, r *http.Request, into any) bool {
 }
 
 func (a *api) health(w http.ResponseWriter, _ *http.Request) {
-	reply(w, http.StatusOK, map[string]string{"service": "horizon"})
+	// scripts/update-installed.mjs recognizes Horizon by the service name.
+	reply(w, http.StatusOK, struct {
+		Service string `json:"service"`
+		version.Info
+	}{"horizon", a.version})
 }
 
 func (a *api) board(w http.ResponseWriter, _ *http.Request) {

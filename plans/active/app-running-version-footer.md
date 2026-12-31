@@ -237,12 +237,12 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 ## Not tested
 
 - [ ] The version check's step works on GitHub. Push the branch, open the pull request, and read the step “Check that a changed program has a new version” in the `check` job. Expected: it prints “0.1.1 is the first numbered version.” Blocked: `git push -u origin claude/app-running-version-footer` failed with "refusing to allow a Personal Access Token to create or update workflow `.github/workflows/check.yml` without `workflow` scope"; give the bot account's token that permission to unblock it.
-- [ ] The footer's browser tests pass in WebKit. Expected: the job “Browser tests in WebKit” passes on the pull request. Blocked: `git push -u origin claude/app-running-version-footer` failed as above, and WebKit is not installed on this Mac; the same permission unblocks it.
+- [ ] The footer's browser tests pass in WebKit. Expected: the job “Browser tests in WebKit” passes on the pull request. Blocked: `git push -u origin claude/app-running-version-footer` failed as above. Running it on this Mac instead needs a browser download, `npx playwright install webkit` in `web/`, which needs the owner's permission.
+- [ ] The footer reads quietly. In this branch's worktree, run `cd web && npm run build && cd .. && go build -o bin/ ./cmd/horizon && ./bin/horizon --port 8842 --data-dir <a new folder>`, open http://localhost:8842 and scroll to the end; a narrow window shows the phone layout. Expected: version and date, legible but not distracting. Needs a person: how it looks is a human judgment.
 
 ## Post-merge checks
 
 - [ ] The installed copy reports the new version. After closing the change, run `curl -s http://localhost:8790/api/health`, which returns no task content. Expected: this change's version, the merged commit and `"development":false`. Needs the merge: the update script installs only merged code.
-- [ ] The footer reads quietly in the owner's Horizon. Open it on the Mac and scroll to the end. Expected: version and date, legible but not distracting. The phone layout is covered by the browser tests, because the owner's phone cannot reach Horizon until “Use Horizon from your phone over a private connection” (p7r4m2qd) is done. Needs the merge: the installed copy is built only from merged code. Needs a person: how it looks is a human judgment.
 
 ## Documentation impact
 
@@ -266,7 +266,7 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 | Decision | Alternatives | Why |
 | --- | --- | --- |
 | “Release:” and 1.0.0 belong together in every entry of the file, not only the first | Check the pair only when the version is new | The two rules in the table become one, and an old entry cannot be changed to break it |
-| Entries must go down in number through the file | Check only the first two | A file that is out of order after a badly resolved conflict fails with a message that says so |
+| Entries must go down in number, and all of the base's versions must stay below a new one | Check only the entry right below | A badly resolved conflict can neither reorder the list nor drop an old version unnoticed |
 | The version step is the last one in its job and runs even after a failure | Put it first and let the others continue after it fails | One condition on one step, and `scripts/check.sh` cannot be affected |
 | A build stamp without a commit time counts as a development build | Show a version without a date | It is not a build the update script would install, and the footer keeps its three forms |
 | The footer is its own file, `web/src/VersionFooter.tsx`, shown by `App.tsx` | Write it inside `App.tsx` | Each part of the page has its own file |
@@ -275,4 +275,12 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 
 ### Findings
 
+- [x] On a phone, the last task could not be scrolled clear of the add box while the version was not loaded — fixed (60af4c7), with a browser test that failed before
+- [x] The WebKit entry under Not tested did not say why it cannot run on this Mac — fixed: it needs a download that the owner has to allow
+- [x] Judging the footer's look does not need the merge — fixed: moved from Post-merge checks to Not tested
+
 ### Verification
+
+- `scripts/check.sh` passed in full at 32fc9d2: Python 85, Go, web client 54, browser 168, update script 29 (2 need the real launchctl), version check 13
+- After the fixes of pass 1, at 60af4c7: browser 169, web client 54 and version check 13 passed
+- Validation: pass 1 at 32fc9d2 found no blocking and 3 actionable findings (fresh-context subagent)

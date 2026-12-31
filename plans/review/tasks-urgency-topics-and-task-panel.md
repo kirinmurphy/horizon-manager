@@ -395,6 +395,11 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 - [x] A topic put last in a list of topics could be pinned to the top — fixed (27902d4)
 - [x] A task dropped below a topic could lift that topic above tasks shown only for their date — fixed (0a474da)
 - [x] On a phone, the explanation of a wait was cut off in “Add a wait” — fixed (0a474da)
+- [x] Putting a task above a topic could change the hidden order of two tasks that did not move — fixed in review (6b0af70)
+- [x] Escape on the info icon of a wait closed the whole form and lost what was typed — fixed in review (afdf223)
+- [x] In Next, Escape right after “More time” left its form open — fixed in review (afdf223)
+- [x] A date typed under “Ask again on” was lost when its task was removed — fixed in review (009cf65)
+- [x] Dragging in a long list worked out the current day again for every comparison — fixed in review (a31a875)
 
 ### Verification
 
@@ -413,3 +418,5 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 - At 0a474da: 198 browser tests and 97 client unit tests passed locally
 - CI passed at 0a474da
 - Pass 6 at 0a474da (fresh-context subagent), over the fixes of pass 5: clean, no blocking or actionable finding. 9,942 random moves through the service changed the order of no other row. Of its two notes, the missing test of the focus in a new topic's popup was added. The other stays: on a screen only 320 pixels wide, the unit of a wait is cut to “hou” in “Change the wait”
+- Review, pass 1 at 9cf216b (fresh-context subagent), over the whole change: no finding. CI passed there. The five findings above came from the pull request's automated review, and were confirmed here first
+- At the fixes: 201 browser tests, 97 client unit tests and the Go tests passed locally. 45,083 random moves kept the order of every row that was not moved; the code before the fix failed that check

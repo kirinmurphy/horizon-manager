@@ -243,7 +243,7 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 
 ## Post-merge checks
 
-- [ ] The installed copy reports the new version. After closing the change, run `curl -s http://localhost:8790/api/health`, which returns no task content. Expected: this change's version, the merged commit and `"development":false`. Needs the merge: the update script installs only merged code.
+- [x] The installed copy reports the new version. After closing the change, run `curl -s http://localhost:8790/api/health`, which returns no task content. Expected: this change's version, the merged commit and `"development":false`. Needs the merge: the update script installs only merged code. — Verified by agent 2026-12-31 at 7258a602ee060205e6cdcc5636ee1f0c1f9881f1: `curl -sS http://localhost:8790/api/health` after the post-merge update → version `0.1.1`, commit `7258a602ee060205e6cdcc5636ee1f0c1f9881f1`, `"development":false`.
 
 ## Documentation impact
 
@@ -305,3 +305,18 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 - Decision: approved
 - Reviewed implementation commit: 618662048ee26adff7215861937cbb7ddd86b019
 - Confirmed by: human
+
+## Completion summary
+
+The installed Horizon now shows its version and merge date at the end of the page: 0.1.1, merged on December 31, 2026. A page left open during an update offers to reload. Every later change to the program needs a new version, which the agent chooses by the rules in `AGENTS.md` and GitHub checks on the pull request. No planned work was left out.
+
+## Verification
+
+- Absorbing commit: 7258a602ee060205e6cdcc5636ee1f0c1f9881f1
+- Approved commit: 618662048ee26adff7215861937cbb7ddd86b019. The approval was fresh at closing, and the merged files are identical to it
+- GitHub's “Check” run passed on `main` at 7258a602ee060205e6cdcc5636ee1f0c1f9881f1: https://github.com/kirinmurphy/horizon-manager/actions/runs/52977258790
+- On `main` at the same commit, on 2026-12-31: `node --test scripts/check-version.test.mjs` passed (13), and `go test ./internal/version ./internal/httpapi` passed
+- The post-merge command updated the installed copy from 948f271 to 7258a60 and exited 0. The installed copy then reported version 0.1.1, the merged commit and no development build
+- `README.md`, `AGENTS.md` and `CLAUDE.md` were read against the merged code and match it
+- The review of the merged change at closing found nothing blocking or actionable
+- Not checked again at closing: the browser tests, which passed on GitHub in Chromium and WebKit at the merged commit, and the footer on the installed page itself, which holds the owner's tasks

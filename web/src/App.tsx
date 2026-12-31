@@ -14,6 +14,7 @@ import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { NavigationProvider, type Navigation, type Overlay } from "./navigation.ts";
 import { QuestionDialog } from "./Questions.tsx";
+import { css, skyAt } from "./sky.ts";
 import { TaskDetails } from "./TaskDetails.tsx";
 import { LinkForm, TaskMenu } from "./TaskMenu.tsx";
 import { TopicPopup } from "./TopicPopup.tsx";
@@ -79,6 +80,7 @@ function Planner({ board }: { board: Board }) {
     };
   }, [open]);
   const zone = board.settings.timeZone;
+  const sky = skyAt(now, zone);
   const { dragging, start, carriedRef } = useDrag({
     isHighlighted: (task) => isHighlighted(task, now, zone),
     onOrder: (task, list, place) => void actions.place(task, list, place),
@@ -172,9 +174,9 @@ function Planner({ board }: { board: Board }) {
 
   return (
     <NavigationProvider value={navigation}>
-      <header className="top">
+      <header className="top" style={{ color: css(sky.ink), backgroundImage: `linear-gradient(${css(sky.top)}, ${css(sky.bottom)})` }}>
         <h1>
-          <Logo />
+          <Logo sky={sky} />
         </h1>
         <button type="button" className="icon quiet" aria-label="Archive" title="Archive" onClick={() => open({ kind: "archive" })}>
           <Icon path={ICONS.cabinet} />

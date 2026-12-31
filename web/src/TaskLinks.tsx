@@ -8,6 +8,7 @@ import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
 import { UNORDERED } from "./order.ts";
 import { useNavigation } from "./navigation.ts";
 import { DelayFields, NO_DELAY, TaskPicker } from "./pickers.tsx";
+import { RemovedNote } from "./RemovedNote.tsx";
 import { TaskRow } from "./TaskRow.tsx";
 import { usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
@@ -111,8 +112,8 @@ function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blo
   const { linkId, text } = blocker;
   const change = savedDelay.n > 0 ? "Change the wait" : "Add a wait";
   const wait = waitLabel(blocker, board.settings.timeZone);
-  // A removed task has nothing to change here.
-  const below = (wait || active) && (
+  // A removed task has nothing to change here, but keeps what was typed.
+  const below = (wait || active || delay) && (
     <div className="below">
       <p>
         {wait && <span>{wait}</span>}
@@ -141,6 +142,7 @@ function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blo
             }}
           >
             <DelayFields value={delay.value} onChange={(value) => setDelay({ ...delay, value })} />
+            <RemovedNote task={task} />
             <button type="submit" disabled={!active}>
               Save wait
             </button>
@@ -271,7 +273,7 @@ function FormEnd({ task, onClose, autoFocus, children }: { task: Task; onClose: 
   const removed = task.status === "archived";
   return (
     <>
-      {removed && <p role="status">This task was removed. Restore it to save this.</p>}
+      <RemovedNote task={task} />
       <footer>
         <ActionButton type="submit" disabled={removed} autoFocus={autoFocus} data-first={autoFocus || undefined}>
           {children}

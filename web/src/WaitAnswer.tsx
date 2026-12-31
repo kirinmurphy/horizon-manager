@@ -4,6 +4,7 @@ import { ActionButton } from "./ActionButton.tsx";
 import { addDays, dateIn, isActive } from "./labels.ts";
 import { Layer } from "./Layer.tsx";
 import { useOpenDraft, type OpenDrafts } from "./openDrafts.ts";
+import { RemovedNote } from "./RemovedNote.tsx";
 import { usePlanner } from "./usePlanner.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 
@@ -92,6 +93,7 @@ export function WaitAnswer({
                 required
               />
             </label>
+            <RemovedNote task={task} />
             <ActionButton type="submit" disabled={!active}>
               Save date
             </ActionButton>

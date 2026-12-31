@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Pull request 5 is merged and the owner confirmed the conversion on a copy of their real tasks. The owner still has to approve the reviewed version in /plan-review; then run /plan-close, which updates the installed Horizon and converts the real tasks.
+next_action: Pull request 5 is merged and the owner approved it. Run /plan-close, which updates the installed Horizon and converts the real tasks after a backup; the owner then checks them once there.
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
@@ -707,6 +707,7 @@ None.
 - Known limit, left as it is: when a removed task is replaced by one in Eventually, the task that waits for it stays in its list. Linking the two directly moves it to Eventually.
 - GitHub checks passed at 6853a7a, including browser tests in WebKit.
 - The owner merged pull request 5 at 6853a7a (merge commit a63db12) before approval was recorded here.
+- The owner approved after the merge, on 2026-12-30 in the review session: "I approve 6853a7a".
 
 ### Result
 

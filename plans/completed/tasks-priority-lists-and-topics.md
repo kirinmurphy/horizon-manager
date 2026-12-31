@@ -1,6 +1,6 @@
 ---
 id: t4k9w2zb
-next_action: Pull request 5 is merged and the owner approved it. Run /plan-close, which updates the installed Horizon and converts the real tasks after a backup; the owner then checks them once there.
+next_action:
 blocked_by: []
 depends_on: [6259697e]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]

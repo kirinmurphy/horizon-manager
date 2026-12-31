@@ -348,6 +348,7 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 | Escape on the page itself closes a form opened there only when the focus is in it or nowhere | Always close it | Escape in the add box has nothing to do with it |
 | Closing the search in the question about waiting tasks, without a pick, clears that answer | Keep it chosen, with nothing picked | The question could not be submitted, without saying why |
 | Keeping the tasks of a topic in Next says beforehand that those that wait go to Soon | Say nothing | They leave the list the owner is looking at |
+| In Move, the name of a list the task is already in offers no new topic and chooses nothing | Offer it, as for any name no topic has | Enter would make a stray topic called “Soon” |
 | After Reopen, the focus goes to Move, which takes its place | The link to its list | It is the nearest action |
 
 ## Not tested
@@ -364,3 +365,15 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 - [ ] The owner's earlier highlights show as Priority. Expected: the same tasks stand out as before, except that
       those due today or overdue are Urgent, and those due tomorrow are now Priority too. Needs the merge: the installed copy is built from `main`. Needs a person: the
       real tasks are private.
+
+## Review
+
+### Findings
+
+- [x] Typing the task's own list under Move, then Enter, made a topic of that name — fixed (bd95010)
+
+### Verification
+
+- Pass 1 at b0f24d4 (fresh-context subagent): no blocking finding, one actionable. Its three notes were fixed too, in bd95010
+- CI passed at b0f24d4: `scripts/check.sh` with the Python planner's tests, and the browser tests in WebKit
+- At bd95010: 187 browser tests and 94 client unit tests passed locally

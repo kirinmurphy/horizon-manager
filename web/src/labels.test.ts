@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Task } from "./api.ts";
-import { blockerLabel, dateLabel, dayLabel, dueOf, historyLabel, homeKey, isIn, neededLabel, parseHome } from "./labels.ts";
+import { blockerLabel, dateLabel, dayLabel, dueOf, historyLabel, homeKey, isIn, neededLabel, parseHome, versionLabel } from "./labels.ts";
 
 const today = "2027-03-03"; // a Wednesday
 
@@ -108,4 +108,25 @@ test("history from before the lists keeps its dated cards", () => {
   expect(from("week:2027-03-01")).toBe("Moved from its card to the new lists: from the week of Mar 1, 2027 to Next");
   expect(from("month:2027-03-01")).toBe("Moved from its card to the new lists: from March 2027 to Next");
   expect(from("someday")).toBe("Moved from its card to the new lists: from Someday to Next");
+});
+
+test("a version is named with the day of its merge, by the planning time zone", () => {
+  const label = (mergedAt: string, zone = "America/New_York") => versionLabel({ version: "0.2.0", mergedAt, development: false }, NOON, zone);
+  expect(label("2027-03-03T15:00:00Z")).toBe("Version 0.2.0 · March 3");
+  // 04:30 in London is still the evening before in New York.
+  expect(label("2027-03-02T04:30:00Z")).toBe("Version 0.2.0 · March 1");
+  expect(label("2027-03-02T04:30:00Z", "Europe/London")).toBe("Version 0.2.0 · March 2");
+  expect(label("2027-03-02T05:30:00Z")).toBe("Version 0.2.0 · March 2");
+});
+
+test("a version has a year only when it was merged a year or more ago", () => {
+  const label = (mergedAt: string) => versionLabel({ version: "0.2.0", mergedAt, development: false }, NOON, "UTC");
+  expect(label("2026-03-04T12:00:00Z")).toBe("Version 0.2.0 · March 4");
+  expect(label("2026-03-03T12:00:00Z")).toBe("Version 0.2.0 · March 3, 2026");
+});
+
+test("a development build has no date", () => {
+  const build = { version: "0.2.0", mergedAt: "2027-03-03T15:00:00Z", development: true };
+  expect(versionLabel(build, NOON, "UTC")).toBe("Development build of 0.2.0");
+  expect(versionLabel({ version: "0.2.0", development: true }, NOON, "UTC")).toBe("Development build of 0.2.0");
 });

@@ -1,4 +1,4 @@
-import type { Blocker, Board, Delay, Home, HistoryEvent, ListKind, Task, TopicRow } from "./api.ts";
+import type { Blocker, Board, Delay, Home, HistoryEvent, ListKind, RunningVersion, Task, TopicRow } from "./api.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -165,6 +165,14 @@ export function instantLabel(instant: string, zone: string): string {
   const at = new Date(instant);
   const year = farYear((at.getTime() - Date.now()) / DAY_MS);
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...year, timeZone: zone }).format(at);
+}
+
+/** Names a build, with the day it was merged. The day is written out, never as
+ * "today" or a weekday. */
+export function versionLabel({ version, mergedAt, development }: RunningVersion, now: number, zone: string): string {
+  if (development || !mergedAt) return `Development build of ${version}`;
+  const day = dateIn(Date.parse(mergedAt), zone);
+  return `Version ${version} · ${format(day, { month: "long", day: "numeric", ...farYear(daysFrom(dateIn(now, zone), day)) })}`;
 }
 
 export function blockerLabel(blocker: Blocker, zone: string): string {

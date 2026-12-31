@@ -958,8 +958,11 @@ dialog .panel li:last-child {
   background: var(--desk);
 }
 
-.board {
-  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+/* The end of the page. The space below keeps it clear of the fixed add box. */
+.version {
+  padding: 0.9rem 1rem calc(5rem + env(safe-area-inset-bottom));
+  color: var(--faint);
+  font-size: 0.8rem;
 }
 
 .tabs {
@@ -1298,7 +1301,8 @@ dt {
 
 @media (min-width: 900px) {
   .tabs,
-  .board {
+  .board,
+  .version {
     width: min(46rem, 100%);
     margin-inline: auto;
   }
@@ -1321,7 +1325,11 @@ dt {
   }
 
   .board {
-    padding: 0 1rem 2rem;
+    padding-inline: 1rem;
+  }
+
+  .version {
+    padding-bottom: 2rem;
   }
 
   .card {

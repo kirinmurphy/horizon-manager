@@ -21,6 +21,7 @@ import (
 	"github.com/kirinmurphy/horizon-manager/internal/legacy"
 	"github.com/kirinmurphy/horizon-manager/internal/planner"
 	"github.com/kirinmurphy/horizon-manager/internal/store"
+	"github.com/kirinmurphy/horizon-manager/internal/version"
 	"github.com/kirinmurphy/horizon-manager/web"
 )
 
@@ -122,7 +123,7 @@ func serve(args []string) error {
 		}
 	}
 	server := &http.Server{
-		Handler:           httpapi.New(s, httpapi.Config{Hosts: allowed, Web: web.Files()}),
+		Handler:           httpapi.New(s, httpapi.Config{Hosts: allowed, Web: web.Files(), Version: version.Running()}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,

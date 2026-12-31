@@ -13,7 +13,10 @@ import (
 
 	"github.com/kirinmurphy/horizon-manager/internal/planner"
 	"github.com/kirinmurphy/horizon-manager/internal/store"
+	"github.com/kirinmurphy/horizon-manager/internal/version"
 )
+
+var build = version.Info{Version: "0.4.2", Commit: "5eef7e5", MergedAt: "2027-02-28T06:30:05Z"}
 
 const tailnetHost = "example-mac.example-tailnet.ts.net"
 
@@ -32,8 +35,9 @@ func start(t *testing.T) client {
 	}
 	server := httptest.NewUnstartedServer(nil)
 	server.Config.Handler = New(s, Config{
-		Hosts: []string{server.Listener.Addr().String(), tailnetHost},
-		Web:   fstest.MapFS{"index.html": {Data: []byte("<p>client</p>")}, "assets/app-1.js": {Data: []byte("1")}},
+		Hosts:   []string{server.Listener.Addr().String(), tailnetHost},
+		Web:     fstest.MapFS{"index.html": {Data: []byte("<p>client</p>")}, "assets/app-1.js": {Data: []byte("1")}},
+		Version: build,
 	})
 	server.Start()
 	t.Cleanup(func() { server.Close(); s.Close() })
@@ -254,5 +258,19 @@ func TestRestoreNeedsConfirmation(t *testing.T) {
 	c.want(200, c.send("POST", "/api/backups/restore", map[string]any{"name": b.Name, "confirm": true}, nil))
 	if v := c.today(); len(v.Open) != 1 || v.Open[0].Text != "Before" {
 		t.Fatalf("after restore: %+v", v.Open)
+	}
+}
+
+func TestHealthNamesTheServiceAndTheRunningVersion(t *testing.T) {
+	c := start(t)
+	var got struct {
+		Service string `json:"service"`
+		version.Info
+	}
+	if err := json.Unmarshal(c.want(200, c.send("GET", "/api/health", nil, nil)).body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Service != "horizon" || got.Info != build {
+		t.Fatalf("health %+v, want horizon with %+v", got, build)
 	}
 }

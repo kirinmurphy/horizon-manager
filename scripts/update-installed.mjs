@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { PROGRAM_SOURCES } from "./program-sources.mjs";
 
 const usage = `Usage: node scripts/update-installed.mjs [option]
   --check              report what an update would do, and change nothing
@@ -35,16 +36,6 @@ const LIMITS = {
   start: 45_000,
   copy: 15_000,
 };
-
-// A change to anything else, or to a test, leaves the program as it was.
-const PROGRAM_SOURCES = [
-  "cmd", "internal", "web", "go.mod", "go.sum",
-  ":(exclude,glob)**/*_test.go",
-  ":(exclude)web/e2e",
-  ":(exclude)web/playwright.config.ts",
-  ":(exclude,glob)web/**/*.test.ts",
-  ":(exclude,glob)web/**/*.test.tsx",
-];
 
 // SQLite would replay any of these over a database put in place beside them.
 const HELPER_SUFFIXES = ["-wal", "-shm", "-journal"];

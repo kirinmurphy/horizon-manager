@@ -102,6 +102,9 @@ type Topic struct {
 	List HomeKind // Now, Soon or Eventually
 	// Position is in one sequence with those of the tasks whose home is the list.
 	Position int
+	// Level is that of the tasks the owner put it among. It only orders the topic, and
+	// is never shown: the urgency is in the tasks.
+	Level    Level
 	Archived bool
 	Rev      int64
 }

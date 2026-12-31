@@ -192,11 +192,19 @@ test("topics and tasks are put in one order", async ({ horizon, desktop }) => {
   await tab(page, "Soon").click();
   await expect(rows).toHaveText([/Bravo/, /Alpha/, /Garden/, /Errands/]);
 
-  // A task with a level goes above topics, which have none.
-  await setLevel(page, "Alpha", "Priority");
+  // A task with a level goes above topics, until the owner puts one first.
+  await setLevel(page, "Alpha", "Urgent");
   await expect(rows).toHaveText([/Alpha/, /Bravo/, /Garden/, /Errands/]);
   await drag(page, row("Garden"), row("Alpha"), 0.1);
-  await expect(rows).toHaveText([/Alpha/, /Bravo/, /Garden/, /Errands/]);
+  await expect(rows).toHaveText([/Garden/, /Alpha/, /Bravo/, /Errands/]);
+  await setLevel(page, "Bravo", "Urgent");
+  await expect(rows).toHaveText([/Garden/, /Bravo/, /Alpha/, /Errands/]);
+  await topicMenu(page, "Garden", "Move to Eventually");
+  await expect(rows).toHaveText([/Bravo/, /Alpha/, /Errands/]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(rows).toHaveText([/Garden/, /Bravo/, /Alpha/, /Errands/]);
+  await topicMenu(page, "Garden", "Move down");
+  await expect(rows).toHaveText([/Bravo/, /Garden/, /Alpha/, /Errands/]);
 });
 
 test("a topic's ring closes as its tasks are done", async ({ horizon, desktop }) => {

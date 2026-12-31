@@ -133,6 +133,7 @@ ALTER TABLE tasks ADD COLUMN before_move TEXT NOT NULL DEFAULT '';
 ALTER TABLE tasks ADD COLUMN note TEXT NOT NULL DEFAULT '';
 `}, {run: convertCards}, {run: nameAnnualEvents}, {run: gatherLinkedTasks}, {sql: `
 ALTER TABLE tasks RENAME COLUMN circled TO level;
+ALTER TABLE topics ADD COLUMN level INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE annual ADD COLUMN now_position INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE annual ADD COLUMN placed_for TEXT NOT NULL DEFAULT '';
 `}}

@@ -7,7 +7,7 @@ const TODAY = "2027-03-03";
 const TOMORROW = "2027-03-04";
 const levelOf = levelsAt(NOW, "UTC");
 
-type Kind = Level | "today" | "tomorrow" | "topic" | { yearly: string };
+type Kind = Level | "today" | "tomorrow" | "topic" | { topic: Level } | { yearly: string };
 
 /** A list in this order. Each row has its level, or the date or kind that decides it. */
 function listOf(rows: Record<string, Kind>) {
@@ -19,8 +19,11 @@ function listOf(rows: Record<string, Kind>) {
       if (kind === "today" || kind === "tomorrow") return { id, level: 0, deadline: kind === "today" ? TODAY : TOMORROW } as Task;
       return null;
     }),
-    topics: pick((id, kind) => (kind === "topic" ? ({ id } as TopicRow) : null)),
-    annual: pick((id, kind) => (typeof kind === "object" ? ({ id, next: kind.yearly } as Annual) : null)),
+    topics: pick((id, kind) => {
+      if (kind === "topic") return { id, level: 0 } as TopicRow;
+      return typeof kind === "object" && "topic" in kind ? ({ id, level: kind.topic } as TopicRow) : null;
+    }),
+    annual: pick((id, kind) => (typeof kind === "object" && "yearly" in kind ? ({ id, next: kind.yearly } as Annual) : null)),
   };
 }
 
@@ -94,13 +97,23 @@ test("a task cannot go below the level of its deadline", () => {
   expect(dropPlace("soon", list, "due", "before", levelOf)).toEqual({ beforeId: "due", level: 2 });
 });
 
-test("topics and yearly dates move only within their level", () => {
+test("a topic goes among tasks of any level, and gives way to them", () => {
+  const list = listOf({ T: { topic: 2 }, u: 2, p: 1, S: "topic", n: 0 });
+  expect(inShownOrder(rowsOf(list), levelOf).map(({ id }) => id)).toEqual(["T", "u", "p", "S", "n"]);
+  expect(stepTarget("S", list, -1, levelOf)).toEqual({ beforeId: "p" });
+  expect(stepTarget("T", list, 1, levelOf)).toEqual({ beforeId: "p" });
+  expect(dropPlace("S", list, "u", "before", levelOf)).toEqual({ beforeId: "u" });
+  // A task above the first topic is still only above the task after it.
+  expect(dropPlace("n", list, "T", "before", levelOf)).toEqual({ beforeId: "T", level: 2 });
+  const calm = listOf({ T: { topic: 2 }, n: 0, m: 0 });
+  expect(dropPlace("m", calm, "T", "before", levelOf)).toEqual({ beforeId: "T" });
+  expect(stepTarget("n", calm, -1, levelOf)).toEqual({ beforeId: "T" });
+});
+
+test("yearly dates move only within their level", () => {
   const list = listOf({ u: 2, now: { yearly: TODAY }, p: 1, T: "topic", n: 0, far: { yearly: "2027-03-09" } });
-  expect(stepTarget("T", list, -1, levelOf)).toBeUndefined();
-  for (const id of ["T", "far"]) {
-    expect(dropPlace(id, list, "u", "before", levelOf)).toBeNull();
-    expect(dropPlace(id, list, "now", "after", levelOf)).toBeNull();
-  }
+  expect(dropPlace("far", list, "u", "before", levelOf)).toBeNull();
+  expect(dropPlace("far", list, "now", "after", levelOf)).toBeNull();
   expect(dropPlace("far", list, "p", "after", levelOf)).toEqual({ beforeId: "T" });
   expect(dropPlace("now", list, "u", "before", levelOf)).toEqual({ beforeId: "u" });
   expect(dropPlace("now", list, "p", "after", levelOf)).toBeNull();

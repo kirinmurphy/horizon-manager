@@ -72,23 +72,33 @@ func (p *Planner) moveTopic(c Command) (string, error) {
 		return "", refuse(CodeInvalid, "That topic is archived. Restore it first.")
 	}
 	if from := t.List; from != c.List {
-		p.placeTopic(t, c.List, c.BeforeID)
+		if err := p.placeTopic(t, c.List, c); err != nil {
+			return "", err
+		}
 		p.recordTopic(t, "topic_moved", Event{From: string(from), To: string(t.List)})
 	}
 	return t.ID, nil
 }
 
-// placeTopic puts a topic before another row of a list, or last when that one has no
-// place there any more.
-func (p *Planner) placeTopic(t *Topic, list HomeKind, beforeID string) {
+// placeTopic puts a topic last in a list. To undo, it goes before the row that the
+// command names, if that one still has a place there, with the level it had.
+func (p *Planner) placeTopic(t *Topic, list HomeKind, c Command) error {
+	level := NoLevel
+	if c.Level != nil {
+		level = *c.Level
+	}
+	if err := checkLevel(level); err != nil {
+		return err
+	}
 	h := Home{Kind: list}
 	position := p.endOf(h)
 	rows := p.placed(h)
-	if i := indexOf(rows, beforeID); i >= 0 {
+	if i := indexOf(rows, c.BeforeID); i >= 0 {
 		position = *rows[i].positionIn(h)
 		p.makeRoom(t.ID, h, position)
 	}
-	t.List, t.Position = list, position
+	t.List, t.Position, t.Level = list, position, level
+	return nil
 }
 
 func (p *Planner) reorderTopic(c Command) (string, error) {
@@ -169,7 +179,9 @@ func (p *Planner) restoreTopic(c Command) (string, error) {
 		return "", refuse(CodeInvalid, "That topic is not archived.")
 	}
 	t.Archived = false
-	p.placeTopic(t, t.List, c.BeforeID)
+	if err := p.placeTopic(t, t.List, c); err != nil {
+		return "", err
+	}
 	p.recordTopic(t, "topic_restored", Event{})
 	return t.ID, nil
 }

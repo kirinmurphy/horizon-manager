@@ -75,6 +75,8 @@ export interface TopicRow {
   rev: number;
   name: string;
   list: ListKind;
+  /** Of the tasks it was put among. It only orders the topic. */
+  level: Level;
   archived?: boolean;
   toDo: number;
   done: number;

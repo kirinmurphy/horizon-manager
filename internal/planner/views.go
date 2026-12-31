@@ -94,6 +94,7 @@ type TopicRow struct {
 	Rev      int64    `json:"rev"`
 	Name     string   `json:"name"`
 	List     HomeKind `json:"list"`
+	Level    Level    `json:"level"`
 	Archived bool     `json:"archived,omitempty"`
 	ToDo     int      `json:"toDo"`
 	Done     int      `json:"done"`
@@ -292,7 +293,7 @@ func (p *Planner) dueSoon() []*Task {
 }
 
 func (p *Planner) topicRow(topic *Topic) TopicRow {
-	row := TopicRow{ID: topic.ID, Rev: topic.Rev, Name: topic.Name, List: topic.List, Archived: topic.Archived}
+	row := TopicRow{ID: topic.ID, Rev: topic.Rev, Name: topic.Name, List: topic.List, Level: topic.Level, Archived: topic.Archived}
 	dates := p.schedule()
 	for _, t := range p.listed(Home{InTopic, topic.ID}) {
 		switch {

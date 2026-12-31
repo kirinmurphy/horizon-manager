@@ -101,7 +101,7 @@ func (p *Planner) shownRows(h Home) []row {
 	return out
 }
 
-// levelOf is the level a row is shown with. A topic has none.
+// levelOf is the level that orders a row, which a task and a yearly date also show.
 func (p *Planner) levelOf(r row) Level {
 	switch {
 	case r.task != nil:
@@ -109,7 +109,7 @@ func (p *Planner) levelOf(r row) Level {
 	case r.annual != nil:
 		return p.levelOn(r.annual.Next(p.today))
 	}
-	return NoLevel
+	return r.topic.Level
 }
 
 func (p *Planner) endOf(h Home) int {
@@ -129,7 +129,8 @@ func (p *Planner) makeRoom(except string, h Home, position int) {
 	}
 }
 
-// putBefore moves a shown row before another in a list, or last.
+// putBefore moves a shown row before another in a list, or last. Topics fit anywhere:
+// each takes a level that its place allows.
 func (p *Planner) putBefore(h Home, id, beforeID string) error {
 	shown := p.shownRows(h)
 	from := indexOf(shown, id)
@@ -141,29 +142,75 @@ func (p *Planner) putBefore(h Home, id, beforeID string) error {
 		return err
 	}
 	at, moved := indexOf(order, id), shown[from]
+	lowest, highest, first := p.levelsBetween(order, at)
+	switch {
+	case moved.topic == nil:
+		if level := p.levelOf(moved); level < lowest || level > highest {
+			return refuse(CodeInvalid, "Its level does not fit between those rows.")
+		}
+	case first:
+		// It stays first, whatever becomes urgent later.
+		moved.topic.Level = Urgent
+	default:
+		moved.topic.Level = min(max(moved.topic.Level, lowest), highest)
+	}
 	level := p.levelOf(moved)
-	if at > 0 && p.levelOf(order[at-1]) < level || at+1 < len(order) && p.levelOf(order[at+1]) > level {
-		return refuse(CodeInvalid, "Its level does not fit between those rows.")
+	for i, r := range order {
+		if r.topic != nil && i < at {
+			r.topic.Level = max(r.topic.Level, level)
+		} else if r.topic != nil && i > at {
+			r.topic.Level = min(r.topic.Level, level)
+		}
 	}
 	// Only this row moves in the stored order, next to one of its level. Beside
-	// another level, display order says nothing about places.
+	// another level, display order says nothing about places, except that a topic put
+	// first stays there.
 	alike := func(i int) bool { return i >= 0 && i < len(order) && p.levelOf(order[i]) == level }
 	rest := p.rows(h)
 	to := indexOf(rest, id)
 	rest = slices.Delete(rest, to, to+1)
 	switch {
+	case moved.topic != nil && first:
+		to = 0
 	case alike(at + 1):
 		to = indexOf(rest, order[at+1].id())
 	case alike(at - 1):
 		to = indexOf(rest, order[at-1].id()) + 1
 	}
-	for i, r := range slices.Insert(rest, to, moved) {
+	rest = slices.Insert(rest, to, moved)
+	// A topic that got this level just now can be stored in another order than it is shown.
+	alikes := slices.DeleteFunc(slices.Clone(order), func(r row) bool { return p.levelOf(r) != level })
+	next := 0
+	for i, r := range rest {
+		if indexOf(alikes, r.id()) >= 0 {
+			rest[i] = alikes[next]
+			next++
+		}
+	}
+	for i, r := range rest {
 		*r.positionIn(h) = i
 		if r.annual != nil {
 			r.annual.PlacedFor = r.annual.Next(p.today)
 		}
 	}
 	return nil
+}
+
+// levelsBetween returns the levels that fit a place in display order, and whether only
+// topics are above it. Topics give way, so they do not count.
+func (p *Planner) levelsBetween(order []row, at int) (lowest, highest Level, first bool) {
+	lowest, highest, first = NoLevel, Urgent, true
+	for _, r := range order[:at] {
+		if r.topic == nil {
+			highest, first = p.levelOf(r), false
+		}
+	}
+	for _, r := range order[at+1:] {
+		if r.topic == nil {
+			return p.levelOf(r), highest, first
+		}
+	}
+	return lowest, highest, first
 }
 
 // moveBefore returns the order with one row put before another, or last.

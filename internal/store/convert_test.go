@@ -343,6 +343,7 @@ func TestHighlightsBecomePriorityAndYearlyDatesAreKept(t *testing.T) {
 		equal(t, id, []any{e.Tasks[id].Level, e.Tasks[id].Rev}, []any{want, 7})
 	}
 	equal(t, "yearly date", *e.Annual["sam"], planner.Annual{ID: "sam", Name: "Sam Birthday", Month: 3, Day: 2, Rev: 11})
+	equal(t, "topic", *e.Topics["trip"], planner.Topic{ID: "trip", Name: "Trip", List: planner.Soon, Rev: 5})
 	robin := e.Annual["robin"]
 	equal(t, "checked off", []any{*robin.Notice, robin.SettledFor, robin.SettledOn, robin.PlacedFor}, []any{4, "2027-03-01", "2027-03-01", ""})
 	equal(t, "what is due today is urgent", ids(r.list(inNow).Open), []string{"today", "marked", "packed", "plain"})

@@ -113,9 +113,9 @@ func loadTasks(tx *sql.Tx, s *planner.State) error {
 }
 
 func loadTopics(tx *sql.Tx, s *planner.State) error {
-	return each(tx, "SELECT id, name, list, position, archived, rev FROM topics", func(r *sql.Rows) error {
+	return each(tx, "SELECT id, name, list, position, level, archived, rev FROM topics", func(r *sql.Rows) error {
 		t := &planner.Topic{}
-		if err := r.Scan(&t.ID, &t.Name, &t.List, &t.Position, &t.Archived, &t.Rev); err != nil {
+		if err := r.Scan(&t.ID, &t.Name, &t.List, &t.Position, &t.Level, &t.Archived, &t.Rev); err != nil {
 			return err
 		}
 		s.Topics[t.ID] = t
@@ -208,7 +208,7 @@ func contentOf(t planner.Task) planner.Task {
 }
 
 func topicContentOf(t planner.Topic) planner.Topic {
-	t.Position, t.Rev = 0, 0
+	t.Position, t.Level, t.Rev = 0, 0, 0
 	return t
 }
 
@@ -271,8 +271,8 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 		}
 	}
 	for _, t := range topics {
-		if _, err := tx.Exec("INSERT OR REPLACE INTO topics (id, name, list, position, archived, rev) VALUES (?,?,?,?,?,?)",
-			t.ID, t.Name, t.List, t.Position, t.Archived, t.Rev); err != nil {
+		if _, err := tx.Exec("INSERT OR REPLACE INTO topics (id, name, list, position, level, archived, rev) VALUES (?,?,?,?,?,?,?)",
+			t.ID, t.Name, t.List, t.Position, t.Level, t.Archived, t.Rev); err != nil {
 			return err
 		}
 	}

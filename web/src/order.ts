@@ -22,7 +22,7 @@ export type Row =
 
 type Ordered = Pick<ListView, "order" | "open" | "topics" | "annual">;
 
-/** The level a row is shown with. */
+/** The level that orders a row, which a task and a yearly date also show. */
 export type LevelOf = (row: Row) => Level;
 
 /** A place in a list's order. */
@@ -33,9 +33,9 @@ export interface Place {
   level?: Level;
 }
 
-/** The levels of rows as of `now`. A topic has none. */
+/** The levels of rows as of `now`. */
 export function levelsAt(now: number, zone: string): LevelOf {
-  return ({ task, annual }) => (task ? levelOf(task, now, zone) : dateLevel(annual?.next, dateIn(now, zone)));
+  return ({ task, topic, annual }) => (task ? levelOf(task, now, zone) : (topic?.level ?? dateLevel(annual?.next, dateIn(now, zone))));
 }
 
 export function taskRow(task: Task): Row {
@@ -65,7 +65,8 @@ export function inShownOrder(rows: Row[], levelOf: LevelOf): Row[] {
 /** Where dropping a row beside another puts it, or null when it cannot go there,
  * such as beside a row of another list. Higher levels always stay above lower ones,
  * so a place allows only the levels between its neighbors'. A task gets the nearest
- * of those, unless its deadline calls for a higher one. Other rows keep their level. */
+ * of those, unless its deadline calls for a higher one. A yearly date keeps its level.
+ * A topic goes anywhere and gives way to the others: the service adjusts its level. */
 export function dropPlace(id: string, list: Ordered, nextTo: string, side: "before" | "after", levelOf: LevelOf): Place | null {
   const shown = inShownOrder(rowsOf(list), levelOf);
   const from = shown.findIndex((other) => other.id === id);
@@ -75,22 +76,23 @@ export function dropPlace(id: string, list: Ordered, nextTo: string, side: "befo
   if (!moved || beside < 0) return null;
   const at = beside + (side === "after" ? 1 : 0);
   if (at === from) return null;
-  const [above, below] = [others[at - 1], others[at]];
+  const beforeId = others[at]?.id ?? null;
+  if (moved.topic) return { beforeId };
+  const above = others.slice(0, at).findLast(({ topic }) => !topic);
+  const below = others.slice(at).find(({ topic }) => !topic);
   const highest = above ? levelOf(above) : 2;
   const lowest = below ? levelOf(below) : 0;
   const level = Math.min(Math.max(levelOf(moved), lowest), highest) as Level;
-  const beforeId = below?.id ?? null;
   if (level === levelOf(moved)) return { beforeId };
   return moved.task && levelOf(taskRow({ ...moved.task, level })) === level ? { beforeId, level } : null;
 }
 
 /** Where a one-step move would put a row, or undefined when it cannot go further.
- * A row stays among those of its level. */
+ * Only a drop changes the level of a task. */
 export function stepTarget(id: string, list: Ordered, by: -1 | 1, levelOf: LevelOf): Place | undefined {
   const shown = inShownOrder(rowsOf(list), levelOf);
   const at = shown.findIndex((other) => other.id === id);
-  const moved = shown[at];
   const neighbor = shown[at + by];
-  if (!moved || !neighbor || levelOf(neighbor) !== levelOf(moved)) return undefined;
-  return { beforeId: by === -1 ? neighbor.id : (shown[at + 2]?.id ?? null) };
+  const place = at < 0 || !neighbor ? null : dropPlace(id, list, neighbor.id, by === -1 ? "before" : "after", levelOf);
+  return place && place.level === undefined ? place : undefined;
 }

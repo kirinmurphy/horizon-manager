@@ -172,7 +172,6 @@ func TestALevelThatDoesNotFitItsPlaceIsRefused(t *testing.T) {
 		"too high a level":                 reorder(plain, topic, ptr(planner.Urgent)),
 		"lower than the level of its date": reorder(today, topic, ptr(planner.NoLevel)),
 		"an unknown level":                 reorder(plain, urgent, ptr(planner.Level(3))),
-		"a topic among levels":             {Type: "reorder_topic", TopicID: topic, BeforeID: marked, ListRev: r.list(inSoon).Rev},
 	} {
 		if e := r.refused(planner.CodeInvalid, c); e.Message == "" {
 			t.Error(what)
@@ -361,6 +360,67 @@ func TestTopicsAndTasksShareOneOrder(t *testing.T) {
 	equal(t, "no longer raised", order(), []string{first, second, trip.TopicID, shed.TopicID})
 }
 
+func TestATopicGoesAboveTasksOfAnyLevel(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	urgent, marked, plain, last := r.add(inSoon, "Urgent"), r.add(inSoon, "Marked"), r.add(inSoon, "Plain"), r.add(inSoon, "Last")
+	trip, shed := r.newTopic("Trip", planner.Soon), r.newTopic("Shed", planner.Soon)
+	order := func() []string { return r.list(inSoon).Order }
+	mark := func(id string, level planner.Level) { r.on(id, planner.Command{Type: "mark", Level: &level}) }
+	put := func(h planner.Home, before string) {
+		r.do(planner.Command{Type: "reorder_topic", TopicID: h.TopicID, BeforeID: before, ListRev: r.list(inSoon).Rev})
+	}
+	putTask := func(id, before string) {
+		r.do(planner.Command{Type: "reorder", TaskID: id, Home: &inSoon, BeforeID: before, ListRev: r.list(inSoon).Rev})
+	}
+	mark(urgent, planner.Urgent)
+	mark(marked, planner.Priority)
+	put(trip, marked)
+	equal(t, "among levels", order(), []string{urgent, trip.TopicID, marked, plain, last, shed.TopicID})
+	put(trip, urgent)
+	put(shed, marked)
+	equal(t, "above them all", order(), []string{trip.TopicID, urgent, shed.TopicID, marked, plain, last})
+	mark(last, planner.Urgent)
+	equal(t, "a topic put first stays first", order(), []string{trip.TopicID, urgent, last, shed.TopicID, marked, plain})
+	mark(last, planner.NoLevel)
+	// Stored before all the others.
+	putTask(plain, "")
+	mark(urgent, planner.NoLevel)
+	putTask(last, urgent)
+	mark(last, planner.Urgent)
+	equal(t, "also above one that was placed later", order()[0], trip.TopicID)
+	mark(last, planner.NoLevel)
+	mark(urgent, planner.Urgent)
+	putTask(plain, last)
+
+	// Its place comes back with it.
+	for undo, c := range map[string][2]planner.Command{
+		"a move":  {{Type: "move_topic", List: planner.Eventually}, {Type: "move_topic", List: planner.Soon}},
+		"archive": {{Type: "archive_topic"}, {Type: "restore_topic"}},
+	} {
+		r.onTopic(trip, c[0])
+		c[1].BeforeID, c[1].Level = urgent, ptr(planner.Urgent)
+		r.onTopic(trip, c[1])
+		equal(t, undo+" undone", order(), []string{trip.TopicID, urgent, shed.TopicID, marked, plain, last})
+	}
+	r.refused(planner.CodeInvalid, planner.Command{Type: "move_topic", TopicID: trip.TopicID, Rev: ptr(r.topic(trip).Topic.Rev), List: planner.Now, Level: ptr(planner.Level(3))})
+	r.restart()
+	equal(t, "kept", order(), []string{trip.TopicID, urgent, shed.TopicID, marked, plain, last})
+
+	// A topic gives way to a task that goes above it, which keeps its level.
+	complete(r, urgent)
+	complete(r, marked)
+	putTask(last, trip.TopicID)
+	equal(t, "a task above two topics", order(), []string{last, trip.TopicID, shed.TopicID, plain})
+	equal(t, "keeps its level", r.task(last).Level, planner.NoLevel)
+	mark(plain, planner.Priority)
+	equal(t, "the topics no longer stay first", order(), []string{plain, last, trip.TopicID, shed.TopicID})
+
+	put(shed, "")
+	r.onTopic(shed, planner.Command{Type: "move_topic", List: planner.Now})
+	r.onTopic(shed, planner.Command{Type: "move_topic", List: planner.Soon})
+	equal(t, "a moved topic goes last", order(), []string{plain, last, trip.TopicID, shed.TopicID})
+}
+
 func TestReorderingMovesNothingElse(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	a, b, c := r.add(inSoon, "A"), r.add(inSoon, "B"), r.add(inSoon, "C")
@@ -443,7 +503,7 @@ func TestATopicInNow(t *testing.T) {
 	r.do(planner.Command{Type: "reorder", TaskID: photos, Home: &inNow, BeforeID: single, ListRev: r.list(inNow).Rev})
 	equal(t, "ordered", order(), []string{trip.TopicID, photos, single})
 	r.on(single, planner.Command{Type: "mark", Level: ptr(planner.Priority)})
-	r.refused(planner.CodeInvalid, planner.Command{Type: "reorder_topic", TopicID: trip.TopicID, BeforeID: single, ListRev: r.list(inNow).Rev})
+	equal(t, "still first", order(), []string{trip.TopicID, single, photos})
 	r.on(single, planner.Command{Type: "mark", Level: ptr(planner.NoLevel)})
 
 	// Out of Next and back before the same row, also when that is a yearly date.

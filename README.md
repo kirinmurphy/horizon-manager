@@ -88,58 +88,69 @@ now running and offers to reload. Versions below 1.0.0 are a beta.
 
 ## Use it every day
 
-**Lists.** Work lives in one of three lists, named for how soon you want it done: **Next**, **Soon** and
-**Eventually**. A fourth, **Annually**, holds yearly dates. One list shows at a time, and the tabs switch between
-them. A task stays where you put it until you move it.
+**Lists.** Work lives in one of three lists, named for how soon you want it done: **Next**, **Soon** and **Eventually**.
+A fourth, **Annually**, holds yearly dates. One list shows at a time, and the tabs switch between them. A task stays
+where you put it until you move it.
 
 | To | Phone | Desktop |
 | --- | --- | --- |
 | Add | Type at the bottom of the list | Type at the bottom of the list |
 | Complete | Tap the checkbox | Click it, or press Space on it |
-| Reorder | Drag the dotted handle, or use the ⋯ menu | Drag the row, use the ⋯ menu, or press Alt+↑ and Alt+↓ on a task |
-| Highlight a high-priority task | ⋯ menu | ⋯ menu, or press `c` on the task |
-| Move | ⋯ menu, or drag the handle to a tab or a topic | ⋯ menu, or drag the row to a tab or a topic |
-| Make one task wait for another | ⋯ menu | ⋯ menu, or drop it on the middle of the other task |
-| Add a task that has to be done first | ⋯ menu | ⋯ menu |
-| Unlink two tasks | ⋯ menu of either one | ⋯ menu of either one |
-| See details, note and history | Tap the task | Click the task |
+| Open a task, for everything about it and all it can do | Tap it | Click it, or press Enter on its name |
+| Reorder | Drag the dotted handle, or use the arrows in the task's panel | Drag the row, use the arrows in its panel, or press Alt+↑ and Alt+↓ on it |
+| Make it Priority or Urgent | The task's panel | The task's panel, or press `c` on the task to step through none, Priority and Urgent |
+| Move | **Move** in the task's panel, or drag the handle to a tab or a topic | Press `m` on the task, use **Move** in its panel, or drag the row to a tab or a topic |
+| Make one task wait for another | **+ Wait for…** in its panel | **+ Wait for…** in its panel, or drop it on the middle of the other task |
+| Add a task that comes after, or has to be done first | **+ Follow-up** or **+ Do first** in the task's panel | The same |
+| Unlink two tasks | The panel of either one | The panel of either one |
 
-Pressing `m` on a task opens its menu. Completing, moving and removing all offer Undo. Highlighted tasks go first:
-dragging a task in among them highlights it, and dragging it out removes the highlight.
+**A task's panel** has its most used actions at the top, then its name, deadline and note, then the tasks it is linked
+to. **Move** lists every place the task can go: type to narrow them, or to name a new topic. History and Delete
+permanently are folded at the end. Moving or removing a task closes its panel, unless you typed something that is not
+saved yet. Completing, moving and removing all offer Undo.
 
-Each list is one flat list: highlighted tasks, then the rest in your order, and what you completed there today.
-The Archive, behind the file cabinet at the top, holds everything completed earlier, by date, and the tasks you removed,
-which you can restore.
+**Levels.** A task can be **Priority** or **Urgent**. You set that, and its date can too: a deadline tomorrow makes it
+Priority, and one that is today or overdue makes it Urgent. The higher of the two counts. Urgent tasks go first, then
+Priority, then the rest. Dragging a task among others of a level gives it that level, but never one below what its
+deadline calls for.
 
-**Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Soon or Eventually, in the
-same order, so you can put it before or after any task that is not highlighted. Where a task has its checkbox, a topic
-has a ring that turns green as its tasks are done, and closes when all of them are.
+**Keys.** Enter submits any form, and Escape closes whatever opened last, one thing at a time. In a note, Shift+Enter
+adds a line; on a touch screen, Enter does. When Horizon asks before deleting, Cancel has the focus.
 
-Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list with their ⋯ menu. You
-can also put one of them in Next: it is still one task, shown in both places. When everything in a topic is done, it
-offers to archive itself. Drag a topic to put it in order or in the other list, or use its ⋯ menu. Archiving a topic
-with open tasks asks whether to keep or remove them. The Archive lists archived topics, to restore or delete.
+Each list is one flat list: Urgent tasks, Priority tasks, the rest, each in your order, and what you completed there
+today. The Archive, behind the file cabinet at the top, holds everything completed earlier, by date, and the tasks you
+removed, which you can restore.
+
+**Topics** gather the tasks of one goal, such as a trip. A topic is a row among the tasks of Next, Soon or Eventually,
+in the same order, so you can put it before or after any task without a level. **Add topic**, beside the box that adds
+tasks, makes one. Where a task has its checkbox, a topic has a ring that turns green as its tasks are done, and closes
+when all of them are.
+
+Press a topic to open its tasks in a popup. The tabs are behind it, so move its tasks to a list from their panels. You
+can also put one of them in Next: it is still one task, shown in both places, even when the topic is in Next too. When
+everything in a topic is done, it offers to archive itself. Drag a topic to put it in order or in another list, or use
+its ⋯ menu. Archiving a topic with open tasks asks whether to keep or remove them. Kept tasks of a topic in Next stay in
+Next, except that those that have to wait go to Soon. The Archive lists archived topics, to restore or delete.
 
 When you link two tasks and one is in a topic, the other joins it. When neither is, they stay where they are, unless you
 choose to make a topic for them and name it. Tasks in different topics stay where they are too, and so does a task in
 Next that can start. A task that has to wait can change lists, as **Waiting** below says.
 
 **Deadlines** do not move a task. From seven days ahead, a task you can start also shows in Next, with the list or topic
-it lives in. It comes after Next's own tasks, by date, and cannot be reordered there. Tasks show the time that is left,
-such as “Due in 6h” or “Due Friday”. A task that is overdue, due today or due within 12 hours is highlighted by itself,
-so it goes first. Point at the text, or open the task, for the exact deadline.
+it lives in. It comes after Next's own tasks of the same level, by date, and cannot be reordered there. Tasks show the
+time that is left, such as “Due in 6h” or “Due Friday”. Point at the text, or open the task, for the exact deadline.
 
 **Waiting.** A task can wait for other tasks. For something you need from someone else, add it as a task to do first,
-such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and its
-menu says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic, or goes to Soon when it
-has none. A task in Next or Soon that you link to wait for one in Eventually goes there too. The form says so before you
-link them. A task without a topic that others wait for shows how many after its date, such as “2 waiting”. Press
-that to see all the tasks it is linked to in one popup, from whatever lists they are in. For a task in a topic, press the
-topic's badge.
+such as “Get the estimate”, with a deadline if you like. A waiting task cannot be in Next until its turn comes, and
+**Move** in its panel says what is in the way. If a task in Next starts to wait, it leaves Next and stays in its topic,
+or goes to Soon when it has none. A task in Next or Soon that you link to wait for one in Eventually goes there too. The
+form says so before you link them. A task without a topic that others wait for shows how many after its date, such as “2
+waiting”. Press that to see all the tasks it is linked to in one popup, from whatever lists they are in. For a task in a
+topic, press the topic's badge.
 
 Waiting tasks are rows like any other, after everything that can start and in the order they can be done. Each says what
 it waits for, such as “Waits for Measure the hallway”. Its checkbox is dashed and off, and it cannot be dragged, but its
-⋯ menu can still move it. A waiting task can itself have others waiting for it, to any depth.
+panel can still move it. A waiting task can itself have others waiting for it, to any depth.
 
 - **Time in between.** A link can include a wait, such as two weeks for a visa. One day means the next calendar day,
   while 24 hours means exactly that. When the time is up, Next asks whether it came through, in one line that opens to
@@ -155,14 +166,16 @@ it waits for, such as “Waits for Measure the hallway”. Its checkbox is dashe
   here and for worked-out dates, so an hour counts as a day until it starts.
 
 **Notes.** Each task can hold a note. Web addresses in it become links, each with an icon for Google Maps, Apple Maps,
-YouTube, Instagram or any other page. A small icon beside the task's name says that there are links, or a note without any.
+YouTube, Instagram or any other page. A small icon beside the task's name says that there are links, or a note without
+any.
 
-**Annually** lists yearly dates by name, such as “Sam Birthday”, next one first. A date within a week stands out. Next
-shows each one from two days before, or the notice you give it, until you check it off or the day ends. February 29
-shows on February 28 in other years.
+**Annually** lists yearly dates by name, such as “Sam Birthday”, next one first. A date within a week stands out. In
+Next, each one is a row among the tasks from two days before, or the notice you give it, until you check it off or the
+day ends. It is Priority the day before and Urgent on the day. It starts after your own tasks, and you can reorder it
+like one. Press its name to change it; only the checkbox completes it. February 29 shows on February 28 in other years.
 
-Reminders appear only inside Horizon. Settings has how many days ahead a deadline shows in Next, the days between waiting
-tasks, and the notice for yearly dates.
+Reminders appear only inside Horizon. Settings has how many days ahead a deadline shows in Next, the days between
+waiting tasks, and the notice for yearly dates.
 
 **Days** start at midnight in the planning time zone, on every device, even when your phone is elsewhere.
 
@@ -267,7 +280,7 @@ tailscale serve --https=443 off
 - Notes are stored like task text: in the data directory, its backups and your exports.
 - History records what changed and when. It does not copy the text of tasks or notes, or the names of topics. It is
   kept until you clear it, for one task or for everything; clearing leaves tasks as they are.
-- **Delete permanently**, in a task's details, erases the task and its history. Deleting an archived topic erases its
+- **Delete permanently**, at the end of a task's panel, erases the task and its history. Deleting an archived topic erases its
   name and keeps its finished tasks. Copies can remain in backups for up to 30 days, in files you exported, and in
   `before-update-<time>/` and `failed-update-<time>/` after [an update that failed](#after-an-update-that-failed).
   After an import, they can also remain in `import-source/`, `import-report.json`, the original records that Horizon

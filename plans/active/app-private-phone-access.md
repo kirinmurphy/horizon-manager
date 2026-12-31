@@ -284,3 +284,4 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] The guide named a backup file name, counts and contacts that the app does not show — it now uses the two pages that show them
 - [x] The phone shared its access rule with the laptop, so it could not be withdrawn alone — it has its own
 - [x] Two passages disagreed on what turning on HTTPS makes public — corrected
+- [x] The guide named the SSH key only after the clone that needs it — one clone command now carries the key and keeps it

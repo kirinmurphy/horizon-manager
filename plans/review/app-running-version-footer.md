@@ -70,7 +70,7 @@ The priority lists and topics plan (`t4k9w2zb`, pull request 5) rebuilt this pag
 
 The date is written out, such as “December 30”, and never as “today” or a weekday. `web/src/labels.ts` already finds the day of an instant in a time zone (`dateIn`); the footer's wording joins it there.
 
-The footer is small, faint text at the end of the page, after the list. It uses the existing faint text color and needs no icon or box.
+The footer is small text at the right of the page's end, after the list. It is fainter than the page's other faint text, but no fainter than the readability test allows, and needs no icon or box.
 
 | Screen | Where it goes |
 | --- | --- |
@@ -271,6 +271,7 @@ This change touches CI, so `scripts/check.sh` runs once in full before delivery,
 | The version step is the last one in its job and runs even after a failure | Put it first and let the others continue after it fails | One condition on one step, and `scripts/check.sh` cannot be affected |
 | A build stamp without a commit time counts as a development build | Show a version without a date | It is not a build the update script would install, and the footer keeps its three forms |
 | The footer is its own file, `web/src/VersionFooter.tsx`, shown by `App.tsx` | Write it inside `App.tsx` | Each part of the page has its own file |
+| User decision, on seeing it: the footer is at the right and more muted | At the left, in the page's faint color | It should draw less attention. Its contrast is 4.5, the least that the readability test allows |
 | User decision: the owner pushes this branch once from their own account | Give the bot account's token the `workflow` permission | GitHub refused the bot's push because the plan edits a workflow file |
 
 ## Review

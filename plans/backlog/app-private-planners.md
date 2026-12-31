@@ -38,7 +38,7 @@ Recheck any changes from the urgency and task panel plan (6becwqjo) before defin
 
 ### Invite and use
 
-1. On the host, the operator explicitly pairs the owner's verified Tailscale login with the existing planner during migration.
+1. On the host, the operator explicitly pairs both verified Tailscale logins (trusted laptop and restricted phone) with one owner account and the existing planner during migration. Verify both on an isolated rehearsal before reopening access.
 2. The operator creates a second account with an empty planner, binds the invitee's verified login and grants access only to Horizon's private HTTPS endpoint.
 3. Each person opens the same URL. Horizon shows who is signed in and opens only that person's planner. Removing a binding denies the next request while preserving the data.
 
@@ -57,7 +57,7 @@ erDiagram
     PLANNER ||--o{ RECEIPT : tracks
 ```
 
-For example, the operator may bind two verified logins for the owner's phone and laptop to one account. Each provider and login pair can belong to only one account. Revoke stale bindings before a login is reassigned. Never infer ownership from a name, first visit or email domain. Keep account administration local to the host.
+Each provider and login pair can belong to only one account. Revoke stale bindings before a login is reassigned. Never infer ownership from a name, first visit or email domain. Keep account administration local to the host.
 
 | Boundary | Required behavior |
 | --- | --- |
@@ -74,7 +74,7 @@ For example, the operator may bind two verified logins for the owner's phone and
 ```mermaid
 flowchart TD
     A[Owner pauses writes and updates] -->|Stops sharing and verifies backup| B[Offline copy]
-    B -->|Binds explicit owner and migrates atomically| C[Shared database]
+    B -->|Binds both owner logins and migrates atomically| C[Shared database]
     C -->|Checks ownership, history and recovery| D{All checks pass?}
     D -->|Yes, opens owner access first| E[Owner verifies planner]
     E -->|Approves invitation after isolation tests| F[Guest opens empty planner]
@@ -106,6 +106,7 @@ Use disposable databases, two browser contexts and distinct fictional records. E
 | Exercise | Passing result |
 | --- | --- |
 | Migrate populated and empty fixtures twice. Interrupt conversion and supply an unconfirmed owner or damaged backup. | Confirmed owner retains all data once. Unconfirmed mappings and damaged input leave the source intact. No empty replacement starts. |
+| Before reopening access, use the two owner logins on the isolated migration. Edit a task on the phone and reopen it on the laptop, then reverse direction. | Both see the same existing planner and history. The guest sees neither edit. The phone retains its narrower network access. |
 | Try unapproved, revoked, missing and conflicting identities. Send a forged header through Serve. | Only the verified, approved identity gets its own planner. No fallback to owner or creation on first visit. |
 | Request another planner's IDs in details, links, actions, search where available, exports and restore. Clear history in one planner. | No data or existence leak. Cross-planner references fail even at the database boundary. Only the intended history changes. |
 | Retry the same action ID in both planners, race edits and switch identities with stale tabs and delayed replies. | One result per planner. No mixed views, duplicate changes or writes under the new identity. |
@@ -127,7 +128,7 @@ Include the host scheduler tests from iteration 1 and browser isolation scenario
 ## Post-merge checks
 
 - [ ] With sharing and automatic updates paused, use the merged migration on the verified owner installation. Compare the latest edit, task and event counts, settings and links. Verify a fresh off-host backup in isolation before resuming updates. Needs the merge: the live host uses the merged build. Needs a person: only the owner may move and verify private data.
-- [ ] Recheck phone restrictions and owner access on the deployed address. Run a controlled second-account check with fictional data, revoke it and verify denial before inviting anyone else. Needs the merge: this checks the permanent proxy and deployed account rules. Needs a person: the owner controls the identities and devices.
+- [ ] Verify the same latest edit through both owner logins and recheck phone restrictions on the deployed address. Run a controlled second-account check with fictional data, revoke it and verify denial before inviting anyone else. Needs the merge: this checks the permanent proxy and deployed account rules. Needs a person: the owner controls the identities and devices.
 
 ## Documentation impact
 

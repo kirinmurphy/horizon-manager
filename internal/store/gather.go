@@ -126,15 +126,20 @@ type linkedTask struct {
 	inNow             bool
 	nowPosition       int
 	before, after     []*linkedTask
+	// steps is kept once counted: many tasks can share those before them.
+	steps   int
+	counted bool
 }
 
 // stepsBefore is the longest chain of tasks that must be done before this one.
 func (t *linkedTask) stepsBefore() int {
-	n := 0
-	for _, b := range t.before {
-		n = max(n, b.stepsBefore()+1)
+	if !t.counted {
+		for _, b := range t.before {
+			t.steps = max(t.steps, b.stepsBefore()+1)
+		}
+		t.counted = true
 	}
-	return n
+	return t.steps
 }
 
 // topics puts single tasks in the topic of a task they are linked to, directly or
@@ -184,6 +189,9 @@ func (g *gathering) topics() error {
 				}
 			}
 		}
+		if topicID == "" {
+			continue
+		}
 		// What has to be done first comes first.
 		slices.SortStableFunc(group, func(a, b *linkedTask) int { return a.stepsBefore() - b.stepsBefore() })
 		if err := g.join(group, topicID); err != nil {
@@ -194,9 +202,6 @@ func (g *gathering) topics() error {
 }
 
 func (g *gathering) join(group []*linkedTask, topicID string) error {
-	if topicID == "" {
-		return nil
-	}
 	end, err := g.end("topic", topicID)
 	if err != nil {
 		return err

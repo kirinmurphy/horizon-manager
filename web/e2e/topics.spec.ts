@@ -196,6 +196,36 @@ test("a link dropped in a topic asks nothing once the topic is closed", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("a link dropped among linked tasks asks nothing once they are closed", async ({ horizon, desktop }) => {
+  const [paint = "", hooks = ""] = await horizon.addNow("Paint the wall", "Buy hooks");
+  const shelf = await horizon.act({ type: "create", text: "Hang the shelf", home: { kind: "soon" }, prereqId: paint });
+  await horizon.act({ type: "link", taskId: shelf, prereqId: hooks, rev: await horizon.rev(shelf) });
+  const page = await desktop();
+  await page.getByRole("button", { name: "1 waiting for Paint the wall" }).click();
+  const rows = list(page, "Linked tasks", "To do");
+  await expect(rows).toHaveCount(2);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const address = `**/api/tasks/${paint}`;
+  await page.route(address, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(address);
+  await drag(page, rows.filter({ hasText: "Buy hooks" }), rows.filter({ hasText: "Paint the wall" }), 0.4);
+  await asked;
+  await page.keyboard.press("Escape");
+  await expect(card(page, "Linked tasks")).toHaveCount(0);
+  const answered = page.waitForResponse(address);
+  release();
+  await answered;
+  // The question would open with the next frame.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("a long topic scrolls while the box that adds to it stays in reach", async ({ horizon, phone, desktop }) => {
   const names = Array.from({ length: 30 }, (_, i) => `Errand ${i + 1}`);
   await horizon.topic("Trip", "soon", ...names);

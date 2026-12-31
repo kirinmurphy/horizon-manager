@@ -299,6 +299,7 @@ func TestDatesRepeatedInBirthdayText(t *testing.T) {
 	o := newOriginal(t)
 	o.add(item{ID: "same", ListID: "birthdays", Text: "Robin Example @01-02", Due: "01-02"})
 	o.add(item{ID: "other", ListID: "birthdays", Text: "Kim Example @03-04", Due: "05-06"})
+	o.add(item{ID: "nameless", ListID: "birthdays", Text: "@01-02"})
 	o.add(item{ID: "invalid", ListID: "birthdays", Text: "Sam @13-45 Example"})
 	to := filepath.Join(t.TempDir(), "v1")
 	opt := options(o, to)
@@ -316,6 +317,9 @@ func TestDatesRepeatedInBirthdayText(t *testing.T) {
 	}
 	if b := e.Annual["other"]; b.Name != "Kim Example @03-04 Birthday" || b.Month != 5 || b.Day != 6 {
 		t.Errorf("different date: %+v", b)
+	}
+	if b := e.Annual["nameless"]; b.Name != "Birthday" || b.Month != 1 || b.Day != 2 {
+		t.Errorf("only a date: %+v", b)
 	}
 	if c := e.Contacts["invalid"]; c == nil || c.Name != "Sam @13-45 Example" {
 		t.Errorf("accepted contact: %+v", c)

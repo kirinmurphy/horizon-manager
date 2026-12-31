@@ -347,6 +347,15 @@ func TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic(t *testing.T) {
 	equal(t, "note", r.task(finished).Note, "By the door\nWaited for the paint")
 }
 
+func TestStepsAreCountedOnceWhereTasksShareThoseBeforeThem(t *testing.T) {
+	// Each waits for the two before it. Following every path would never end.
+	tasks := []*linkedTask{{}, {}}
+	for i := 2; i < 80; i++ {
+		tasks = append(tasks, &linkedTask{before: []*linkedTask{tasks[i-2], tasks[i-1]}})
+	}
+	equal(t, "steps", tasks[79].stepsBefore(), 78)
+}
+
 func TestAFailedConversionLeavesTheOldPlannerUsable(t *testing.T) {
 	r := oldPlanner(t, datedSchemas, "2027-03-03", cardRow{id: "kept", project: "Example", card: "day:2027-03-03"}.insert())
 	broken := r.opt

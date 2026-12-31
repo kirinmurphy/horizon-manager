@@ -62,6 +62,10 @@ function Planner({ board }: { board: Board }) {
   const topic = topicsOf(board).find(({ id }) => id === topicId) ?? null;
   const shownTopic = useRef<string | null>(null);
   const [linkedId, setLinkedId] = useState<string | null>(null);
+  const shownLinked = useRef<string | null>(null);
+  useEffect(() => {
+    shownLinked.current = linkedId;
+  }, [linkedId]);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const showing = useRef<Overlay | null>(null);
   const open = useCallback((next: Overlay | null) => {
@@ -83,11 +87,11 @@ function Planner({ board }: { board: Board }) {
     onTopicList: (topic, list) => void topicActions.move(topic, list),
     onLink: (task, prereqId) => {
       const openNext = opener();
-      const from = shownTopic.current;
+      const [topicThen, linkedThen] = [shownTopic.current, shownLinked.current];
       // The board does not list everything a row can stand for, such as a topic's tasks.
       api.task(prereqId).then(
         (prereq) => {
-          if (shownTopic.current === from) openNext({ kind: "link", task, prereq: prereq.task });
+          if (shownTopic.current === topicThen && shownLinked.current === linkedThen) openNext({ kind: "link", task, prereq: prereq.task });
         },
         () => notify({ text: "Horizon could not be reached, so nothing was linked." }),
       );

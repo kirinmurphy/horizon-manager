@@ -432,7 +432,7 @@ func birthdayName(person string) string {
 	if strings.Contains(strings.ToLower(person), "birthday") {
 		return person
 	}
-	return person + " Birthday"
+	return strings.TrimSpace(person + " Birthday")
 }
 
 func (m *mapper) mapBirthday(i item) {

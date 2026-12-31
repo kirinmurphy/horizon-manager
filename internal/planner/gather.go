@@ -5,9 +5,10 @@ import "slices"
 // gather puts the two tasks of a new link in one topic, which is where the owner
 // follows what comes after what. A single task joins the topic of the other. Two
 // single ones get a topic only when the owner gave a name for it. Tasks of
-// different topics stay where the owner put them.
+// different topics stay where the owner put them. After a finished task there is
+// nothing to follow, so then only a name puts the two together.
 func (p *Planner) gather(l *Link, name *string) error {
-	if l.Released {
+	if l.Released && name == nil {
 		return nil
 	}
 	next, first := p.State.Tasks[l.TaskID], p.State.Tasks[l.PrereqID]
@@ -22,7 +23,7 @@ func (p *Planner) gather(l *Link, name *string) error {
 		if err != nil {
 			return err
 		}
-		tasks := p.singlesAround(next)
+		tasks := p.singlesAround(first, next)
 		p.join(tasks, p.topicFor(tasks, text))
 	}
 	return nil
@@ -40,11 +41,13 @@ func (p *Planner) waitInEventually(l *Link) {
 	p.record(next.ID, "waits_later", Rule, Event{From: from.String(), To: next.Home.String()})
 }
 
-// singlesAround lists a single task with every other that it waits for or that
-// waits for it, directly or through others. What has to be done first comes first.
-func (p *Planner) singlesAround(t *Task) []*Task {
-	waits := p.waits()
-	found, seen := []*Task{t}, map[string]bool{t.ID: true}
+// singlesAround lists single tasks with every other that they wait for or that
+// waits for them, directly or through others. What has to be done first comes first.
+func (p *Planner) singlesAround(found ...*Task) []*Task {
+	waits, seen := p.waits(), map[string]bool{}
+	for _, t := range found {
+		seen[t.ID] = true
+	}
 	for i := 0; i < len(found); i++ {
 		id := found[i].ID
 		for _, l := range append(append([]*Link{}, waits.of[id]...), waits.from[id]...) {
@@ -62,7 +65,8 @@ func (p *Planner) singlesAround(t *Task) []*Task {
 	return found
 }
 
-// firstThingsFirst puts each task after those of the others that it waits for.
+// firstThingsFirst puts each task after those of the others that it waits for,
+// directly or through tasks that are not among them.
 func (p *Planner) firstThingsFirst(tasks []*Task) {
 	waits, among := p.waits(), map[string]bool{}
 	for _, t := range tasks {
@@ -76,9 +80,14 @@ func (p *Planner) firstThingsFirst(tasks []*Task) {
 		}
 		n := 0
 		for _, l := range waits.of[id] {
-			if !l.Released && among[l.PrereqID] {
-				n = max(n, stepsBefore(l.PrereqID)+1)
+			if l.Released {
+				continue
 			}
+			before := stepsBefore(l.PrereqID)
+			if among[l.PrereqID] {
+				before++
+			}
+			n = max(n, before)
 		}
 		steps[id] = n
 		return n

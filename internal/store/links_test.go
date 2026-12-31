@@ -367,6 +367,24 @@ func TestLinkedTasksShareATopicWhenOneIsNamed(t *testing.T) {
 	complete(r, done)
 	r.on(free, planner.Command{Type: "link", PrereqID: done})
 	r.wantHome(free, inSoon)
+
+	// A topic the owner asked for is made all the same.
+	thank := r.add(inSoon, "Send thanks", after(done, planner.Delay{}), func(c *planner.Command) { c.Name = ptr("Party") })
+	equal(t, "topic after a finished task", []any{r.task(thank).Topic, r.task(done).Topic, r.task(free).Home}, []any{"Party", "Party", inSoon})
+}
+
+func TestWaitingTasksComeInOrderAcrossLists(t *testing.T) {
+	r := newRig(t, "2027-03-01 09:00")
+	last, middle, first := r.add(inSoon, "Last"), r.add(inEventually, "Middle"), r.add(inSoon, "First")
+	start := r.add(inSoon, "Start")
+	r.on(first, planner.Command{Type: "link", PrereqID: start})
+	r.on(middle, planner.Command{Type: "link", PrereqID: first})
+	r.on(last, planner.Command{Type: "link", PrereqID: middle})
+	r.move(last, inSoon)
+	// Put the last one above the first, as the owner could have left them.
+	r.move(first, inEventually)
+	r.move(first, inSoon)
+	equal(t, "order", ids(r.list(inSoon).Waiting), []string{first, last})
 }
 
 func TestATaskWaitsInEventuallyForWhatIsThere(t *testing.T) {

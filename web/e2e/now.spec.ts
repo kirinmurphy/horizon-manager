@@ -175,6 +175,7 @@ test("short details share the line of their task until there is no room", async 
   expect(wide.topic).toBeLessThanOrEqual(wide.text);
   await horizon.act({ type: "edit", taskId: id, rev: await horizon.rev(id), text: "Buy stamps for all of the letters and the parcels" });
   await wake(page);
+  await expect(card(page, "Next").getByRole("button", { name: "Buy stamps for all of the letters and the parcels", exact: true })).toBeVisible();
   // The topic stays beside the name, and the date goes below it.
   await page.setViewportSize({ width: 520, height: 800 });
   const medium = await bottoms();

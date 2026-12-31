@@ -142,14 +142,16 @@ test("a number that does not match its level, or skips one, fails", () => {
   }
 });
 
-test("the base's version stays right below the new one", () => {
-  changedTo([FIRST], ["0.1.2", "Fix: b."]).fails(/0\.1\.1.* is not right below 0\.1\.2/);
-  changedTo([["0.1.2", "Fix: b."], FIRST], ["0.1.3", "Fix: c."], FIRST).fails(/0\.1\.2.* is not right below 0\.1\.3/);
+test("every version of the base stays below the new one", () => {
+  const second = ["0.1.2", "Fix: b."];
+  changedTo([FIRST], second).fails(/Below 0\.1\.2, .* should have 0\.1\.1,/);
+  changedTo([second, FIRST], ["0.1.3", "Fix: c."], FIRST).fails(/Below 0\.1\.3, .* should have 0\.1\.2, 0\.1\.1,/);
+  changedTo([second, FIRST], ["0.1.3", "Fix: c."], second).fails(/Below 0\.1\.3, .* should have 0\.1\.2, 0\.1\.1,/);
 });
 
 test("1.0.0 is a release, and nothing else is", () => {
   changedTo([["0.7.3", "Fix: a."]], ["1.0.0", "Release: ready."], ["0.7.3", "Fix: a."]).passes(/1\.0\.0 follows 0\.7\.3/);
-  changedTo([FIRST], ["1.0.0", "Release: ready."]).fails(/is not right below 1\.0\.0/);
+  changedTo([FIRST], ["1.0.0", "Release: ready."]).fails(/Below 1\.0\.0, .* should have 0\.1\.1,/);
   changedTo([FIRST], ["1.0.0", "Breaking: b."], FIRST).fails(/only the owner/);
   changedTo([FIRST], ["0.2.0", "Release: b."], FIRST).fails(/only the owner/);
 });

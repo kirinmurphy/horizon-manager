@@ -28,19 +28,22 @@ function check(base) {
   if (changed.length === 0) return "The program did not change, so it needs no new version.";
   if (!git("ls-tree", "--name-only", baseCommit, "--", CHANGES)) return `${version} is the first numbered version.`;
 
-  const baseVersion = readEntries(git("show", `${baseCommit}:${CHANGES}`))[0].version;
+  const baseEntries = readEntries(git("show", `${baseCommit}:${CHANGES}`));
+  const baseVersion = baseEntries[0].version;
   if (version === baseVersion) {
     if (changed.every((file) => file === CHANGES)) return `Only the wording of ${CHANGES} changed.`;
     throw new Failure(`The program changed, but its version is still ${version}. Add an entry to ${CHANGES}. ${RULES}`);
   }
-  checkStep(entries, baseVersion);
+  checkStep(entries, baseEntries);
   return `${version} follows ${baseVersion}.`;
 }
 
-function checkStep([first, second], baseVersion) {
-  if (second?.version !== baseVersion) {
+function checkStep([first, ...older], baseEntries) {
+  const baseVersion = baseEntries[0].version;
+  const numbers = (entries) => entries.map(({ version }) => version).join(", ");
+  if (numbers(older) !== numbers(baseEntries)) {
     throw new Failure(
-      `${baseVersion}, the newest version on the base, is not right below ${first.version} in ${CHANGES}. ` +
+      `Below ${first.version}, ${CHANGES} should have ${numbers(baseEntries)}, as the base has. ` +
         `Keep every entry of the base, also when taking a change back, and add yours above them. ${RULES}`,
     );
   }

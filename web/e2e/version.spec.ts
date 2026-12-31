@@ -78,6 +78,23 @@ test("the footer scrolls clear of the add box on a phone", async ({ horizon, pho
   expect(start?.y).toBeGreaterThanOrEqual((last?.y ?? Infinity) + (last?.height ?? 0));
 });
 
+test("the last task scrolls clear of the add box when the version cannot be loaded", async ({ horizon, phone }) => {
+  await horizon.addNow(...Array.from({ length: 30 }, (_, i) => `Errand ${i + 1}`));
+  const page = await phone();
+  await page.route("**/api/health", (route) => route.abort());
+  await page.reload();
+  const last = page.getByRole("button", { name: "Errand 30", exact: true });
+  await expect(last).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const box = page.getByLabel("Add a task to Next").locator("..");
+  const gap = async () => {
+    const [task, add] = [await last.boundingBox(), await box.boundingBox()];
+    return (add?.y ?? 0) - ((task?.y ?? Infinity) + (task?.height ?? 0));
+  };
+  await expect.poll(gap).toBeGreaterThanOrEqual(0);
+  await expect(footer(page)).toHaveText("");
+});
+
 /** Where the words end, without the space kept free below them. */
 function bottomOfText(element: Element): number {
   const range = document.createRange();

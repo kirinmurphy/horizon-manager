@@ -82,8 +82,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.horizon.plist
 | Stop starting it at login | Stop it, then delete `~/Library/LaunchAgents/local.horizon.plist` |
 | See why it did not start | Read `~/Library/Logs/Horizon.log` |
 
-The end of the page shows which version is running, such as “Version 0.1.1 · December 30”. The date is the day that
-version was merged on GitHub, not the day this copy was updated. A page that was open during an update shows the version
+The end of the page shows which version is running, such as “Version 0.1.1 · December 30”. The date is the day of
+the newest merge on GitHub that it was built from, not the day this copy was updated. A page that was open during an update shows the version
 now running and offers to reload. Versions below 1.0.0 are a beta.
 
 ## Use it every day

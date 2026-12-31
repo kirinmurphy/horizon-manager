@@ -958,7 +958,8 @@ dialog .panel li:last-child {
   background: var(--desk);
 }
 
-/* The end of the page. The space below keeps it clear of the fixed add box. */
+/* The end of the page. The space below keeps it and the list clear of the
+ * fixed add box. */
 .version {
   padding: 0.9rem 1rem calc(5rem + env(safe-area-inset-bottom));
   color: var(--faint);

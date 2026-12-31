@@ -1,11 +1,12 @@
 ---
 id: 6becwqjo
-next_action: Run /plan-promote to check this plan against the current code and make it ready to build
+next_action: Run /plan-execute to build the two urgency levels, topics in Next and the single task panel
 blocked_by: []
 depends_on: []
-related: [t4k9w2zb]
-reviewed_commit:
+related: [t4k9w2zb, p7r4m2qd]
+reviewed_commit: 7258a602ee060205e6cdcc5636ee1f0c1f9881f1
 worktree:
+case_study: skip
 ---
 
 # Two urgency levels, topics in Next, and one compact task panel
@@ -63,6 +64,13 @@ The client repeats the highlight rule so that a row changes while the page is op
 | Enter | Submits single-line fields in a form. In the task's name and note, which are multi-line boxes, it adds a line. The task search, and the question about tasks that wait for a removed one, are not in forms | `web/src/TaskDetails.tsx`, `web/src/pickers.tsx`, `web/src/Questions.tsx` |
 | Escape | The browser asks the dialog to close, and `Dialog` does so. Forms and confirmations opened inside a page or dialog do not react to it themselves | `web/src/Dialog.tsx` |
 
+### Related plans
+
+| Plan | State | What it means here |
+| --- | --- | --- |
+| Plan by priority and topic instead of by day (`t4k9w2zb`) | Completed and in `main` | This plan replaces three of its rules: one highlight, the 12-hour rule, and topics only in Soon and Eventually. The rest stays |
+| Use Horizon from your phone over a private connection (`p7r4m2qd`) | Active, with nothing committed to its branch yet | Neither needs the other. It moves the owner's database to another Mac with the same build on both, so do not merge this plan in the middle of that move. Both edit `README.md`, in different sections |
+
 ## Proposed design
 
 ### Levels
@@ -76,7 +84,9 @@ The client repeats the highlight rule so that a row changes while the page is op
 - Days are counted in the planning time zone. The 12-hour rule goes away: a deadline within 12 hours is always today
   or tomorrow. The “Due in 6h” text stays.
 - Worked-out dates, which Horizon derives from tasks that wait, give no level, as today.
-- Every list sorts Urgent, then Priority, then the rest, each in the owner's order. Topics are always in the rest.
+- What can be started sorts Urgent, then Priority, then the rest, each in the owner's order. Topics are always in the
+  rest. Tasks that Next shows only for their date sort by date within their level, after its own rows. Waiting tasks
+  stay below, in the order they can be done, as today.
 - Each level has its own look, and screen readers hear its name. Color is not the only difference.
 - Existing highlights become Priority.
 - The control in the panel shows the owner's level. When the date gives a higher one, a line beside it says so, such as
@@ -110,11 +120,19 @@ checkbox, the event's name, its date (“Today”, “Tomorrow” or the day) an
   it has no place yet.
 - Its place is for one occurrence. Next year it starts at the end again.
 - Alt+↑ and Alt+↓ move it, as they do a task.
+- It can only be reordered. It cannot be dropped on a tab or a topic, and a task dropped on the middle of its row is not
+  linked to it.
+- When the order changed on another device, moving it asks the same question as moving a task does, and that question
+  lists yearly events by name.
 
 The place is stored as a position and the date it belongs to. An event whose stored date is not its current occurrence
 has no place yet, so nothing has to be written when its notice day arrives. Reordering Next saves the place of
 every row shown there. As with tasks and topics, a new position alone does not change an event's revision, so
-reordering never conflicts with an edit on another device.
+reordering never conflicts with an edit on another device. An event without a place counts for nothing when the service
+looks for the end of the list or makes room in it.
+
+The service sends the events with Next's own rows: their IDs are in its `order`, and the board's separate list of due
+events goes away. What was checked off today is still sent separately, and shown with what was completed.
 
 The questions and held-up tasks above the list stay there: they ask for an answer and are not things to do.
 
@@ -128,6 +146,7 @@ The questions and held-up tasks above the list stay there: they ask for an answe
   `internal/planner/planner.go`), so archiving, restoring and reopening need tests and no new code.
 - A follow-up to a finished task whose archived topic was in Next goes to Soon, as one to a task in Next does today.
   Without this, `create` in `internal/planner/actions.go` would refuse a follow-up that has to wait.
+- The topic menu offers the two lists the topic is not in.
 - A new topic made while moving or linking a task goes where it goes today, except that one made from a task whose topic
   is in Next goes to Soon. A task shown in Next stays there.
 
@@ -168,7 +187,8 @@ Pressing a task opens the panel. The ⋯ button on task rows goes away, and `m` 
   before others, or the line that creates the topic when nothing matches. The current place is left out. “Take out of Next” and “Keep it in Next” appear only when they apply, and so
   does the reason a waiting task cannot go in Next.
 - **Up and down** appear when the panel was opened from a list where the task has an order.
-- **Remove** stays with the actions, because the Archive can restore the task. It closes the panel.
+- **Remove** stays with the actions, because the Archive can restore the task. It closes the panel, unless something typed
+  is not saved. The panel then says that restoring the task lets the owner save it, as the expanded view does today.
 - Moving closes the panel, as it closes the menu today, unless something typed is not saved. Changing the level and
   reordering keep it open. None of them loses what is typed.
 - The three link buttons open their forms in place, with the same choices as now.
@@ -181,10 +201,10 @@ Pressing a task opens the panel. The ⋯ button on task rows goes away, and `m` 
 | In | Enter | Escape |
 | --- | --- | --- |
 | Any single-line field | Submits its form | Closes the popup it is in |
-| A task's name | Saves. Line breaks pasted into it become spaces | Closes the panel |
+| A task's name | Saves, or does nothing when nothing changed. Line breaks pasted into it become spaces | Closes the panel |
 | A note | Saves. Shift+Enter adds a line. On a touch screen Enter adds a line, because phone keyboards have no Shift+Enter | Closes the panel |
 | The Move list | Takes the chosen line. Does nothing when none is chosen | Closes only the list |
-| The task search | Picks the first match | Closes only the search. Inside the question about tasks that wait for a removed one, that question stays open and is not submitted |
+| The task search | Picks the first match, once something is typed | Closes only the search. Inside the question about tasks that wait for a removed one, that question stays open and is not submitted |
 | A choice among radio buttons | Submits its form | Closes the popup it is in |
 | A select box or a button | What the browser does | What the browser does, then the popup it is in |
 | A form opened in place | Submits it | Closes only that |
@@ -193,7 +213,8 @@ Pressing a task opens the panel. The ⋯ button on task rows goes away, and `m` 
 - Escape closes one layer at a time, innermost first. It does the same as that layer's close or cancel button, so what
   was typed and not saved is dropped as it is today.
 - Enter that finishes a word in an input method, such as for Japanese, does not submit.
-- During a drag, Escape still ends only the drag.
+- During a drag, Escape still ends only the drag. A layer inside a dialog does what the drag does in
+  `web/src/useDrag.ts`: it handles the key itself and stops the browser from also closing the dialog.
 
 ### What is stored
 
@@ -204,9 +225,9 @@ One schema step, appended to `migrations` in `internal/store/schema.go`:
 | `tasks` | `circled` (0 or 1) becomes `level` (0 none, 1 Priority, 2 Urgent). The values carry over |
 | `annual` | Adds `now_position` and `placed_for`, both empty at first |
 
-Topics need no change: their list is stored as text. In the API, `circled` becomes `level`. In the export, `Circled` becomes `Level`, and
+Topics need no change: their list is stored as text. In the API, `circled` becomes `level`, with the same three numbers, and the service refuses any other. In the export, `Circled` becomes `Level`, and
 the format is named `horizon-v3`. A page left
-open during the update has its highlight requests refused rather than misread, and the page already offers to reload.
+open during the update has its highlight requests refused rather than misread, because the service refuses fields it does not know, and the page already offers to reload.
 History keeps its old entries. Old and new ones read “Changed the highlight” instead of “Changed marks”.
 
 ### Decisions
@@ -230,20 +251,27 @@ One pull request, with at least one commit for each of three steps, in this orde
 ### 1. Levels and yearly events
 
 - [ ] Add a store test that converts highlighted tasks and yearly events from the current schema, and see it fail.
+- [ ] Make `TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic` in `internal/store/convert_test.go` start from a database
+      of the version before the step it tests. It now marks a current database as one version old, which works only while
+      that step is the last.
 - [ ] Add the schema step, and load, save and export the new fields. Leave an event's position out of what changes its
       revision.
 - [ ] Replace `Circled` with the level in the planner, commands, API and `internal/legacy/import.go`. An imported
       high-priority task becomes Priority.
 - [ ] Work out the shown level from the owner's level and the date, in Go and in `web/src/labels.ts`, and sort by it.
       Give both the same table of cases.
-- [ ] Include yearly events in the rows, order and list revision of Next, and in reordering.
+- [ ] Include yearly events in the rows, order and list revision of Next, and in reordering, with a command of their own
+      as topics have. A yearly event is a third kind of `row` in `internal/planner/order.go` and of `Row` in
+      `web/src/order.ts`. Everything that now takes a row that is not a task for a topic has to know it: `useDrag.ts`,
+      the dragged copy in `App.tsx`, and `CurrentOrder` and the choice of question in `Questions.tsx`.
 - [ ] Apply the drag rule in `web/src/order.ts`, and refuse in the service a level that does not fit.
 - [ ] Show both levels, and yearly events as rows with a popup to edit them. Remove `CheckedItem` and the block above
       the list.
 
 ### 2. Topics in Next and the Add row
 
-- [ ] Allow Next as a topic's list, and keep new topics made from a task out of Next. Make
+- [ ] Allow Next as a topic's list, in the service and in the client's `TopicList` type. Keep new topics made from a task
+      out of Next: `listFor` gives Soon when the task's topic is in Next. Make
       `followUpHome` give Soon for an archived topic that was in Next. Test every way a task falls back to
       its topic's list: archiving, restoring, reopening and adding a follow-up.
 - [ ] Offer Next in the topic menu, and accept a topic dropped on the Next tab.
@@ -252,7 +280,14 @@ One pull request, with at least one commit for each of three steps, in this orde
 
 ### 3. Task panel, Enter and Escape
 
-- [ ] Build the panel in place of `TaskMenu` and `TaskDetails`, and point every way of opening either at it.
+- [ ] Build the panel in place of `TaskMenu` and `TaskDetails`, and point every way of opening either at it. Give it the
+      list it was opened from, kept up to date as `CurrentTaskMenu` in `App.tsx` does, for Up and Down. Keep what others
+      use from those files: `LinkForm`, which dropping a task on another opens, and `Confirm`, which the Archive, Settings
+      and Annually use.
+- [ ] Count every form opened in the panel as unsaved while it holds something typed, as `web/src/openDrafts.ts` does for
+      waits, so that moving and removing know when to keep the panel open.
+- [ ] Point the browser tests' shared `menu` helper in `web/e2e/horizon.ts` at the panel. Many tests reach a task's
+      actions through it.
 - [ ] Build the Move list, usable by keyboard and by touch.
 - [ ] Remove the ⋯ button from task rows, and the menu steps and styles that nothing uses any more.
 - [ ] Submit the task search and the question about waiting tasks with Enter. The search appears inside that question, and
@@ -266,7 +301,7 @@ uses to reach every task action goes away. `AGENTS.md` has the rule, and the own
 
 | Document | Update |
 | --- | --- |
-| `README.md`, “Use it every day” | The table of actions no longer mentions a task's ⋯ menu. New text for levels, yearly events in Next, topics in Next, the panel, and Enter and Escape. The 12-hour rule goes |
+| `README.md`, “Use it every day” | The table of actions no longer mentions a task's ⋯ menu. New text for levels, yearly events in Next, topics in Next, the panel, and Enter and Escape. The 12-hour rule goes. The paragraphs on topics and waiting also mention a task's ⋯ menu |
 | `internal/version/CHANGES.md` | One entry |
 
 ## Validation
@@ -274,13 +309,14 @@ uses to reach every task action goes away. `AGENTS.md` has the rule, and the own
 | Behavior | Check |
 | --- | --- |
 | Highlights and yearly events survive the update, and a backup is made first | `internal/store/convert_test.go`, `internal/store/recovery_test.go` |
-| Levels by date, including midnight in the planning time zone and February 29 | Table tests in `internal/planner` and `web/src/labels.test.ts` |
-| Dragging between levels, including each row of the table above | `web/src/order.test.ts` |
+| Levels by date, including a deadline less than 12 hours away but tomorrow, midnight in the planning time zone and February 29 | Table tests in `internal/planner` and `web/src/labels.test.ts` |
+| Dragging between levels, including each row of the table above | `web/src/order.test.ts`. The service's refusal of a level that does not fit: `internal/store/lists_test.go` |
 | An event starts last, can be moved, keeps its place until its day ends, and starts last again next year | `internal/store/annual_test.go` |
+| Moving an event does not change its revision, and moving it in an order that changed elsewhere asks first | `internal/store/annual_test.go`, `web/e2e/two-devices.spec.ts` |
 | Pressing an event's name does not complete it. Its checkbox does | `web/e2e/now.spec.ts` |
 | Topics in Next: create, move, drag, archive and keep tasks, with one that waits | `internal/store/lists_test.go`, `web/e2e/topics.spec.ts` |
 | Every action of today's ⋯ menu and expanded view works from the panel, by phone and by keyboard | `web/e2e/planning.spec.ts`, `web/e2e/quick-use.spec.ts` |
-| Typed text survives a move, level change or reorder in the panel | `web/e2e/late-answers.spec.ts` |
+| Typed text survives a move, removal, level change or reorder in the panel, and can still be saved after a level change | `web/e2e/late-answers.spec.ts` |
 | Enter and Escape, for each row of their table | `web/e2e/quick-use.spec.ts` |
 
 Run `scripts/check.sh` once before opening the pull request, because stored data changes, and `node scripts/check-version.mjs`.
@@ -292,6 +328,7 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 | --- | --- |
 | An older version refuses the converted database, so going back needs a restore | Horizon makes a backup before converting. Test the conversion from the current schema |
 | The Go and browser rules for levels drift apart, so a row jumps after a refresh | Both are tested with the same cases |
+| An older conversion step breaks because of the renamed column | Released steps name their own columns and run before the new one. The conversion tests cover them |
 | Removing ⋯ hides an action the owner relies on | The checks cover every action the old menu had |
 | The panel is too tall on a phone | Look at it at 375 pixels wide. Links and history take one line each when there is nothing in them |
 

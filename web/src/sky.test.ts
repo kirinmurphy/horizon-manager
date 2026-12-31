@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { contrast, mix, skyAt, skyFor, sunHeight } from "./sky.ts";
+import { FORMER_NAMES, ZONE_PLACES } from "./zonePlaces.ts";
 
 const NEW_YORK = "America/New_York";
 const MINUTE = 60_000;
@@ -33,6 +34,22 @@ test.each([
   const at = Date.UTC(2027, 2, 3, noon);
   expect(skyAt(at, zone).sunUp).toBe(1);
   expect(skyAt(at + 720 * MINUTE, zone).moonUp).toBe(1);
+});
+
+test("every zone that Settings offers has a place", () => {
+  const unplaced = Intl.supportedValuesOf("timeZone").filter((zone) => !ZONE_PLACES[FORMER_NAMES[zone] ?? zone]);
+  expect(unplaced.filter((zone) => zone !== "UTC")).toEqual([]);
+});
+
+test("a former name has the sky of its city", () => {
+  // Before sunrise in its winter, when the sun is already high at 40 degrees north.
+  const at = Date.parse("2027-06-21T10:00:00Z");
+  expect(skyAt(at, "America/Buenos_Aires")).toEqual(skyAt(at, "America/Argentina/Buenos_Aires"));
+  expect(skyAt(at, "America/Buenos_Aires").sunUp).toBe(0);
+});
+
+test("a zone that the browser does not know still has a sky", () => {
+  expect(skyAt(Date.UTC(2027, 2, 3, 12), "Factory").sunUp).toBe(1);
 });
 
 test.each([NEW_YORK, "Asia/Singapore"])("the sky of %s never jumps", (zone) => {

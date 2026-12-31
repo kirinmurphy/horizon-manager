@@ -1,4 +1,4 @@
-import { ZONE_PLACES } from "./zonePlaces.ts";
+import { FORMER_NAMES, ZONE_PLACES } from "./zonePlaces.ts";
 
 export type Color = readonly [red: number, green: number, blue: number];
 
@@ -92,14 +92,20 @@ export function mix(from: Color, to: Color, share: number): Color {
   return [part(0), part(1), part(2)];
 }
 
-/** A zone without a place of its own, such as UTC or an old name, gets the middle
- * latitudes and the longitude that its standard time is made for. */
+/** A zone without a known place, such as UTC, gets the middle latitudes and the
+ * longitude that its standard time is made for. */
 function placeOf(zone: string, now: number): readonly [latitude: number, longitude: number] {
-  const place = ZONE_PLACES[zone];
+  const place = ZONE_PLACES[FORMER_NAMES[zone] ?? zone];
   if (place) return place;
   const year = new Date(now).getUTCFullYear();
-  const standard = Math.min(...[0, 6].map((month) => hoursAhead(zone, Date.UTC(year, month, 1))));
-  return [40, standard * 15];
+  try {
+    const standard = Math.min(...[0, 6].map((month) => hoursAhead(zone, Date.UTC(year, month, 1))));
+    return [40, standard * 15];
+  } catch (error) {
+    // The service accepts some zones that browsers do not know, such as Factory.
+    if (error instanceof RangeError) return [40, 0];
+    throw error;
+  }
 }
 
 function hoursAhead(zone: string, at: number): number {

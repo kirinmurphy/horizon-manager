@@ -280,3 +280,7 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] Pausing and resuming did not repeat why updates had stopped, so a warning about later edits could be cleared unseen — both now print it, with a test
 - [x] The updater ignored an SSH key set up for its own clone — it now uses that key, with a test
 - [x] Pausing during an update that then went back did not say so — it now reads the reason after waiting, with a test
+- [x] The move required identical build commits, which two identical programs need not have — it now requires the same or a newer one, with a command that checks it
+- [x] The guide named a backup file name, counts and contacts that the app does not show — it now uses the two pages that show them
+- [x] The phone shared its access rule with the laptop, so it could not be withdrawn alone — it has its own
+- [x] Two passages disagreed on what turning on HTTPS makes public — corrected

@@ -84,8 +84,8 @@ The client repeats the highlight rule so that a row changes while the page is op
 - Days are counted in the planning time zone. The 12-hour rule goes away: a deadline within 12 hours is always today
   or tomorrow. The “Due in 6h” text stays.
 - Worked-out dates, which Horizon derives from tasks that wait, give no level, as today.
-- What can be started sorts Urgent, then Priority, then the rest, each in the owner's order. Topics are always in the
-  rest. Tasks that Next shows only for their date sort by date within their level, after its own rows. Waiting tasks
+- What can be started sorts Urgent, then Priority, then the rest, each in the owner's order. A topic goes wherever the
+  owner puts it, also above Urgent tasks. A new one starts in the rest. Tasks that Next shows only for their date sort by date within their level, after its own rows. Waiting tasks
   stay below, in the order they can be done, as today.
 - Each level has its own look, and screen readers hear its name. Color is not the only difference.
 - Existing highlights become Priority.
@@ -191,7 +191,8 @@ Pressing a task opens the panel. The ⋯ button on task rows goes away, and `m` 
   is not saved. The panel then says that restoring the task lets the owner save it, as the expanded view does today.
 - Moving closes the panel, as it closes the menu today, unless something typed is not saved. Changing the level and
   reordering keep it open. None of them loses what is typed.
-- The three link buttons open their forms in place, with the same choices as now.
+- The three link buttons open their forms as popups over the task, with the same choices as now. Each is saved or
+  cancelled before the owner goes on.
 - **History and permanent changes** is closed at first. Open, it holds the history, “Clear this history…” and “Delete
   permanently…”, which still ask first.
 - A completed task shows Reopen as its action, and a removed one Restore. A waiting task shows everything.
@@ -225,7 +226,8 @@ One schema step, appended to `migrations` in `internal/store/schema.go`:
 | `tasks` | `circled` (0 or 1) becomes `level` (0 none, 1 Priority, 2 Urgent). The values carry over |
 | `annual` | Adds `now_position` and `placed_for`, both empty at first |
 
-Topics need no change: their list is stored as text. In the API, `circled` becomes `level`, with the same three numbers, and the service refuses any other. In the export, `Circled` becomes `Level`, and
+`topics` gains `level`, 0 at first, in the same step. It only places a topic among the levels, and is never shown. A
+topic's list is stored as text, so Next needs no change. In the API, `circled` becomes `level`, with the same three numbers, and the service refuses any other. In the export, `Circled` becomes `Level`, and
 the format is named `horizon-v3`. A page left
 open during the update has its highlight requests refused rather than misread, because the service refuses fields it does not know, and the page already offers to reload.
 History keeps its old entries. Old and new ones read “Changed the highlight” instead of “Changed marks”.
@@ -341,7 +343,6 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 | Alt+arrows, and Up and Down, stay within a level. Only dragging changes it | Let a step cross levels | A single key press should not change a level unseen |
 | An Urgent row has a “!” and a wider bar as well as its color. Priority has its own color and a thinner bar | Color alone | Levels must not depend on color |
 | Submitting a link form in the panel closes only the form; the new link then shows in the panel | Close the panel, as the menu did | The owner sees the result, and nothing else typed there is lost |
-| Several forms can be open in the panel at once | One at a time | Opening another drops nothing typed |
 | Topic names are compared without regard to capitals when offering to create one | Exact capitals | “garden” beside “Garden” is a mistake more often than a wish |
 | Text in the Move field and in the task search does not count as unsaved | Count it | It is a search, not something to save |
 | On touch screens the Move field does not take the focus by itself | Focus it everywhere | The keyboard would cover the places |
@@ -356,12 +357,21 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 | **User decision, during implementation.** Linked tasks are ordinary task rows with Unlink at their end. Below them are three links, one per line at the right: “Add a follow up task”, “Add a task to do first” and “Link to a task to do first” | The names in the design: “+ Follow-up”, “+ Do first” and “+ Wait for…” | The owner asked for it: the short names were ambiguous |
 | The rows in “Waits for” are ordinary ones too, not only those in “Waiting for this”. The wait after one, and what changes it, go below its row | Change only “Waiting for this” | Two kinds of rows in one section would look like a mistake |
 | A task that waits for the open one has a dashed checkbox that cannot be checked, as in every list | Let it be checked there | It cannot be done before the task it waits for |
+| **User decision, during implementation.** Topics can be put above tasks of any level. One put at the very top stays there, even above what becomes Urgent later | Topics always below the levels, as first designed | The owner asked for it. A topic stores a level that only places it, in the schema step this plan already adds |
+| A topic cannot be dropped between two tasks of one level that Next shows only for their date | Give those tasks a stored place in Next | They have no order of their own there. Move up and Move down step over them |
+| A task dropped just under such a task of its own level lands just above that group | Refuse the drop | It is the nearest place there is, and no other row moves |
+| **User decision, during implementation.** The plus of an empty topic is white and smaller. In light mode it has the text's color | The green, larger plus first built | The owner asked for it. White does not show on a light background |
+| **User decision, during implementation.** The three link forms are popups, and their links stand closer together. This replaces forms opened in the panel, several at once | Forms opened in place | The owner asked for it: finish or cancel one before going on. The form for a wait that already exists stays in place, because the owner named only those three |
+| **User decision, during implementation.** What a wait means is behind an info icon to the right of its fields | Text always shown | The owner asked for it. It shows on pointing, on a tap and with the keyboard |
+| **User decision, during implementation.** More space between a label and its field, in every form | The space first built | The owner asked for it |
+| **User decision, during implementation.** Every badge that names a list or a topic leads there. An archived topic's badge stays text | Only topic badges | The owner's words were “wherever there is a badge for another view … we should do it”. This reading was told to the owner |
 
 ## Not tested
 
 - [ ] The panel on a real iPhone. Open a task, press Move and check that the places show without the keyboard. Type a
       name for a new topic and press the keyboard's button to create it. In a note, Return adds a line. In a task's name,
-      it saves. Expected: each does so, and no keyboard covers what is being chosen. Needs a person: a physical device.
+      it saves. In “Add a follow up task”, tap the info icon beside the wait: its explanation shows. Expected: each does so,
+      and no keyboard covers what is being chosen. Needs a person: a physical device.
 
 ## Post-merge checks
 
@@ -378,6 +388,13 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 
 - [x] Typing the task's own list under Move, then Enter, made a topic of that name — fixed (bd95010)
 - [x] A waiting task told to go to “Next” under Move chose a topic whose name holds “Next” instead — fixed (51496b7)
+- [x] The links of a removed task did not show what it waited for — fixed (b2fbad7)
+- [x] Opening a task showed its links late, and moved what was below them — fixed (b2fbad7)
+- [x] A topic could not be put above a task that Next shows only for its date — fixed (27902d4)
+- [x] Undo put a topic that was last of its level in another place — fixed (27902d4)
+- [x] A topic put last in a list of topics could be pinned to the top — fixed (27902d4)
+- [x] A task dropped below a topic could lift that topic above tasks shown only for their date — fixed (0a474da)
+- [x] On a phone, the explanation of a wait was cut off in “Add a wait” — fixed (0a474da)
 
 ### Verification
 
@@ -387,3 +404,10 @@ Test by hand only on another port with made-up data: port 8790 serves the owner'
 - Pass 2 at bd95010 (fresh-context subagent): no blocking finding, one actionable. Its two notes were fixed too, in 51496b7
 - CI passed at bd95010
 - At 6578297, with the owner's changes: 189 browser tests and 94 client unit tests passed locally
+- Pass 3 at 6578297 (fresh-context subagent): no blocking finding, two actionable, fixed in b2fbad7
+- CI passed at 6578297 and 2a53c7b
+- Pass 4 at 2a53c7b (fresh-context subagent): one blocking finding and two actionable, fixed in 27902d4
+- CI passed at 27902d4. A pass started there was stopped before it reported, because the owner's next changes replaced the code it was reading
+- Pass 5 at 0edf6ec (fresh-context subagent), over everything since 2a53c7b: no blocking finding, two actionable, fixed in 0a474da. In 84 random walks through the service, every Undo of a topic's move or archiving restored the order
+- CI passed at 0edf6ec
+- At 0a474da: 198 browser tests and 97 client unit tests passed locally

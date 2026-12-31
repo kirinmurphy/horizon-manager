@@ -1,6 +1,6 @@
 ---
 id: p7r4m2qd
-next_action: Confirm the always-on laptop’s operating system and whether updates should be automatic or manual, then run /plan-promote to finish the setup plan.
+next_action: Run /plan-promote to verify the always-on Mac setup and automatic update proposal against the latest merged Horizon before implementation.
 blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
 related: [xk8h19n5, 7j678juq]
@@ -13,14 +13,14 @@ case_study: write
 
 ## Summary
 
-The owner wants to put the everyday Mac to sleep and still reach the same planner from a phone or another laptop. Move the existing planner to the separate always-on laptop. Every device signed in as the owner on the existing Tailscale network opens one private HTTPS address.
+The owner wants to put the everyday Mac to sleep and still reach the same planner from a phone or another laptop. Move the existing planner to the separate always-on Mac laptop. Every device signed in as the owner on the existing Tailscale network opens one private HTTPS address.
 
 ## Goals
 
 - Preserve tasks, topics, links, yearly dates, contacts, settings and history. Keep one live database and a recoverable copy on another disk.
 - Open Horizon from the iPhone Home Screen over cellular and from laptops at home or away, with no separate Horizon login.
 - Prove that other remote identities cannot reach the page or API and that the owner can work one-handed on a real iPhone.
-- Keep the service running through ordinary restarts and updates, independently of the everyday Mac.
+- Resume service after login on the host Mac and install merged updates automatically with backups and rollback, even when the everyday Mac is off.
 
 ## Scope
 
@@ -58,7 +58,7 @@ Horizon grants full read and write access to every caller, including local proce
 
 All devices using the owner's Tailscale identity qualify, including future sign-ins. A lost or forgotten device is a reason to revoke it promptly. A device with a [tag identity](https://tailscale.com/docs/features/tags) does not inherit the owner's access. Signing into the same home Wi-Fi confers no access.
 
-The host OS determines how Horizon starts. On macOS the documented login item and [Tailscale client](https://tailscale.com/docs/how-to/run-unattended) need a login after reboot. On Linux verify the service starts at boot with a private data path and a dedicated unprivileged account. For Windows, establish a supported runtime first. The current directory lock uses Unix file locking.
+Use the README's `local.horizon` login item on the always-on Mac. Set its explicit private data directory and `HORIZON_V1_HOSTS` together, preserving other settings. The [Tailscale client](https://tailscale.com/docs/how-to/run-unattended) and Horizon run in the user's login session. After a reboot the owner must log in on the host. Test with the screen locked and the Mac awake. Do not enable automatic login.
 
 ### Private setup
 
@@ -118,25 +118,38 @@ Repeat the access checks, replace old localhost bookmarks and installed shortcut
 | Laptop or network unavailable | Reconnect and retry manually. Keep drafts open. Closing loses unconfirmed changes. Never start a second planner to work around an outage. |
 | Laptop disk fails | Recover the latest verified off-host snapshot to a new directory and report the gap since that snapshot. Local backups expire after 30 days. Separately retained copies can still contain deleted records. |
 
-### Keeping the laptop current
+### Automatic updates on the always-on Mac
 
-Do not rely on closing a change on the everyday Mac to update another machine. The updater runs where the command is executed. Resolve the delivery method before implementation. Preserve backup before replacement, recovery of both the previous program and compatible data, and health and record checks after restart.
+The owner wants merged fixes to reach the planner without having to install them. The existing post-merge command updates only the machine where it runs. Once the everyday Mac's login item is retired, closing a change there will skip the local installation.
 
-## Open questions
+**Proposed trigger for promotion review.** Give the host its own scheduled macOS login item, separate from Horizon. Check for changes at login and every 15 minutes while awake. This changes the timing from a local update at close to a host check after merge. The owner chose automatic updates with backups and rollback. Review the timing before promotion because a merge can reach the laptop before a change is formally closed.
 
-| Choice | Recommendation | Alternative |
-| --- | --- | --- |
-| Which operating system runs on the always-on laptop? | Match service startup, reboot tests and recovery to the installed OS. | A different OS may require a new service definition and update integration. |
-| Should the laptop update automatically? | Preserve automatic updates with tested rollback on the laptop. | Manual updates avoid new automation but leave the owner responsible for installing each fix. |
+```mermaid
+flowchart LR
+  A[Host update job] -->|Checks merged main with read-only access| G[GitHub]
+  A -->|Prepares verified source in| C[Dedicated host clone]
+  C -->|Supplies merged code to| U[Existing updater]
+  U -->|Backs up and updates| H[Installed Horizon]
+  P[Phones and laptops] -->|Reach the same host through Tailscale Serve| H
+```
+
+| Responsibility | Required behavior |
+| --- | --- |
+| Host setup | Use a separate primary clone on the host reserved for updates, outside the data directory. Verify the intended origin, noninteractive read access, Git, Go, Node and npm under the login item's environment. Keep credentials out of the job definition and logs. No incoming deployment port or remote shell is required. |
+| Scheduled command | Add a small Node command under `scripts/` with a read-only `--check` mode. Serialize runs including source refresh. Require a clean dedicated clone on main, the expected repository and a running installation. Fetch only the intended main and advance only by fast-forward. Stop if the histories diverge, the fetch fails, the login item is missing or the path is unexpected. The read-only check compares the remote revision without advancing the clone. Never reset local changes or touch the everyday checkout. |
+| Existing installer | Run `node scripts/update-installed.mjs` from that synchronized clone. Keep its lock, unchanged-program skip, clean build check, pre-update backup, stopped database copy, restart, health and record checks and recovery of the prior executable and compatible data. Keep the same host name, port and data location across updates. Leave `.roborepo/post-merge.json` usable for local installations. |
+| Failures | A network or build failure leaves the running copy alone. Try again at the next check when safe. Honor recorded failures and interrupted updates. Never schedule `--retry` or `--clear-interrupted`. Give the owner a private status log and instructions for checking the installed revision, pausing the job, reviewing kept copies, recovering and resuming. |
+| Recovery limits | Keep the update job paused throughout the move or a manual recovery. If an upgrade rolls back to older data, protect the failed copy and reconcile any later writes before discarding it. Refresh open pages after resolving unsaved edits. |
 
 ## Implementation plan
 
-- [ ] Recheck the merged revision, installed source and priority-list conversion record. Confirm the host OS, login behavior, power settings, storage, trusted users, toolchain and existing Tailscale account. Resolve connectivity before making network changes.
+- [ ] Recheck the merged revision, installed source and priority-list conversion record. Confirm the host Mac's login behavior, power settings, storage, trusted users, toolchain and existing Tailscale account. Resolve connectivity before making network changes.
 - [ ] Revise the README and prepare host setup and update steps. Keep the service and updater separate. Use the existing build and restore paths. Supply an owner checklist with a stop condition for each failed check.
+- [ ] Add the scheduled command and an opt-in macOS login item template with install, pause and removal instructions. Keep the existing installer responsible for swaps and recovery. Add adjacent Node tests for the schedule's command using disposable clones and a test login item.
 - [ ] Rehearse setup, restart, update, backup, transfer, restore and rollback in isolated directories with fictional data. Prove a failed restore cannot start an empty planner. Fix reproducible faults with a failing regression test first.
 - [ ] Guide the owner through the private setup with fictional tasks. Verify access and perform the walkthrough below. Stop the trial route and service. Resolve and retest any real iPhone issues.
 - [ ] Prepare the final move and recovery instructions. Keep trial files separate from real data. Record only build identifiers and sanitized results.
-- [ ] Exercise the chosen update path in an isolated installation. Confirm that a repeated update does nothing and a failed upgrade restores both the working program and its data.
+- [ ] Test automatic updates in an isolated installation with the everyday Mac offline. Confirm that a repeated update does nothing and a failed upgrade restores both the working program and its data.
 
 ## Validation
 
@@ -151,7 +164,16 @@ Use the merged priority-list interface. Rehearse the documented commands with th
 | Inspect Serve and Funnel, then try fresh requests for `/` and `/api/health` | Only the intended loopback target is shared privately. No public route to Horizon. Owner gets the app and a health response naming Horizon. A 421 means check the configured DNS name. |
 | Repeat from a disallowed identity and over cellular with Tailscale off | Neither endpoint loads. A Horizon error response still means the network let the request through. If no second identity exists, record the missing live check separately and verify a denied source in policy tests. |
 | Connect over cellular, use Safari's Add to Home Screen and launch from the icon | Opens standalone without another login. The same URL works on another laptop and on the everyday Mac as a client. Direct remote access to 8790 fails. |
-| Put the everyday Mac to sleep. Restart the host under the documented conditions | Phone still works without the Mac. After host restart, the same private address and saved data return without starting Horizon by hand. |
+| Put the everyday Mac to sleep. Restart the host, log in and lock its screen | Phone still works without the Mac. After host restart, the same private address and saved data return without starting Horizon by hand. |
+
+### Update checks
+
+Run the new command's Node tests. For the installer run `node --test scripts/update-installed.test.mjs`. On a Mac use `HORIZON_TEST_REAL_LAUNCHD=1 node --test scripts/update-installed.test.mjs` for the existing real login-item tests. Exercise the proposed scheduler separately with a temporary label, test origin, unused port and fictional planner. No test may target the real installation.
+
+- A new merged program reaches the test host on its next check. Its build revision matches, a backup exists, the same address works, and tasks and history survive. A second check and a documentation-only change leave the process alone.
+- A dry run changes nothing. Offline, wrong-origin, dirty, divergent, missing-install and concurrent runs leave the planner and local edits intact. Recovery from a missed check requires no action once connectivity returns.
+- A failed backup prevents replacement. A broken upgrade brings back the previous program and compatible database. Later checks respect a recorded failure or interruption. Stopping the scheduler leaves the planner running.
+- If adding tests to `scripts/check.sh` or changing CI orchestration, run `scripts/check.sh` once in full before delivery.
 
 ### One-handed walkthrough
 
@@ -168,8 +190,9 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 ## Post-merge checks
 
 - [ ] Follow the move procedure using the merged setup. Verify the real planner, make an ordinary edit from the phone and see it on the laptop. Confirm the old Mac's login item stays inactive after login. Needs the merge: this switches the live installation to the merged setup. Needs a person: only the owner moves and recognizes real data and controls those devices.
-- [ ] With the everyday Mac asleep, repeat the access matrix over cellular, restart the host, reconnect and confirm the latest edit. Use the Home Screen app for a day. Expect quick one-handed adding, completing and reordering with readable text. Needs the merge: this exercises the permanent service and address after the live move. Needs a person: it requires a physical phone and daily-use judgment.
+- [ ] With the everyday Mac asleep, repeat the access matrix over cellular, restart the host, log in, reconnect and confirm the latest edit. Use the Home Screen app for a day. Expect quick one-handed adding, completing and reordering with readable text. Needs the merge: this exercises the permanent service and address after the live move. Needs a person: it requires a physical phone and daily-use judgment.
 - [ ] Make a backup on the live host, copy it to private storage on another disk, and recover it into an isolated directory on a different port. Verify the latest edit and its history. Needs the merge: only the deployed host can produce this first live backup. Needs a person: the owner handles private data and the recovery destination.
+- [ ] Enable the scheduled job on the host after verification. With the everyday Mac asleep, inspect the next scheduled result and compare the installed revision using `go version -m ~/.local/bin/horizon` with the expected program. An unchanged program should skip the restart. Verify the private address still works. Needs the merge: the permanent job runs the merged command against the live host. Needs a person: the owner controls the host session and physical devices.
 
 ## Documentation impact
 
@@ -180,7 +203,7 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 | Run Horizon v1 and Start it at login | Distinguish the host from clients. Give exact startup, sleep, restart, update and retirement steps. Preserve existing settings when adding the host name. |
 | Reach it from your phone and Privacy | Replace the per-device example for this setup with a fictional owner grant, tests and rollback. Cover sign-in recovery, certificate disclosure, lost devices, direct access, Funnel checks and replacing localhost shortcuts. |
 | Use it every day and Back up and recover | Explain connection failures, refreshing, transfer, verification, off-host retention, recovery and switching back after edits. |
-| Develop v1 | Document any added commands and tests for the host. |
+| Develop v1 | Document the host update command, dry run, schedule, prerequisites, recovery, tests and how local post-merge updates differ. |
 
 ## Related plans
 
@@ -197,3 +220,4 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - The owner split phone access out of v1 on 2026-12-29. The original plan assumed the everyday Mac would host the app.
 - The owner chose the separate always-on laptop over the VPS, moving the existing planner and retiring the old service after verification.
 - The owner chose all devices signed in as them over selecting individual devices. Review the whole account before sharing, including devices that have not been used recently.
+- The owner confirmed the always-on laptop is also a Mac and chose to keep automatic updates with backups and rollback. The host-side check is the proposed way to deliver those updates independently of the everyday Mac.

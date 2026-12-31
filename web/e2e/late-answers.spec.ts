@@ -630,6 +630,24 @@ test("saving a task keeps a new date for its wait that is not saved yet", async 
   await expect(page.getByRole("dialog", { name: "Changed on another device" })).toHaveCount(0);
 });
 
+test("a new date for a wait stays as its task is removed, and can be saved once it is back", async ({ horizon, desktop }) => {
+  const bravo = await runningWait(horizon);
+  const page = await desktop();
+  await tab(page, "Soon").click();
+  const dialog = await panel(page, "Bravo");
+  await dialog.getByRole("button", { name: "More time for “Alpha”" }).click();
+  await dialog.getByLabel("Ask again on").fill("2027-04-20");
+  await dialog.getByRole("button", { name: "Delete Task" }).click();
+  await expect(dialog.getByRole("button", { name: "Restore" })).toBeVisible();
+  await expect(dialog.getByLabel("Ask again on")).toHaveValue("2027-04-20");
+  await expect(dialog.getByRole("button", { name: "Save date" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Restore" }).click();
+  await expect(dialog.getByRole("button", { name: "Delete Task" })).toBeVisible();
+  await expect(dialog.getByLabel("Ask again on")).toHaveValue("2027-04-20");
+  await dialog.getByRole("button", { name: "Save date" }).click();
+  await expect.poll(async () => (await horizon.task(bravo)).task.blockers?.[0]?.asksAt).toContain("2027-04-20");
+});
+
 test("a new date for a wait is not saved over one from another device", async ({ horizon, desktop }) => {
   const bravo = await runningWait(horizon);
   const linkId = (await horizon.task(bravo)).task.blockers?.[0]?.linkId;

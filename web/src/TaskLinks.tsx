@@ -12,7 +12,7 @@ import { TaskRow } from "./TaskRow.tsx";
 import { usePlanner } from "./usePlanner.ts";
 import { useSubmit } from "./useSubmit.ts";
 import { useTaskActions } from "./useTaskActions.ts";
-import { WaitAnswer } from "./WaitAnswer.tsx";
+import { useAskAgain, WaitAnswer } from "./WaitAnswer.tsx";
 
 interface FormProps {
   task: Task;
@@ -102,6 +102,8 @@ function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blo
   // The draft keeps the version of the task it started from, so that a newer one is
   // never overwritten unseen.
   const [delay, setDelay] = useState<{ base: Task; value: Delay } | null>(null);
+  // Removing the task replaces the row that this is typed in.
+  const askAgain = useAskAgain();
   const active = isActive(task);
   const savedDelay = blocker.delay ?? NO_DELAY;
   // A draft counts only when it says something else than what is saved.
@@ -127,7 +129,7 @@ function Ahead({ task, blocker, prereq, openDrafts }: { task: Task; blocker: Blo
         )}
       </p>
       {blocker.asksAt && (
-        <WaitAnswer task={task} linkId={linkId} prereqText={text} yes="It came through" openDrafts={openDrafts} />
+        <WaitAnswer task={task} linkId={linkId} prereqText={text} yes="It came through" openDrafts={openDrafts} askAgain={askAgain} />
       )}
       {delay && (
         <Layer onClose={() => setDelay(null)}>

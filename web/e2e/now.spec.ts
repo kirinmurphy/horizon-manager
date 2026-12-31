@@ -495,9 +495,12 @@ test("a yearly date keeps its buttons beside a long name on a phone", async ({ h
   const page = await phone();
   await tab(page, "Annually").tap();
   const annual = card(page, "Annually");
-  const name = await annual.getByText("Renew the travel insurance").boundingBox();
-  const button = await annual.getByRole("button", { name: "Edit Renew the travel insurance" }).boundingBox();
-  expect(button?.x).toBeGreaterThan((name?.x ?? Infinity) + (name?.width ?? 0));
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    const name = await annual.getByText("Renew the travel insurance").boundingBox();
+    const button = await annual.getByRole("button", { name: "Edit Renew the travel insurance" }).boundingBox();
+    expect(button?.x, `${width}`).toBeGreaterThan((name?.x ?? Infinity) + (name?.width ?? 0));
+  }
 });
 
 test("yearly dates are ticked off like tasks", async ({ horizon, phone }) => {

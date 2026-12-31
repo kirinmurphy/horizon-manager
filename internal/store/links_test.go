@@ -483,6 +483,18 @@ func TestUndoingAnUnlinkKeepsWhatWasAnswered(t *testing.T) {
 		r.refused(planner.CodeNotFound, planner.Command{Type: "undo_unlink", TaskID: id, Rev: ptr(r.task(id).Rev), UndoActionID: unlinked})
 	}
 
+	// What was unlinked no longer changes with the task it waited for.
+	milk := r.add(inSoon, "Buy milk")
+	bake := r.add(inSoon, "Bake", after(milk, planner.Delay{Kind: planner.DelayDays, N: 1}))
+	unlinkedBake := r.on(bake, planner.Command{Type: "unlink", LinkID: linkOf(bake)}).ID
+	rev := r.task(bake).Rev
+	complete(r, milk)
+	r.on(milk, planner.Command{Type: "reopen"})
+	complete(r, milk)
+	equal(t, "revision", r.task(bake).Rev, rev)
+	r.on(bake, planner.Command{Type: "undo_unlink", UndoActionID: unlinkedBake})
+	equal(t, "waits a day from then", []any{r.task(bake).Status, r.task(bake).Blockers[0].AsksAt != nil}, []any{"waiting", true})
+
 	// Linked the other way round since, the two would wait for each other.
 	a := r.add(inSoon, "A")
 	b := r.add(inSoon, "B", after(a, planner.Delay{}))
@@ -495,13 +507,21 @@ func TestUndoingARemovalTakesItsReplacementsTasksOutOfTheTopic(t *testing.T) {
 	r := newRig(t, "2027-03-01 09:00")
 	trip := r.newTopic("Trip", planner.Soon)
 	first, book := r.add(inSoon, "Choose dates"), r.add(trip, "Book the train")
+	bags := r.add(inSoon, "Buy bags")
+	stamps := r.add(inSoon, "Buy stamps")
+	food := r.add(inSoon, "Buy food")
+	milk := r.add(inSoon, "Buy milk")
 	pack := r.add(inSoon, "Pack", after(first, planner.Delay{}))
 	last := r.add(inSoon, "Lock the door", after(pack, planner.Delay{}))
-	order := ids(r.list(inSoon).Waiting)
+	for _, id := range []string{bags, food} {
+		r.on(pack, planner.Command{Type: "link", PrereqID: id})
+	}
+	order := []any{r.list(inSoon).Order, ids(r.list(inSoon).Waiting)}
 
 	removal := r.do(planner.Command{Type: "remove", TaskID: first, Rev: ptr(r.task(first).Rev), Resolutions: map[string]planner.Resolution{
 		r.task(pack).Blockers[0].LinkID: {Do: "replace", ReplacementID: book},
 	}})
+	equal(t, "left behind", r.list(inSoon).Order, []string{trip.TopicID, stamps, milk})
 	r.wantHome(pack, trip)
 	r.wantHome(last, trip)
 
@@ -509,7 +529,7 @@ func TestUndoingARemovalTakesItsReplacementsTasksOutOfTheTopic(t *testing.T) {
 	for _, id := range []string{first, pack, last} {
 		r.wantHome(id, inSoon)
 	}
-	equal(t, "order", ids(r.list(inSoon).Waiting), order)
+	equal(t, "order", []any{r.list(inSoon).Order, ids(r.list(inSoon).Waiting)}, order)
 	r.wantHome(book, trip)
 }
 

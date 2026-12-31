@@ -222,12 +222,17 @@ func saveState(tx *sql.Tx, before snapshot, s *planner.State, now time.Time) err
 	next := func() int64 { seq++; return seq }
 
 	links, removedLinks := diff(before.links, s.Links)
+	// A dropped link still follows its first task, which changes nothing for the other.
 	touched := map[string]bool{}
 	for _, l := range links {
-		touched[l.TaskID] = true
+		if old, existed := before.links[l.ID]; l.DetachedBy == "" || existed && old.DetachedBy == "" {
+			touched[l.TaskID] = true
+		}
 	}
 	for _, id := range removedLinks {
-		touched[before.links[id].TaskID] = true
+		if old := before.links[id]; old.DetachedBy == "" {
+			touched[old.TaskID] = true
+		}
 	}
 	for id, t := range s.Tasks {
 		old, existed := before.tasks[id]

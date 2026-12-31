@@ -1151,7 +1151,7 @@ details.panel {
 
 /* A long name wraps, so that its date and buttons stay beside it on a phone. */
 .annual .line > :first-child {
-  flex-basis: 8rem;
+  flex-basis: 5rem;
 }
 
 /* A yearly date that is almost here. */

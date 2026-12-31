@@ -1,6 +1,11 @@
 package planner
 
-import "time"
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+)
 
 // linksFrom lists links in force whose dependents wait for the given task.
 func (p *Planner) linksFrom(prereqID string) []*Link {
@@ -376,10 +381,18 @@ func (p *Planner) undoRemove(c Command) (string, error) {
 		}
 		p.reattach(l)
 	}
-	for _, t := range p.sortedTasks() {
+	var joined []*Task
+	for _, t := range p.State.Tasks {
 		if t.BeforeMove != nil && t.BeforeMove.ActionID == c.UndoActionID {
-			p.putBack(t)
+			joined = append(joined, t)
 		}
+	}
+	// Making room moves all rows below, so the lowest goes back first.
+	slices.SortFunc(joined, func(a, b *Task) int {
+		return cmp.Or(b.BeforeMove.Position-a.BeforeMove.Position, strings.Compare(a.ID, b.ID))
+	})
+	for _, t := range joined {
+		p.putBack(t)
 	}
 	for _, t := range tasks {
 		p.unarchive(t)

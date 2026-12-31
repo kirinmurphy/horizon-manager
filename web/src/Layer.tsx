@@ -4,6 +4,7 @@ import { restoreFocus, topDialog } from "./focus.ts";
 
 interface OpenLayer {
   element: HTMLElement;
+  opener: Element | null;
   close: () => void;
 }
 
@@ -17,14 +18,15 @@ interface LayerProps {
 /** What is open inside the page or a dialog, latest last. */
 let layers: OpenLayer[] = [];
 
-/** The one that Escape closes: the innermost around the focus, else the latest in the
- * dialog on top. On the page itself, only when the focus is nowhere: what else is being
- * typed there has nothing to do with it. */
+/** The one that Escape closes: the innermost around the focus or opened from what has it,
+ * else the latest in the dialog on top. On the page itself, only when the focus is
+ * nowhere: what else is being typed there has nothing to do with it. */
 function innermost(): OpenLayer | undefined {
   const top = topDialog() ?? null;
   const focused = document.activeElement;
   const shown = layers.filter(({ element }) => element.closest("dialog") === top && element.checkVisibility()).reverse();
-  return shown.find(({ element }) => element.contains(focused)) ?? (top || focused === document.body ? shown[0] : undefined);
+  if (focused === document.body) return shown[0];
+  return shown.find(({ element, opener }) => element.contains(focused) || opener === focused) ?? (top ? shown[0] : undefined);
 }
 
 function onKeyDown(event: KeyboardEvent) {
@@ -50,7 +52,7 @@ export function Layer({ onClose, className, opener, children }: LayerProps) {
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const layer = { element, close: () => latest.current() };
+    const layer = { element, opener: opener?.current ?? focused, close: () => latest.current() };
     layers = [...layers, layer];
     window.addEventListener("keydown", onKeyDown);
     return () => {

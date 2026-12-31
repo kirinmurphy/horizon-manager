@@ -246,6 +246,20 @@ test("a finished wait asks before the next task can start", async ({ horizon, ph
   await expect(asks).toBeVisible();
 });
 
+test("Escape closes the form for more time from the button that opened it", async ({ horizon, desktop }) => {
+  await finishedWait(horizon);
+  const page = await desktop();
+  const asks = reminders(page, "Did it come through?");
+  await openReminders(page, "Did it come through?");
+  const more = asks.getByRole("button", { name: "More time for “Order the desk”" });
+  await more.press("Enter");
+  await expect(asks.getByLabel("Ask again on")).toBeVisible();
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(asks.getByLabel("Ask again on")).toHaveCount(0);
+  await expect(more).toBeFocused();
+});
+
 test("a wait can be given more time, and is asked about again then", async ({ horizon, desktop }) => {
   await finishedWait(horizon);
   const page = await desktop();

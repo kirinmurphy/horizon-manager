@@ -276,7 +276,7 @@ fieldset.wait > .medium {
   visibility: hidden;
 }
 
-.hint:is(:hover, :focus-within) [role="tooltip"] {
+.hint:not([data-hidden]):is(:hover, :focus-within) [role="tooltip"] {
   visibility: visible;
 }
 

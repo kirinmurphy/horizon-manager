@@ -270,6 +270,26 @@ test("Enter submits every form of a task, and Escape closes only that form", asy
   expect((await horizon.task(alpha)).task.status).toBe("waiting");
 });
 
+test("Escape closes the explanation of a wait before the form around it", async ({ horizon, desktop }) => {
+  await horizon.addNow("Alpha");
+  const page = await desktop();
+  await act(page, "Alpha", "Add a follow up task");
+  const form = page.getByRole("dialog", { name: "Add a follow up task" });
+  await form.getByLabel("Follow-up task").fill("Bravo");
+  const icon = form.getByRole("button", { name: "About waits" });
+  await icon.focus();
+  await expect(form.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(form.getByRole("tooltip")).toBeHidden();
+  await expect(form.getByLabel("Follow-up task")).toHaveValue("Bravo");
+  await expect(icon).toBeFocused();
+  await icon.press("Enter");
+  await expect(form.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+});
+
 test("a confirmation starts on Cancel, and Escape closes only that", async ({ horizon, desktop }) => {
   await horizon.addNow("Alpha");
   await horizon.act({ type: "save_annual", name: "Kim Birthday", month: 5, day: 4 });

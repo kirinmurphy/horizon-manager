@@ -380,9 +380,11 @@ Nothing. The check of the panel on a real iPhone moved to the plan `p7r4m2qd`, a
       history entries kept. The newest file in the backup folder is a migration backup of 22:00:01 UTC, the time of the
       update, and `web/src/Data.tsx` names that kind “Before an update”. The Settings page itself was not opened,
       because it belongs to the owner's private copy.
-- [ ] The owner's earlier highlights show as Priority. Expected: the same tasks stand out as before, except that
+- [x] The owner's earlier highlights show as Priority. Expected: the same tasks stand out as before, except that
       those due today or overdue are Urgent, and those due tomorrow are now Priority too. Needs the merge: the installed copy is built from `main`. Needs a person: the
-      real tasks are private.
+      real tasks are private. — Confirmed by the user 2026-12-31: asked whether the tasks highlighted before stand out as
+      Priority, those due today or overdue as Urgent and those due tomorrow as Priority, the owner answered “Yes, all
+      correct”.
 
 ## Review
 
@@ -442,6 +444,23 @@ Nothing. The check of the panel on a real iPhone moved to the plan `p7r4m2qd`, a
 - Reviewed implementation commit: bfc14c6e5baf3576d59f24dfb207644ceb02854c
 - Confirmed by: human
 
+## Completion summary
+
+Horizon 0.2.0 has all three steps of this plan: Priority and Urgent with yearly events as rows of Next, topics in Next
+with **Add topic** beside **Add**, and one panel for everything a task can do, with Enter and Escape working the same way
+everywhere. Pull request 9 merged it, and the owner's installed copy runs it. The changes the owner asked for along the
+way are in the Decision Log.
+
 ## Verification
 
 - Absorbing commit: 3af87e0969db701f3bfbe3faf492d9545a341987
+- Approved commit: bfc14c6e5baf3576d59f24dfb207644ceb02854c. The merged commit has exactly the same files, and nothing
+  was written after the approval
+- Tests: the “Check” workflow on GitHub passed for the merged commit (run 53040979758). They were not run again locally
+- Code: the merged code was spot-checked against the plan's main claims: the schema step, the export format, the level
+  rules and their shared table of cases, topics in Next, and the removal of the old menu. The full reviews are under
+  Review, and were of the same files
+- Documents: `README.md` describes the levels, yearly events, topics in Next, the panel, and Enter and Escape as they now
+  are. `internal/version/CHANGES.md` has the 0.2.0 entry
+- Post-merge checks: both settled, one by an agent and one by the owner
+- Not verified here: the panel with a real iPhone's keyboard. That check is in the plan `p7r4m2qd`

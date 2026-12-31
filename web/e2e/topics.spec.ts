@@ -461,7 +461,8 @@ test("the keyboard keeps its place as topics open and go away", async ({ horizon
   await tab(page, "Soon").click();
   const soon = card(page, "Soon");
   await soon.getByRole("button", { name: "Add topic" }).press("Enter");
-  await page.getByRole("dialog").getByLabel("Name").fill("Trip");
+  await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
+  await page.keyboard.type("Trip");
   await page.keyboard.press("Enter");
   await expect(card(page, "Trip")).toBeVisible();
   await page.keyboard.press("Escape");

@@ -5,7 +5,7 @@ blocked_by: []
 depends_on: [t4k9w2zb]
 related: [1y5gy448, xk8h19n5, p7r4m2qd]
 reviewed_commit: a63db129f6fc72580c4f8d7c6620a3ebbee03a38
-worktree:
+worktree: app-running-version-footer
 case_study: skip
 ---
 

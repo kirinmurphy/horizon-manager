@@ -387,7 +387,7 @@ After its checks, use it with one hand. Refresh the other device after each acti
 
 | On | Do | See |
 | --- | --- | --- |
-| iPhone | Add “Measure the office” to Next and highlight it | It joins the highlighted tasks |
+| iPhone | Add “Measure the office” to Next. Tap it, and choose Priority in its panel | It is marked as Priority, and comes before tasks without a level |
 | Laptop | Add “Order a desk”, to follow it with no wait | It waits in Soon |
 | iPhone | Complete “Measure the office” | “Order a desk” shows Ready in Soon |
 | Laptop | Reopen “Measure the office” | “Order a desk” waits again. The history shows one completion and one reversal |

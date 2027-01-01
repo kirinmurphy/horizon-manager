@@ -15,6 +15,13 @@ import (
 // datedSchemas is how many schema versions kept tasks on dated cards.
 const datedSchemas = 4
 
+// outsideWaits is the last schema version in which a task could wait for something
+// outside Horizon, and oneHighlight the last in which it was highlighted or not.
+const (
+	outsideWaits = 6
+	oneHighlight = 7
+)
+
 const oldSettings = `{"timeZone":"America/Chicago","weekDays":9,"todayDays":2,"birthdayLead":4}`
 
 // cardRow is a task as versions with dated cards stored it.
@@ -287,47 +294,96 @@ func TestTheTypeOfAYearlyDateJoinsItsName(t *testing.T) {
 	equal(t, "own notice", *r.annual()[0].Notice, 4)
 }
 
-func TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic(t *testing.T) {
-	r := newRig(t, "2027-03-01 09:00")
-	// Linked to a topic no longer in use, and to one that is.
-	old := r.newTopic("Old trip", planner.Soon)
-	visa, tickets := r.add(old, "Get a visa"), r.add(inSoon, "Print the tickets")
-	complete(r, visa)
-	r.onTopic(old, planner.Command{Type: "archive_topic"})
-	trip := r.newTopic("Trip", planner.Eventually)
-	roofer := r.add(inSoon, "Choose a roofer")
-	pack := r.add(trip, "Pack")
-	bake, eat := r.add(inEventually, "Bake"), r.add(inEventually, "Eat")
-	bags := r.add(inNow, "Buy bags")
-	alone := r.add(inSoon, "Alone")
-	finished := r.add(inSoon, "Finished", func(c *planner.Command) { c.Note = ptr("By the door") })
-	complete(r, finished)
-	if err := r.s.Close(); err != nil {
-		t.Fatal(err)
+// listRow is a task as versions with lists and one highlight stored it.
+type listRow struct {
+	id, text, note, deadline string
+	home                     planner.Home
+	position                 int
+	circled, done, inNow     bool
+	nowPosition              int
+}
+
+func (l listRow) insert() string {
+	flag := map[bool]int{true: 1}
+	completedAt, completedOn := "", ""
+	if l.done {
+		completedAt, completedOn = "2027-03-01T15:00:00Z", "2027-03-01"
 	}
-	db, err := openDB(filepath.Join(r.opt.Dir, dbFile))
+	return fmt.Sprintf(`INSERT INTO tasks (id, text, note, grp, icon, warn, home_kind, topic_id, position, in_now, now_position,
+		numbered, circled, deadline, deadline_time, done, completed_at, completed_on, archived, archived_at, archived_by,
+		created_at, updated_at, rev, before_move)
+		VALUES ('%s', '%s', '%s', '', '', 0, '%s', nullif('%s', ''), %d, %d, %d, 0, %d, '%s', '', %d, '%s', '%s', 0, '', '',
+		'2027-01-01T10:00:00Z', '2027-01-01T10:00:00Z', 7, '')`,
+		l.id, l.text, l.note, l.home.Kind, l.home.TopicID, l.position, flag[l.inNow], l.nowPosition,
+		flag[l.circled], l.deadline, flag[l.done], completedAt, completedOn)
+}
+
+func TestHighlightsBecomePriorityAndYearlyDatesAreKept(t *testing.T) {
+	r := oldPlanner(t, oneHighlight, "2027-03-01",
+		`INSERT INTO topics VALUES ('trip', 'Trip', 'soon', 0, 0, 5)`,
+		listRow{id: "plain", text: "Plain", home: inNow}.insert(),
+		listRow{id: "marked", text: "Marked", home: inNow, position: 1, circled: true}.insert(),
+		listRow{id: "today", text: "Today", home: inNow, position: 2, circled: true, deadline: "2027-03-01"}.insert(),
+		listRow{id: "packed", text: "Pack", home: inTopic("trip"), circled: true, inNow: true, nowPosition: 3}.insert(),
+		`INSERT INTO annual (id, name, month, day, notice_days, settled_for, settled_on, rev) VALUES
+			('sam', 'Sam Birthday', 3, 2, NULL, '', '', 11),
+			('robin', 'Robin Birthday', 3, 1, 4, '2027-03-01', '2027-03-01', 12)`)
+	r.open()
+	export := func() Export {
+		t.Helper()
+		e, err := r.s.Export()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	e := export()
+	equal(t, "format", e.Format, "horizon-v3")
+	for id, want := range map[string]planner.Level{"plain": planner.NoLevel, "marked": planner.Priority, "today": planner.Priority, "packed": planner.Priority} {
+		equal(t, id, []any{e.Tasks[id].Level, e.Tasks[id].Rev}, []any{want, 7})
+	}
+	equal(t, "yearly date", *e.Annual["sam"], planner.Annual{ID: "sam", Name: "Sam Birthday", Month: 3, Day: 2, Rev: 11})
+	equal(t, "topic", *e.Topics["trip"], planner.Topic{ID: "trip", Name: "Trip", List: planner.Soon, Rev: 5})
+	robin := e.Annual["robin"]
+	equal(t, "checked off", []any{*robin.Notice, robin.SettledFor, robin.SettledOn, robin.PlacedFor}, []any{4, "2027-03-01", "2027-03-01", ""})
+	equal(t, "what is due today is urgent", ids(r.list(inNow).Open), []string{"today", "marked", "packed", "plain"})
+
+	list, err := r.s.Backups()
 	if err != nil {
 		t.Fatal(err)
 	}
+	equal(t, "backup made first", []any{len(list), list[0].Kind}, []any{1, KindMigration})
+	dir := filepath.Join(t.TempDir(), "recovered")
+	if err := RestoreTo(r.s.backupPath(list[0].Name), dir); err != nil {
+		t.Fatal(err)
+	}
+	r.opt.Dir = dir
+	r.restart()
+	equal(t, "converted again from the backup", export().Tasks["marked"].Level, planner.Priority)
+}
+
+func TestOutsideWaitsBecomeTasksAndLinkedTasksJoinATopic(t *testing.T) {
+	const visa, tickets, roofer, pack, bake, eat, bags, alone, finished = "visa", "tickets", "roofer", "pack", "bake", "eat", "bags", "alone", "finished"
+	old, trip := inTopic("old"), inTopic("trip")
 	link := func(task, prereq string) string {
 		return fmt.Sprintf(`INSERT INTO links (id, task_id, prereq_id, delay_kind, delay_n, ends_at, ask_on, released, detached_by, created_by)
 			VALUES ('%s-%s', '%s', '%s', '', 0, '', '', 0, '', '')`, task, prereq, task, prereq)
 	}
-	for _, statement := range []string{
-		`CREATE TABLE conditions (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) DEFERRABLE INITIALLY DEFERRED,
-			text TEXT NOT NULL, resolved INTEGER NOT NULL, resolved_at TEXT NOT NULL, checkin_on TEXT NOT NULL)`,
-		fmt.Sprintf(`INSERT INTO conditions VALUES ('a', '%s', 'the second estimate', 0, '', '2027-03-05'), ('b', '%s', 'a reply', 1, '', ''),
-			('c', '%s', 'the paint', 0, '', '')`, roofer, alone, finished),
-		link(eat, bake), link(pack, bags), link(tickets, visa), link(tickets, pack),
-		fmt.Sprintf("PRAGMA user_version=%d", len(migrations)-1),
-	} {
-		if _, err := db.Exec(statement); err != nil {
-			t.Fatal(statement, err)
-		}
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
+	r := oldPlanner(t, outsideWaits, "2027-03-01",
+		`INSERT INTO topics VALUES ('old', 'Old trip', 'soon', 0, 1, 5), ('trip', 'Trip', 'eventually', 0, 0, 6)`,
+		listRow{id: visa, text: "Get a visa", home: old, done: true}.insert(),
+		listRow{id: tickets, text: "Print the tickets", home: inSoon, position: 1}.insert(),
+		listRow{id: roofer, text: "Choose a roofer", home: inSoon, position: 2}.insert(),
+		listRow{id: pack, text: "Pack", home: trip}.insert(),
+		listRow{id: bake, text: "Bake", home: inEventually, position: 1}.insert(),
+		listRow{id: eat, text: "Eat", home: inEventually, position: 2}.insert(),
+		listRow{id: bags, text: "Buy bags", home: inNow}.insert(),
+		listRow{id: alone, text: "Alone", home: inSoon, position: 3}.insert(),
+		listRow{id: finished, text: "Finished", home: inSoon, position: 4, note: "By the door", done: true}.insert(),
+		`INSERT INTO conditions VALUES ('a', 'roofer', 'the second estimate', 0, '', '2027-03-05'), ('b', 'alone', 'a reply', 1, '', ''),
+			('c', 'finished', 'the paint', 0, '', '')`,
+		// Linked to a topic no longer in use, and to one that is.
+		link(eat, bake), link(pack, bags), link(tickets, visa), link(tickets, pack))
 	r.open()
 
 	r.wantHome(roofer, inSoon)

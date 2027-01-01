@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, type Board, type Home, type ListKind, type ListView } from "./api.ts";
+import { api, type Board, type Home, type ListKind } from "./api.ts";
+import { AnnualDone, AnnualPopup } from "./AnnualLine.tsx";
 import { AnnualPanel } from "./AnnualPanel.tsx";
 import { Archive } from "./Archive.tsx";
-import { Attention, remindersDone } from "./Attention.tsx";
+import { Attention } from "./Attention.tsx";
 import { Data } from "./Data.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { useFocusOnShown, useFocusRecovery } from "./focus.ts";
-import { isHighlighted, LIST_NAMES, topicsOf } from "./labels.ts";
+import { LIST_NAMES, topicsOf } from "./labels.ts";
 import { Icon, ICONS, Logo } from "./icons.tsx";
-import { LinkedPopup, loadLinked } from "./LinkedPopup.tsx";
+import { LinkedPopup } from "./LinkedPopup.tsx";
 import { ListPanel } from "./ListPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { NavigationProvider, type Navigation, type Overlay } from "./navigation.ts";
+import { levelsAt, rowName } from "./order.ts";
 import { QuestionDialog } from "./Questions.tsx";
 import { css, skyAt } from "./sky.ts";
-import { TaskDetails } from "./TaskDetails.tsx";
-import { LinkForm, TaskMenu } from "./TaskMenu.tsx";
+import { LinkForm } from "./TaskLinks.tsx";
+import { TaskPanel } from "./TaskPanel.tsx";
 import { TopicPopup } from "./TopicPopup.tsx";
 import { NewTopic, TopicMenu } from "./Topics.tsx";
-import { PlannerProvider, useLoaded, usePlanner, usePlannerState } from "./usePlanner.ts";
+import { PlannerProvider, usePlanner, usePlannerState } from "./usePlanner.ts";
+import { useAnnualActions } from "./useAnnualActions.ts";
 import { useDrag } from "./useDrag.ts";
 import { useTaskActions } from "./useTaskActions.ts";
 import { useTopicActions } from "./useTopicActions.ts";
@@ -59,8 +62,10 @@ function Planner({ board }: { board: Board }) {
   const { question, notify, now } = usePlanner();
   const actions = useTaskActions();
   const topicActions = useTopicActions();
+  const annualActions = useAnnualActions();
   const [active, setActive] = useState<Tab>("now");
   const [topicId, setTopicId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const topic = topicsOf(board).find(({ id }) => id === topicId) ?? null;
   const shownTopic = useRef<string | null>(null);
   const [linkedId, setLinkedId] = useState<string | null>(null);
@@ -81,13 +86,15 @@ function Planner({ board }: { board: Board }) {
     };
   }, [open]);
   const zone = board.settings.timeZone;
+  const levelOf = levelsAt(now, zone);
   const sky = skyAt(now, zone);
   const { dragging, start, carriedRef } = useDrag({
-    isHighlighted: (task) => isHighlighted(task, now, zone),
+    levelOf,
     onOrder: (task, list, place) => void actions.place(task, list, place),
     onHome: (task, home) => void actions.move(task, home),
     onTopicOrder: (topic, list, place) => void topicActions.place(topic, list, place),
     onTopicList: (topic, list) => void topicActions.move(topic, list),
+    onAnnualOrder: (annual, list, place) => void annualActions.place(annual, list, place),
     onLink: (task, prereqId) => {
       const openNext = opener();
       const [topicThen, linkedThen] = [shownTopic.current, shownLinked.current];
@@ -118,7 +125,8 @@ function Planner({ board }: { board: Board }) {
   }, [shownId]);
 
   // One of the two is open at a time.
-  const popTopic = (id: string | null) => {
+  const popTopic = (id: string | null, toAdd = false) => {
+    setAdding(toAdd);
     setLinkedId(null);
     setTopicId(id);
   };
@@ -131,9 +139,9 @@ function Planner({ board }: { board: Board }) {
     setActive(tab);
     window.scrollTo({ top: 0 });
   };
-  const showTopic = (list: Tab, id: string) => {
+  const showTopic = (list: Tab, id: string, toAdd = false) => {
     if (list !== active) show(list);
-    popTopic(id);
+    popTopic(id, toAdd);
   };
 
   const showHome = (home: Home) => {
@@ -154,7 +162,11 @@ function Planner({ board }: { board: Board }) {
     opener,
     showHome,
     showTopic,
-    popTopic,
+    // A row in the panel of a task leads here too, and the panel would cover it.
+    popTopic: (id) => {
+      open(null);
+      popTopic(id);
+    },
     popLinked,
     drag: dragging && { id: dragging.dragged.row.id, target: dragging.target },
     startDrag: start,
@@ -165,11 +177,12 @@ function Planner({ board }: { board: Board }) {
   const carried = dragging && row && (
     <div
       ref={carriedRef}
-      className={["carried", row.task && isHighlighted(row.task, now, zone) && "highlighted", dropKey && "over-home"].filter(Boolean).join(" ")}
+      data-level={levelOf(row) || undefined}
+      className={["carried", dropKey && "over-home"].filter(Boolean).join(" ")}
       style={{ width: dragging.width }}
       aria-hidden="true"
     >
-      <span>{row.task ? row.task.text : row.topic.name}</span>
+      <span>{rowName(row)}</span>
     </div>
   );
 
@@ -210,7 +223,7 @@ function Planner({ board }: { board: Board }) {
               key={kind}
               list={list}
               active={kind === active}
-              alsoDone={kind === "now" ? remindersDone(board.attention) : []}
+              alsoDone={kind === "now" ? board.attention.annualDone.map((each) => <AnnualDone key={each.id} occurrence={each} />) : []}
               typed={drafts}
             >
               {kind === "now" && <Attention attention={board.attention} />}
@@ -221,7 +234,7 @@ function Planner({ board }: { board: Board }) {
       </main>
       <VersionFooter />
       {top ? createPortal(carried, top) : carried}
-      {topic && <TopicPopup key={topic.id} topic={topic} typed={drafts} onClose={() => setTopicId(null)} />}
+      {topic && <TopicPopup key={topic.id} topic={topic} adding={adding} typed={drafts} onClose={() => setTopicId(null)} />}
       {linkedId && <LinkedPopup key={linkedId} taskId={linkedId} onClose={() => setLinkedId(null)} />}
       {overlay && <OverlayDialog overlay={overlay} onClose={() => open(null)} />}
       {question && <QuestionDialog question={question} />}
@@ -233,17 +246,17 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
   const { board } = usePlanner();
   switch (overlay.kind) {
     case "task":
-      return <TaskDetails key={overlay.taskId} taskId={overlay.taskId} />;
-    case "menu":
-      return <CurrentTaskMenu key={overlay.task.id} overlay={overlay} />;
+      return <TaskPanel key={overlay.taskId} taskId={overlay.taskId} from={overlay.list} move={overlay.move} />;
     case "link":
       return (
         <Dialog title="Link these tasks?" onClose={onClose}>
-          <LinkForm task={overlay.task} prereq={overlay.prereq} />
+          <LinkForm task={overlay.task} prereq={overlay.prereq} onClose={onClose} />
         </Dialog>
       );
     case "topic":
       return <TopicMenu key={overlay.topic.id} topic={topicsOf(board).find(({ id }) => id === overlay.topic.id) ?? overlay.topic} />;
+    case "annual":
+      return <AnnualPopup key={overlay.annual.id} annual={overlay.annual} />;
     case "new-topic":
       return <NewTopic list={overlay.list} />;
     case "archive":
@@ -251,17 +264,4 @@ function OverlayDialog({ overlay, onClose }: { overlay: Overlay; onClose: () => 
     case "data":
       return <Data />;
   }
-}
-
-/** A task's menu, kept up to date: the list may have changed since it opened. */
-function CurrentTaskMenu({ overlay }: { overlay: Overlay & { kind: "menu" } }) {
-  const { board } = usePlanner();
-  const { home } = overlay.list ?? {};
-  const topicId = home?.topicId;
-  const load = async () => (topicId ? api.topic(topicId) : home?.kind === "topic" ? loadLinked(overlay.task.id) : null);
-  const popup = useLoaded<ListView | null>(load, topicId ?? overlay.task.id, true).value;
-  const list = popup ?? board.lists.find((other) => other.home.kind === home?.kind) ?? overlay.list;
-  const rows = list ? [...list.dueSoon, ...list.open, ...list.waiting, ...list.completed] : [];
-  const task = rows.find((other) => other.id === overlay.task.id);
-  return <TaskMenu task={task ?? overlay.task} list={list} start={overlay.start ?? "actions"} />;
 }

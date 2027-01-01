@@ -291,7 +291,10 @@ func splitDate(s string) (planner.Date, string, bool) {
 }
 
 func (m *mapper) mapTask(i item, l listConfig, known bool) {
-	t := &planner.Task{ID: i.ID, Text: i.Text, Group: i.Subheader, Icon: i.Icon, Warn: i.Warn, Circled: i.High}
+	t := &planner.Task{ID: i.ID, Text: i.Text, Group: i.Subheader, Icon: i.Icon, Warn: i.Warn}
+	if i.High {
+		t.Level = planner.Priority
+	}
 	// Only finished work can have lost the list it came from.
 	single, isSingle := map[string]planner.HomeKind{"today": planner.Now, "this-week": planner.Now,
 		"this-month": planner.Soon, "": planner.Now}[l.ID]
@@ -519,7 +522,7 @@ func reconcile(src source, m *mapper, saved *planner.State) error {
 		t, b, c := saved.Tasks[i.ID], saved.Annual[i.ID], saved.Contacts[i.ID]
 		switch {
 		case t != nil:
-			wrong := t.Text != i.Text || t.Done != (i.Status == "done") || t.Circled != i.High || t.Warn != i.Warn ||
+			wrong := t.Text != i.Text || t.Done != (i.Status == "done") || (t.Level == planner.Priority) != i.High || t.Warn != i.Warn ||
 				t.Icon != i.Icon || t.Group != i.Subheader
 			if !m.opt.Accept[i.ID] {
 				wrong = wrong || strings.TrimSpace(string(t.Deadline)+" "+t.DeadlineTime) != i.Due ||

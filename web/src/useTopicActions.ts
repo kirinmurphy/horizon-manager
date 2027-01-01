@@ -1,4 +1,4 @@
-import type { ListView, TopicList, TopicRow } from "./api.ts";
+import type { Level, ListKind, ListView, TopicRow } from "./api.ts";
 import { LIST_NAMES } from "./labels.ts";
 import type { Place } from "./order.ts";
 import { usePlanner } from "./usePlanner.ts";
@@ -13,26 +13,26 @@ export function useTopicActions() {
     return order[order.indexOf(topic.id) + 1];
   };
 
-  const move = (topic: TopicRow, list: TopicList, beforeId?: string) =>
-    act({ type: "move_topic", topicId: topic.id, rev: topic.rev, list, beforeId }, `Move “${topic.name}” to ${LIST_NAMES[list]}`);
+  const move = (topic: TopicRow, list: ListKind, back?: { beforeId?: string; level: Level }) =>
+    act({ type: "move_topic", topicId: topic.id, rev: topic.rev, list, ...back }, `Move “${topic.name}” to ${LIST_NAMES[list]}`);
 
   return {
-    move: async (topic: TopicRow, list: TopicList) => {
+    move: async (topic: TopicRow, list: ListKind) => {
       const beforeId = nextTo(topic);
       const outcome = await move(topic, list);
       if (outcome.state === "saved") {
         notify({
           text: `Moved “${topic.name}” to ${LIST_NAMES[list]}`,
           taskId: topic.id,
-          undo: () => move({ ...topic, rev: outcome.rev ?? topic.rev }, topic.list, beforeId),
+          undo: () => move({ ...topic, rev: outcome.rev ?? topic.rev }, topic.list, { beforeId, level: topic.level }),
         });
       }
       return outcome;
     },
 
-    place: (topic: TopicRow, list: ListView, { beforeId }: Place) =>
+    place: (topic: TopicRow, list: ListView, { beforeId, level }: Place) =>
       act(
-        { type: "reorder_topic", topicId: topic.id, listRev: list.rev, beforeId: beforeId ?? undefined },
+        { type: "reorder_topic", topicId: topic.id, listRev: list.rev, beforeId: beforeId ?? undefined, level },
         `Reorder “${topic.name}” in ${LIST_NAMES[topic.list]}`,
       ),
 
@@ -41,7 +41,7 @@ export function useTopicActions() {
       const outcome = await act({ type: "archive_topic", topicId: topic.id, rev: topic.rev }, `Archive “${topic.name}”`);
       if (outcome.state === "saved") {
         const rev = outcome.rev ?? topic.rev;
-        const undo = () => act({ type: "restore_topic", topicId: topic.id, rev, beforeId }, `Restore “${topic.name}”`);
+        const undo = () => act({ type: "restore_topic", topicId: topic.id, rev, beforeId, level: topic.level }, `Restore “${topic.name}”`);
         notify({
           text: `Archived “${topic.name}”. You can find it in the Archive.`,
           // Restoring the topic would not bring back open tasks that left it.

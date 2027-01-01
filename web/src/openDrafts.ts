@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from "react";
 
-/** Counts the dates and waits in a task's details that are typed but not saved. */
+/** Counts the forms in a task's panel that hold something typed and not saved. */
 export type OpenDrafts = RefObject<number>;
 
 /** Counts a draft for as long as it is open. */

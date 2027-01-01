@@ -290,9 +290,15 @@ describe("update-installed", { concurrency: 4, timeout: 600_000 }, () => {
     assert.ok(tail.includes(join(horizon.data, aside)), tail);
     assert.equal(statSync(join(horizon.data, aside)).mode & 0o777, 0o700);
     assert.equal(statSync(join(horizon.data, aside, "planner.db")).mode & 0o777, 0o600);
-    const upgraded = new DatabaseSync(join(horizon.data, aside, "planner.db"));
-    assert.equal(upgraded.prepare("PRAGMA user_version").get().user_version, 8);
-    upgraded.close();
+    const schemaOf = (path) => {
+      const database = new DatabaseSync(path, { readOnly: true });
+      try {
+        return database.prepare("PRAGMA user_version").get().user_version;
+      } finally {
+        database.close();
+      }
+    };
+    assert.equal(schemaOf(join(horizon.data, aside, "planner.db")), schemaOf(join(horizon.data, "planner.db")) + 1);
   });
 
   for (const [version, reason] of Object.entries({

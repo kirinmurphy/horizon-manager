@@ -16,10 +16,11 @@ func (p *Planner) recordTopic(t *Topic, action string, e Event) {
 }
 
 func checkTopicList(list HomeKind) error {
-	if list != Soon && list != Eventually {
-		return refuse(CodeInvalid, "A topic goes in Soon or Eventually.")
+	switch list {
+	case Now, Soon, Eventually:
+		return nil
 	}
-	return nil
+	return refuse(CodeInvalid, "A topic goes in one of the lists.")
 }
 
 func (p *Planner) newTopic(name *string, list HomeKind) (*Topic, error) {
@@ -71,23 +72,37 @@ func (p *Planner) moveTopic(c Command) (string, error) {
 		return "", refuse(CodeInvalid, "That topic is archived. Restore it first.")
 	}
 	if from := t.List; from != c.List {
-		p.placeTopic(t, c.List, c.BeforeID)
+		if err := p.placeTopic(t, c.List, c); err != nil {
+			return "", err
+		}
 		p.recordTopic(t, "topic_moved", Event{From: string(from), To: string(t.List)})
 	}
 	return t.ID, nil
 }
 
-// placeTopic puts a topic before a task or another topic of a list, or last when
-// that one is no longer there.
-func (p *Planner) placeTopic(t *Topic, list HomeKind, beforeID string) {
-	h := Home{Kind: list}
-	position := p.endOf(h)
-	rows := p.rows(h)
-	if i := indexOf(rows, beforeID); i >= 0 {
-		position = *rows[i].positionIn(h)
-		p.makeRoom(t.ID, h, position)
+// placeTopic puts a topic last in a list. To undo, it goes before the row that the
+// command names, if that one still has a place there, with the level it had.
+func (p *Planner) placeTopic(t *Topic, list HomeKind, c Command) error {
+	level := NoLevel
+	if c.Level != nil {
+		level = *c.Level
 	}
-	t.List, t.Position = list, position
+	if err := checkLevel(level); err != nil {
+		return err
+	}
+	h := Home{Kind: list}
+	end, rows := p.endOf(h), p.placed(h)
+	shown := slices.DeleteFunc(p.shownRows(h), func(r row) bool { return r.topic == t })
+	t.List, t.Position, t.Level = list, end, level
+	// The stored place of a row of another level says nothing about this one's.
+	if next := indexOf(shown, c.BeforeID); next == 0 || next > 0 && p.levelOf(shown[next]) != level {
+		return p.putBefore(h, t.ID, c.BeforeID)
+	}
+	if i := indexOf(rows, c.BeforeID); i >= 0 {
+		t.Position = *rows[i].positionIn(h)
+		p.makeRoom(t.ID, h, t.Position)
+	}
+	return nil
 }
 
 func (p *Planner) reorderTopic(c Command) (string, error) {
@@ -98,6 +113,12 @@ func (p *Planner) reorderTopic(c Command) (string, error) {
 	h := Home{Kind: t.List}
 	if err := p.checkOrder(h, c.ListRev); err != nil {
 		return "", err
+	}
+	if c.Level != nil {
+		if err := checkLevel(*c.Level); err != nil {
+			return "", err
+		}
+		t.Level = *c.Level
 	}
 	if err := p.putBefore(h, t.ID, c.BeforeID); err != nil {
 		return "", err
@@ -168,7 +189,9 @@ func (p *Planner) restoreTopic(c Command) (string, error) {
 		return "", refuse(CodeInvalid, "That topic is not archived.")
 	}
 	t.Archived = false
-	p.placeTopic(t, t.List, c.BeforeID)
+	if err := p.placeTopic(t, t.List, c); err != nil {
+		return "", err
+	}
 	p.recordTopic(t, "topic_restored", Event{})
 	return t.ID, nil
 }

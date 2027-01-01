@@ -2,7 +2,8 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon, ICONS } from "./icons.tsx";
 import { useNavigation } from "./navigation.ts";
 
-/** A modal dialog. The browser supplies the focus trap, Escape and return of focus. */
+/** A modal dialog. The browser supplies the focus trap, Escape and return of focus. What
+ * is marked with data-first has the focus when it opens. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const messages = useRef<HTMLDivElement>(null);
@@ -13,7 +14,12 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   // returns focus only then.
   useLayoutEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // The browser would choose the button that closes it. autoFocus comes too early:
+      // nothing in a closed dialog can take the focus.
+      dialog.querySelector<HTMLElement>("[data-first]")?.focus();
+    }
     return () => dialog?.close();
   }, []);
 

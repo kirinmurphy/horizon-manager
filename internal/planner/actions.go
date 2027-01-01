@@ -22,7 +22,9 @@ type Command struct {
 	Note         *string `json:"note,omitempty"`
 	Deadline     *string `json:"deadline,omitempty"`
 	DeadlineTime *string `json:"deadlineTime,omitempty"`
-	Circled      *bool   `json:"circled,omitempty"`
+	// Level is the one the owner gives a task, or the one that orders a topic in its
+	// new place.
+	Level *Level `json:"level,omitempty"`
 
 	// Home is where a task goes, or the list being ordered. A move to a topic
 	// without an ID creates one called Name, and so does linking single tasks.
@@ -107,8 +109,8 @@ var handlers = map[string]handler{
 	"restore": (*Planner).restore, "erase": (*Planner).erase,
 	"clear_history": (*Planner).clearHistory,
 	"save_annual":   (*Planner).saveAnnual, "delete_annual": (*Planner).deleteAnnual,
-	"settle_annual": (*Planner).settleAnnual,
-	"save_contact":  (*Planner).saveContact, "delete_contact": (*Planner).deleteContact,
+	"settle_annual": (*Planner).settleAnnual, "reorder_annual": (*Planner).reorderAnnual,
+	"save_contact": (*Planner).saveContact, "delete_contact": (*Planner).deleteContact,
 	"contact_contacted": (*Planner).contactContacted,
 	"settings":          (*Planner).saveSettings,
 }
@@ -379,15 +381,27 @@ func (p *Planner) mark(c Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	p.setCircled(t, c.Circled)
-	return t.ID, nil
+	return t.ID, p.setLevel(t, c.Level)
 }
 
-func (p *Planner) setCircled(t *Task, circled *bool) {
-	if circled != nil && *circled != t.Circled {
-		t.Circled = *circled
-		p.record(t.ID, "marked", Owner, Event{Data: map[string]any{"circled": t.Circled}})
+// setLevel gives a task the owner's level, or leaves it alone without one.
+func (p *Planner) setLevel(t *Task, level *Level) error {
+	if level == nil || *level == t.Level {
+		return nil
 	}
+	if err := checkLevel(*level); err != nil {
+		return err
+	}
+	t.Level = *level
+	p.record(t.ID, "marked", Owner, Event{Data: map[string]any{"level": t.Level}})
+	return nil
+}
+
+func checkLevel(level Level) error {
+	if level < NoLevel || level > Urgent {
+		return refuse(CodeInvalid, "Unknown level.")
+	}
+	return nil
 }
 
 // ---- settings and history ----

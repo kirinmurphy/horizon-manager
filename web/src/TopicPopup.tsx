@@ -11,7 +11,7 @@ import { useLoaded } from "./usePlanner.ts";
 import { useTopicActions } from "./useTopicActions.ts";
 
 /** An open topic, over its list. */
-export function TopicPopup({ topic, typed, onClose }: { topic: TopicRow; typed: Typed; onClose: () => void }) {
+export function TopicPopup({ topic, adding, typed, onClose }: { topic: TopicRow; adding: boolean; typed: Typed; onClose: () => void }) {
   const { id } = topic;
   const { archive } = useTopicActions();
   const { value: view } = useLoaded(() => api.topic(id), id, true);
@@ -39,7 +39,7 @@ export function TopicPopup({ topic, typed, onClose }: { topic: TopicRow; typed: 
           </ul>
         </details>
       )}
-      <Capture home={{ kind: "topic", topicId: id }} label={topic.name} typed={typed} />
+      <Capture home={{ kind: "topic", topicId: id }} label={topic.name} typed={typed} ready={adding} />
     </Dialog>
   );
 }

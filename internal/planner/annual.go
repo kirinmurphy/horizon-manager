@@ -34,8 +34,8 @@ type AnnualView struct {
 	Next   Date   `json:"next"`
 }
 
-// AnnualReminder is a yearly date that Now shows, or one checked off today.
-type AnnualReminder struct {
+// AnnualOccurrence is a yearly date and one day that it falls on.
+type AnnualOccurrence struct {
 	ID   string `json:"id"`
 	Rev  int64  `json:"rev"`
 	Name string `json:"name"`
@@ -48,36 +48,52 @@ func (p *Planner) Annual() []AnnualView {
 	for _, a := range sortedValues(p.State.Annual, func(a *Annual) string {
 		return string(a.Next(p.today)) + a.Name + a.ID
 	}) {
-		out = append(out, AnnualView{a.ID, a.Rev, a.Name, a.Month, a.Day, a.Notice, a.Next(p.today)})
+		out = append(out, p.annualView(a))
 	}
 	return out
 }
 
-// annualReminders lists what is due for a reminder, from the notice day until it
-// is checked off or the day ends, and what was checked off today.
-func (p *Planner) annualReminders() (due, done []AnnualReminder) {
-	due, done = []AnnualReminder{}, []AnnualReminder{}
+func (p *Planner) annualView(a *Annual) AnnualView {
+	return AnnualView{a.ID, a.Rev, a.Name, a.Month, a.Day, a.Notice, a.Next(p.today)}
+}
+
+// isDue reports whether Now shows a yearly date: from the notice day until it is
+// checked off or the day ends.
+func (p *Planner) isDue(a *Annual) bool {
+	notice := p.State.Settings.AnnualNotice
+	if a.Notice != nil {
+		notice = *a.Notice
+	}
+	next := a.Next(p.today)
+	return a.SettledFor < next && p.today.DaysUntil(next) <= notice
+}
+
+// annualDone lists the yearly dates checked off today.
+func (p *Planner) annualDone() []AnnualOccurrence {
+	out := []AnnualOccurrence{}
 	for _, a := range p.State.Annual {
-		r := AnnualReminder{a.ID, a.Rev, a.Name, a.Next(p.today)}
-		notice := p.State.Settings.AnnualNotice
-		if a.Notice != nil {
-			notice = *a.Notice
-		}
-		if a.SettledFor < r.On && p.today.DaysUntil(r.On) <= notice {
-			due = append(due, r)
-		}
 		if a.SettledOn == p.today {
-			r.On = a.SettledFor
-			done = append(done, r)
+			out = append(out, AnnualOccurrence{a.ID, a.Rev, a.Name, a.SettledFor})
 		}
 	}
-	for _, list := range [][]AnnualReminder{due, done} {
-		sort.Slice(list, func(i, j int) bool {
-			a, b := list[i], list[j]
-			return string(a.On)+a.Name+a.ID < string(b.On)+b.Name+b.ID
-		})
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return string(a.On)+a.Name+a.ID < string(b.On)+b.Name+b.ID
+	})
+	return out
+}
+
+// reorderAnnual changes the place of a yearly date in Now.
+func (p *Planner) reorderAnnual(c Command) (string, error) {
+	a := p.State.Annual[c.AnnualID]
+	if a == nil {
+		return "", refuse(CodeNotFound, "That yearly date no longer exists.")
 	}
-	return due, done
+	now := Home{Kind: Now}
+	if err := p.checkOrder(now, c.ListRev); err != nil {
+		return "", err
+	}
+	return a.ID, p.putBefore(now, a.ID, c.BeforeID)
 }
 
 // ValidMonthDay reports whether month and day name a real calendar day,

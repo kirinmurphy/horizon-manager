@@ -12,7 +12,7 @@ function isFocusLost(): boolean {
 }
 
 /** The last dialog opened, which covers all else. */
-function topDialog(): HTMLElement | undefined {
+export function topDialog(): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>("dialog")].at(-1);
 }
 
@@ -129,7 +129,8 @@ export function useFocusRecovery() {
 }
 
 /** When this element goes away with focus inside, focus moves to `taskId`'s row,
- * in the same list if it is there, else to a neighbor in the same list, else to what names that list or dialog. */
+ * in the same list if it is there, else to a neighbor in the same list, else to what is left of the links of an open
+ * task, else to what names that list or dialog. */
 export function useKeptFocus<T extends HTMLElement>(taskId?: string) {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
@@ -138,8 +139,10 @@ export function useKeptFocus<T extends HTMLElement>(taskId?: string) {
       if (!element?.contains(document.activeElement)) return;
       const neighbors = [element.nextElementSibling, element.previousElementSibling];
       const around = element.closest<HTMLElement>(".card, dialog");
+      const links = element.closest<HTMLElement>(".links");
       restoreFocus(() => [
         ...(taskId ? [...rowControls(taskId, around ?? document), ...rowControls(taskId)] : neighbors.map((near) => near?.querySelector<HTMLElement>(CONTROL))),
+        links?.isConnected ? links.querySelector<HTMLElement>(CONTROL) : null,
         around && nameOf(around),
       ]);
     };

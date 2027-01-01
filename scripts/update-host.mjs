@@ -254,9 +254,11 @@ async function checkRunning(config) {
   if (refused.length) throw blocked("Horizon does not answer to its private name. Restart it, so that it reads its login item again.");
 }
 
-async function installedCommit(program) {
-  const result = await run("go", ["version", "-m", program], { limit: LIMITS.command, evenIfStopped: true });
-  return /^\s*build\s+vcs\.revision=(\w+)$/m.exec(result.out)?.[1] ?? null;
+/** Names the build that is installed, such as "1a2b3c4", or "1a2b3c4 with edits": the installer replaces that one even by the same commit. */
+async function installedBuild(program) {
+  const { out } = await run("go", ["version", "-m", program], { limit: LIMITS.command, evenIfStopped: true });
+  const commit = /^\s*build\s+vcs\.revision=(\w+)$/m.exec(out)?.[1];
+  return short(commit) + (/^\s*build\s+vcs\.modified=true$/m.test(out) ? " with edits" : "");
 }
 
 const readInstallerState = async (horizon) => (existsSync(horizon.stateFile) ? readFile(horizon.stateFile, "utf8") : null);
@@ -367,7 +369,7 @@ const requestedBackups = async (config) => (await readdir(join(config.dataDir, "
 
 /** Runs the clone's installer, and returns what happened as an outcome and a message. */
 async function install(config, horizon, commit) {
-  const earlier = { commit: await installedCommit(horizon.program), state: await readInstallerState(horizon), backups: await requestedBackups(config) };
+  const earlier = { build: await installedBuild(horizon.program), state: await readInstallerState(horizon), backups: await requestedBackups(config) };
   if (stopSignal) throw failed(`Stopped by ${stopSignal}.`);
   const { ok } = await run(process.execPath, [join(config.clone, "scripts/update-installed.mjs")], {
     cwd: config.clone,
@@ -392,10 +394,10 @@ async function install(config, horizon, commit) {
   }
   if (!ok && state) throw failed(`Not updated. The update to ${short(state.commit)} failed earlier, and no newer version could be installed.`, details);
   if (!ok) throw failed("The update could not be prepared. Horizon was left as it was.", details);
-  const installed = await installedCommit(horizon.program);
-  return installed === earlier.commit
-    ? ["current", `Horizon is up to date. It is built from ${short(installed)}, and main is ${short(commit)}.`]
-    : ["updated", `Horizon was updated from ${short(earlier.commit)} to ${short(installed)}.`];
+  const installed = await installedBuild(horizon.program);
+  return installed === earlier.build
+    ? ["current", `Horizon is up to date. It is built from ${installed}, and main is ${short(commit)}.`]
+    : ["updated", `Horizon was updated from ${earlier.build} to ${installed}.`];
 }
 
 /** Says when the merged copy of this script differs from the one that is running. */
@@ -430,6 +432,8 @@ async function updateHost() {
   // A pause asked for during the download still counts.
   const now = await readState();
   if (now.paused) return ["paused", pausedMessage(now)];
+  // So does an update by hand that ended during it.
+  await checkEarlierUpdate(horizon);
   const [outcome, message] = await install(config, horizon, commit);
   return [outcome, message + (await newerScript(config))];
 }
@@ -444,7 +448,7 @@ async function check() {
   if (!remote.ok) throw failed(`GitHub could not be ${remote.timedOut ? "reached in time" : "read"}.`);
   const commit = remote.out.split(/\s/)[0];
   say("Horizon is running, and the clone is ready.");
-  say(`Horizon is built from ${short(await installedCommit(horizon.program))}.`);
+  say(`Horizon is built from ${await installedBuild(horizon.program)}.`);
   say(commit === local
     ? `The clone is at GitHub's main, ${short(commit)}.`
     : `GitHub's main is at ${short(commit)}, and the clone at ${short(local)}. The next check brings it up to date.`);

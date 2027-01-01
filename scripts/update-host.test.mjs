@@ -39,6 +39,19 @@ class Host extends Installed {
     else this.editLoginItem((item) => (item.EnvironmentVariables = { HORIZON_V1_HOSTS: hosts }));
   }
 
+  /** Reaches GitHub through a stand-in for ssh, which runs GitHub's side on this machine after `first`. Returns its path. */
+  useSSH(first) {
+    const ssh = join(this.home, "ssh-with-key");
+    writeFileSync(ssh, `#!/bin/sh\n${first(ssh)}\nfor last; do :; done\neval "git \${last#git-}"\n`, { mode: 0o755 });
+    const repository = `ssh://git@example.invalid${this.github}`;
+    this.configure({ repository });
+    this.git("remote", "set-url", "origin", repository);
+    this.git("config", "core.sshCommand", ssh);
+    this.git("config", "ssh.variant", "ssh");
+    delete this.env.GIT_SSH_COMMAND;
+    return ssh;
+  }
+
   /** Makes the stand-in for GitHub's main what the laptop has. */
   publish() {
     command(this.github, "git", "fetch", "--quiet", this.laptop, "+main:main");
@@ -306,15 +319,7 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
 
   scenario("uses the SSH key that the clone is set up with", async (host) => {
     const commit = host.merge("works");
-    // Stands in for ssh: runs the last argument, GitHub's side of the connection, on this machine.
-    const ssh = join(host.home, "ssh-with-key");
-    writeFileSync(ssh, `#!/bin/sh\necho "$@" >>"${ssh}.calls"\nfor last; do :; done\neval "git \${last#git-}"\n`, { mode: 0o755 });
-    const repository = `ssh://git@example.invalid${host.github}`;
-    host.configure({ repository });
-    host.git("remote", "set-url", "origin", repository);
-    host.git("config", "core.sshCommand", ssh);
-    host.git("config", "ssh.variant", "ssh");
-    delete host.env.GIT_SSH_COMMAND;
+    const ssh = host.useSSH((path) => `echo "$@" >>"${path}.calls"`);
     await host.succeeds("--check");
     await host.succeeds();
     assert.equal(host.runningCommit(), commit);
@@ -368,6 +373,33 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     assert.equal(host.paused(), undefined);
     await host.fails(/may hold later edits/);
     assert.ok(host.paused().aside);
+  });
+
+  scenario("stops when an update by hand sets newer data aside during the download", async (host) => {
+    host.merge("upgradesThenFails");
+    host.git("pull", "--quiet", "--ff-only", "origin", "main");
+    assert.equal((await byHandOn(host).spawnUpdate().ended).code, 1);
+    command(host.laptop, "git", "revert", "--no-edit", "HEAD");
+    host.merge("works");
+    // What that update left behind appears only once the download has begun.
+    const stateFile = `${host.program}.update-state.json`;
+    renameSync(stateFile, `${stateFile}.later`);
+    host.useSSH(() => `mv "${stateFile}.later" "${stateFile}"`);
+    const running = () => ({ pid: host.pid(), commit: host.runningCommit() });
+    const earlier = running();
+    await host.fails(/may hold later edits/);
+    assert.deepEqual(running(), earlier);
+    assert.ok(host.paused().aside);
+  });
+
+  scenario("says that it replaced a build with edits, even when the commit is the same", async (host) => {
+    writeFileSync(join(host.clone, "new-file"), "");
+    // Removed first: the program is a link to the one that every test shares.
+    rmSync(host.program);
+    command(host.clone, "go", "build", "-trimpath", "-o", host.program, "./cmd/horizon");
+    rmSync(join(host.clone, "new-file"));
+    assert.match((await host.succeeds()).tail, /^updated: Horizon was updated from \w{7} with edits to \w{7}\./m);
+    assert.match((await host.succeeds()).tail, /^current:/m);
   });
 
   scenario("leaves an update that was cut off to the owner, even after a newer merge", async (host) => {

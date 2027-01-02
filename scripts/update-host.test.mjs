@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
 import { describe } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Installed, LATE_TASK, REAL_LAUNCHD, REPO, TASKS, command, scenarios, template, until, untouched } from "./installed-horizon.fixture.mjs";
 
 const HOST_NAME = "my-mac.example-tailnet.ts.net";
@@ -317,7 +319,23 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     assert.ok(host.paused().aside);
   });
 
-  scenario("uses the SSH key that the clone is set up with", async (host) => {
+  scenario("keeps the reason an update gives while --pause is starting", async (host) => {
+    const reason = "Made-up reason that needs the owner.";
+    // Holds the state as an update does while it records why it stopped.
+    const lock = new DatabaseSync(join(host.folder, "state.lock"));
+    lock.exec("BEGIN EXCLUSIVE");
+    const pausing = host.spawnUpdate("--pause");
+    await sleep(1500);
+    assert.equal(host.paused(), undefined);
+    writeFileSync(join(host.folder, "state.json"), JSON.stringify({ paused: { at: new Date().toISOString(), reason } }));
+    lock.close();
+    const { code, tail } = await pausing.ended;
+    assert.equal(code, 0, tail);
+    assert.ok(tail.includes(`They also wait for you: ${reason}`), tail);
+    assert.equal(host.paused().reason, reason);
+  });
+
+  scenario("uses the SSH key that the clone is set up with",async (host) => {
     const commit = host.merge("works");
     const ssh = host.useSSH((path) => `echo "$@" >>"${path}.calls"`);
     await host.succeeds("--check");

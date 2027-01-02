@@ -25,6 +25,7 @@ const FOLDER = import.meta.dirname;
 const FILES = {
   config: join(FOLDER, "config.json"),
   state: join(FOLDER, "state.json"),
+  stateLock: join(FOLDER, "state.lock"),
   lock: join(FOLDER, "update.lock"),
   log: join(FOLDER, "update.log"),
 };
@@ -35,6 +36,7 @@ const LIMITS = {
   command: 20_000,
   network: 120_000,
   health: 5000,
+  state: 10_000,
   // Longer than one whole check: the download, then up to 8 minutes 15 seconds of installing.
   pause: 900_000,
 };
@@ -134,7 +136,26 @@ async function replaceFile(path, text) {
 }
 
 const readState = async () => (await readJSON(FILES.state)) ?? {};
-const writeState = (state) => replaceFile(FILES.state, `${JSON.stringify(state, null, 2)}\n`);
+
+/**
+ * Changes state.json. `change` gets the current state, and returns the new one or
+ * null to leave it. This has a lock of its own, because --pause has to write while
+ * a running update holds the other one, and must not overwrite why that stopped.
+ */
+async function changeState(change) {
+  const end = Date.now() + LIMITS.state;
+  let held;
+  while (!(held = tryLock(FILES.stateLock))) {
+    if (Date.now() > end) throw blocked(`${FILES.stateLock} stayed in use, so ${FILES.state} was not changed.`);
+    await sleep(50);
+  }
+  try {
+    const next = change(await readState());
+    if (next) await replaceFile(FILES.state, `${JSON.stringify(next, null, 2)}\n`);
+  } finally {
+    held.close();
+  }
+}
 
 async function record(outcome, message) {
   const earlier = existsSync(FILES.log) ? (await readFile(FILES.log, "utf8")).split("\n").filter(Boolean) : [];
@@ -294,7 +315,8 @@ async function suspend(aside) {
   return blocked(reason, "Compare it with Horizon, then run this with --resume.");
 }
 
-const pauseFor = async (reason, aside) => writeState({ ...(await readState()), paused: { at: new Date().toISOString(), reason, aside } });
+const withPause = (state, reason, aside) => ({ ...state, paused: { at: new Date().toISOString(), reason, aside } });
+const pauseFor = (reason, aside) => changeState((state) => withPause(state, reason, aside));
 
 // ---- The clone ----
 
@@ -460,7 +482,7 @@ const OWN_PAUSE = "You paused them.";
 
 async function pause() {
   // Never replaces the reason of a pause that needs the owner.
-  if (!(await readState()).paused) await pauseFor(OWN_PAUSE);
+  await changeState((state) => (state.paused ? null : withPause(state, OWN_PAUSE)));
   const end = Date.now() + LIMITS.pause;
   const config = await readConfig().catch(() => null);
   const horizon = config && (await readLoginItem(config).catch(() => null));
@@ -481,11 +503,15 @@ async function resume() {
   const held = tryLock(FILES.lock);
   if (!held) throw failed("Another check is running. Try again when it has finished.");
   try {
-    const { paused, ...state } = await readState();
-    if (!paused) return say("Updates were not paused.");
-    // Only what the pause named has been looked at.
-    await writeState(paused.aside ? { ...state, reviewed: paused.aside } : state);
-    say(`This ends the pause of ${paused.at}. ${paused.reason}`);
+    let ended;
+    await changeState(({ paused, ...state }) => {
+      ended = paused;
+      if (!paused) return null;
+      // Only what the pause named has been looked at.
+      return paused.aside ? { ...state, reviewed: paused.aside } : state;
+    });
+    if (!ended) return say("Updates were not paused.");
+    say(`This ends the pause of ${ended.at}. ${ended.reason}`);
     say("Updates continue at the next check.");
   } finally {
     held.close();

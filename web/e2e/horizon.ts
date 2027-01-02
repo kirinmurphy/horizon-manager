@@ -135,7 +135,7 @@ const WEDNESDAY = "2027-03-03T15:00:00Z";
 
 const { defaultBrowserType: _, ...iPhone } = devices["iPhone 15"];
 
-export const test = base.extend<{
+interface Fixtures {
   /** The time the service believes it is, or empty for the real program and
    * clock. Fixed by default, so that no test depends on the day it runs. */
   at: string;
@@ -144,7 +144,20 @@ export const test = base.extend<{
   horizon: Horizon;
   desktop: () => Promise<Page>;
   phone: () => Promise<Page>;
-}>({
+}
+
+export const test = base.extend<Fixtures, { browser: Browser }>({
+  // A click waits for two frames. WebKit draws the first ones of a new browser
+  // late, by seconds on a busy computer, and the first test ran out of time.
+  browser: [
+    async ({ browser }, use) => {
+      const page = await browser.newPage();
+      await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+      await page.close();
+      await use(browser);
+    },
+    { scope: "worker" },
+  ],
   at: [WEDNESDAY, { option: true }],
   build: [{}, { option: true }],
   horizon: async ({ at, build }, use) => {

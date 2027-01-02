@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- A template: the README says how to fill in the names between @ signs and install it. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>local.horizon-update</string>
+	<key>ProgramArguments</key>
+	<array><string>@NODE@</string><string>@FOLDER@/update-host.mjs</string></array>
+	<key>EnvironmentVariables</key>
+	<dict><key>PATH</key><string>@PATH@</string></dict>
+	<key>RunAtLoad</key><true/>
+	<key>StartInterval</key><integer>900</integer>
+	<!-- Time to finish a swap that has begun, when the job is asked to stop. -->
+	<key>ExitTimeOut</key><integer>300</integer>
+	<key>Umask</key><integer>63</integer>
+	<key>StandardOutPath</key><string>/dev/null</string>
+	<key>StandardErrorPath</key><string>@FOLDER@/errors.log</string>
+</dict>
+</plist>

@@ -304,3 +304,35 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - Decision: approved
 - Reviewed implementation commit: 7d33fcf422e1134ad008b22bcd61347bb095d48d
 - Confirmed by: human
+
+## Completion summary
+
+The README now explains how to host Horizon on an always-on Mac and reach it privately from a phone: who may connect, a
+rehearsal with made-up tasks, moving the planner, going back, and recovery. `scripts/update-host.mjs` keeps such a Mac on
+the merged version, checking every 15 minutes. Pull request 8 merged both.
+
+The plan delivered the guide and the updater, not a proven deployment. The owner deferred every check that needs their
+devices or accounts to two other sessions, which the Decision Log names. The real planner must not be shared before
+those access checks pass.
+
+## Verification
+
+- Absorbing commit: 23c3ac5fff4fe47d310ced0152b0a3cf1a8ce106
+- Approved commit: 7d33fcf422e1134ad008b22bcd61347bb095d48d. The approval was fresh at closing, and the merged files are
+  identical to it
+- CI on `main` at the merged commit (run 53261686852): `scripts/check.sh` passed. “Browser tests in WebKit” failed on the
+  first attempt and passed on one rerun. The failure was a 5-second click timeout in `web/e2e/late-answers.spec.ts:49`,
+  “undoing a reminder asks nothing again after its conflict was answered”. This plan changed nothing under `web/`,
+  `internal/` or `cmd/`, and the same files had passed that job before the merge. Its cause was not found
+- Updater tests on the owner's Mac at the merged commit, 2027-01-02, with `HORIZON_TEST_REAL_LAUNCHD=1`: no full run was
+  clean. One run passed 25 of 27 and another 26 of 27. “does one check at a time” failed in both, and “pauses after
+  waiting for a running update” in the first. Run without the others, both passed five times out of five. The run with the
+  real `launchctl` passed in both
+- Likely cause of those two: the tests poll for a state that lasts a few seconds, in a process that other tests block
+  with synchronous commands. It was measured blocked 49 times in one full run, for up to 10.6 seconds. In the failure that
+  was read, the first update had already finished when the second began, so the updates had not overlapped. The tests
+  were not changed at closing
+- The post-merge command `node scripts/update-installed.mjs` exited 0 and reported that Horizon is up to date
+- `README.md`, `scripts/update-host.mjs` and its login item template were read against the plan at the merged commit and
+  match it. The review at closing found nothing that blocks
+- Not verified: everything the Decision Log defers, which needs the owner's accounts, phone or always-on Mac

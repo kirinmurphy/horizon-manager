@@ -4,13 +4,14 @@
 //
 // Small stand-ins replace launchctl, plutil and npm, so this also runs on Linux.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
 
 export const REPO = join(import.meta.dirname, "..");
 const SCRIPTS = ["scripts/update-installed.mjs", "scripts/program-sources.mjs", "scripts/update-host.mjs"];
@@ -40,11 +41,12 @@ export function command(cwd, name, ...args) {
 }
 
 export async function until(what, probe, ms = 30_000) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(25)) {
+  for (const end = Date.now() + ms; ; await sleep(25)) {
     const value = await probe();
     if (value) return value;
+    // After the probe, because another test can block this process past the end.
+    if (Date.now() >= end) throw new Error(`gave up waiting until ${what}`);
   }
-  throw new Error(`gave up waiting until ${what}`);
 }
 
 // ---- Stand-ins ----
@@ -248,17 +250,22 @@ export class Installed {
     await until("Horizon stops", () => this.launchctl("print").status !== 0, 15_000);
   }
 
-  healthy = () => until("Horizon answers", () => fetch(`${this.url}/api/health`).then((r) => r.ok, () => false));
-  adding = (text) => ({ id: randomUUID(), type: "create", text, home: { kind: "eventually" } });
-
-  async act(action) {
-    const response = await fetch(`${this.url}/api/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) });
-    assert.equal(response.status, 200, await response.text());
+  /**
+   * Asks Horizon from a process of its own. Horizon drops a connection that sends
+   * nothing for 10 seconds, and other tests can block this process for longer.
+   */
+  async ask(path, body) {
+    const post = body ? ["--header", "Content-Type: application/json", "--data", JSON.stringify(body)] : [];
+    return (await promisify(execFile)("curl", ["--silent", "--show-error", "--fail", ...post, this.url + path])).stdout;
   }
 
+  healthy = () => until("Horizon answers", () => this.ask("/api/health").then(() => true, () => false));
+  adding = (text) => ({ id: randomUUID(), type: "create", text, home: { kind: "eventually" } });
+
+  act = (action) => this.ask("/api/actions", action);
+
   async tasks() {
-    const response = await fetch(`${this.url}/api/export`);
-    return [...(await response.text()).matchAll(/"[Tt]ext":\s*"([^"]+)"/g)].map((m) => m[1]).sort();
+    return [...(await this.ask("/api/export")).matchAll(/"[Tt]ext":\s*"([^"]+)"/g)].map((m) => m[1]).sort();
   }
 
   pid = () => Number(/pid = (\d+)/.exec(this.launchctl("print").stdout)?.[1]);

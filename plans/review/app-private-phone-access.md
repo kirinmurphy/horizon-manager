@@ -1,6 +1,6 @@
 ---
 id: p7r4m2qd
-next_action: Review the finished updater and guide with /plan-review, with the always-on Mac and iPhone at hand for the checks only the owner can make.
+next_action: Approve the guide and the updater with /plan-review, then merge the pull request and run /plan-close. The device checks continue in two separate sessions.
 blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
 related: [xk8h19n5, 7j678juq, 994084a8]
@@ -168,7 +168,7 @@ flowchart LR
 - [x] Rehearse backup, transfer, restore, restart and the updater's setup commands with fictional data. A damaged backup leaves no planner to start.
 - [x] Prove updates, repeated updates and rollback in isolated installations that depend on no other machine, including a real macOS login item.
 
-Work that needs the owner's accounts, the always-on Mac or the iPhone is under Not tested, or under Post-merge checks when it needs the merged setup.
+Work that needs the owner's accounts, the always-on Mac or the iPhone was deferred on 2027-01-02. The Decision Log says what and where.
 
 ## Validation
 
@@ -211,21 +211,6 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 | Laptop browser | Reopen the measurement. The order waits again and history shows one completion and one reversal. |
 | iPhone | Add two ordinary tasks, reorder them, then drag one by its handle onto Soon. The tab lights up. Undo returns the task to Next. Confirm the result on the laptop. |
 
-## Not tested
-
-- [ ] The always-on Mac is ready. Steps: do each row of the table that opens “Run it on an always-on Mac” in the README. Expected: no row reaches its “Stop if”. Needs a person: it is a physical device the agent cannot reach.
-- [ ] Access rules hold before any device is added. Steps: README “Reach it from your phone”, steps 1 to 6: steps 1 and 3 on the host, the rest on a trusted laptop. Expected: Tailscale saves the rules with their tests passing, the phone's user cannot open admin settings, and the phone reaches nothing before its grant. Needs a person: it uses the owner's Tailscale account, which an agent must not change.
-- [ ] Only allowed devices reach Horizon. Steps: share the rehearsal copy on port 8791 as in “Rehearse with made-up tasks”, then do every row of the check table in “Reach it from your phone”, including mobile data, the refused device and the withdrawn grant. Expected: the last column of each row. Needs a person: it takes physical devices and the owner's account.
-- [ ] The planner works with one hand on the iPhone, opened from the Home Screen. Steps: the five-row table in “Rehearse with made-up tasks”. Expected: the See column, with readable text and a drag that lights up the tab. Needs a person: it needs a physical iPhone and judgment of feel.
-- [ ] A task's panel works with the iPhone's keyboard. It comes from the plan “Two urgency levels, topics in Next, and one compact task panel” (`6becwqjo`), so use a version that has it (0.2.0 or later), with made-up tasks. Steps: open a task, press Move and check that the places show without the keyboard. Type a name for a new topic and press the keyboard's button to create it. In a note, press Return. In a task's name, press Return. In “Add a follow up task”, tap the info icon beside the wait. Expected: the topic is created, Return adds a line in the note and saves from the name, the explanation shows, and no keyboard covers what is being chosen. Needs a person: it needs a physical iPhone.
-
-## Post-merge checks
-
-- [ ] Follow the move procedure using the merged setup. Verify the real planner, make an ordinary edit from the phone and see it on the laptop. Confirm the old Mac's login item stays inactive after login. Needs the merge: this switches the live installation to the merged setup. Needs a person: only the owner moves and recognizes real data and controls those devices.
-- [ ] With the everyday Mac asleep, repeat the access matrix over cellular, restart the host, log in, reconnect and confirm the latest edit. Use the Home Screen app for a day. Expect quick one-handed adding, completing and reordering with readable text. Needs the merge: this exercises the permanent service and address after the live move. Needs a person: it requires a physical phone and daily-use judgment.
-- [ ] Make a backup on the live host, copy it to private storage on another disk, and recover it into an isolated directory on a different port. Verify the latest edit and its history. Needs the merge: only the deployed host can produce this first live backup. Needs a person: the owner handles private data and the recovery destination.
-- [ ] Enable the scheduled job on the host after verification. With the everyday Mac asleep, inspect the next scheduled result and compare the installed revision using `go version -m ~/.local/bin/horizon` with the expected program. An unchanged program should skip the restart. Verify the private address still works. Needs the merge: the permanent job runs the merged command against the live host. Needs a person: the owner controls the host session and physical devices.
-
 ## Documentation impact
 
 `README.md` is the reader-facing guide. Keep the local-only setup usable.
@@ -264,6 +249,10 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - Checks that need the owner's account or devices moved from the task list to Not tested. The agent cannot do them, and the review walks the owner through them before approval.
 - No new version number: nothing that ends up in the program changed.
 - An update that fails after its backup but before replacing Horizon pauses updates. Alternative: trying again at every check, which would interrupt Horizon and add a backup every 15 minutes.
+- The owner deferred every check that needs their devices or accounts on 2027-01-02, because the always-on Mac is not set up yet, and asked for two sessions to carry them. This plan delivers the guide and the updater. Until those sessions finish, none of this is proven: that other devices are refused, that the phone reaches nothing else, one-handed use, the real move, recovery on the host, and live automatic updates. The real planner must not be shared before the access rules pass.
+- Deferred to the session “Give the phone its own Tailscale login and limits”: the access rules, and that only allowed devices reach Horizon.
+- Deferred to the session “Set up the always-on Mac as Horizon's host”: that Mac's readiness, one-handed use and the task panel with the iPhone's keyboard, moving the real planner, the access checks with the everyday Mac asleep and after a restart, a day of use, a recovery from a live backup, and the first scheduled updates.
+- Seen before deferring, with made-up tasks on the everyday Mac and the owner's own Tailscale login: the phone opened Horizon over mobile data and Wi-Fi, and two tasks were saved.
 
 ## Review
 
@@ -290,6 +279,7 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] The guide assumed the `tailscale` command, which the Mac apps do not set up by themselves — it now says how to get it for each app
 - [x] The README's rehearsal told the owner to highlight a task, which version 0.2.0 replaced with Priority — fixed in review (cfb8798)
 - [x] The one-handed walkthrough in this plan had the same outdated step — fixed in review
+- [x] `--pause` at the moment an update stopped could erase the reason it gave — fixed in review (7d33fcf), with a test
 
 ### Verification
 - Validation: ended at the soft limit of 8 passes (fresh-context subagents). Pass 8, at bcac59d, reported nothing blocking and one guide fix. That fix and two smaller guide corrections were made afterwards and not validated again; they touch only `README.md`
@@ -300,8 +290,11 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - All updater tests passed on the code of cfb8798, including the three with the real `launchctl`
 - Review validation: clean on pass 2 at cfb8798 (fresh-context subagents)
 - CI at cfb8798: `scripts/check.sh` and the WebKit browser tests passed
+- Updater tests at 7d33fcf: 26 of 27 passed in one local run. The other timed out while the machine was overloaded, then passed three times out of three alone
+- Review validation after the last fix: clean on pass 3 at 7d33fcf (fresh-context subagent)
+- CI at 7d33fcf: `scripts/check.sh` passed. The WebKit browser tests passed on a restart, after the first attempt ran out of time installing system packages
 
 ### Result
-- Status: pending
-- Reviewed implementation commit: cfb8798001aa08161ec931f1b4dea5737ee194a2
+- Status: complete
+- Reviewed implementation commit: 7d33fcf422e1134ad008b22bcd61347bb095d48d
 - Base commit: 3af87e0969db701f3bfbe3faf492d9545a341987

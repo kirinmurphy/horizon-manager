@@ -316,25 +316,47 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
 
   scenario("keeps the reason an update gives while --pause is starting", async (host) => {
     const reason = "Made-up reason that needs the owner.";
-    // Holds the state as an update does while it records why it stopped. In its own
-    // process, because --pause waits only 10 seconds, and this one can be blocked for longer.
+    // Makes --pause say when it finds the state in use.
+    const reporter = join(host.home, "report-contention.cjs");
+    writeFileSync(reporter, `
+      const { DatabaseSync } = require("node:sqlite");
+      const { exec } = DatabaseSync.prototype;
+      DatabaseSync.prototype.exec = function (sql) {
+        try {
+          return exec.call(this, sql);
+        } catch (error) {
+          if (error.errcode === 5) require("node:fs").writeFileSync(${JSON.stringify(join(host.folder, "contended"))}, "");
+          throw error;
+        }
+      };
+    `);
+    host.env.NODE_OPTIONS = `--require=${reporter}`;
+    // Holds the state as an update does while it records why it stopped, until --pause
+    // has found it in use. In its own process, because --pause waits only 10 seconds,
+    // and this one can be blocked for longer.
     const holder = spawn(process.execPath, ["-e", `
       const fs = require("node:fs");
       const lock = new (require("node:sqlite").DatabaseSync)("state.lock");
       lock.exec("BEGIN EXCLUSIVE");
       console.log("held");
-      setTimeout(() => {
+      const waiting = setInterval(() => {
         if (fs.existsSync("state.json")) process.exit(1);
+        if (!fs.existsSync("contended")) return;
+        clearInterval(waiting);
         fs.writeFileSync("state.json", process.argv[1]);
         lock.close();
-      }, 1500);
+      }, 25);
     `, JSON.stringify({ paused: { at: new Date().toISOString(), reason } })], { cwd: host.folder, stdio: ["ignore", "pipe", "ignore"] });
     const released = new Promise((resolve) => holder.on("close", resolve));
-    await new Promise((resolve) => holder.stdout.once("data", resolve));
-    const { tail } = await host.succeeds("--pause");
-    assert.equal(await released, 0, "--pause wrote the state while it was held");
-    assert.ok(tail.includes(`They also wait for you: ${reason}`), tail);
-    assert.equal(host.paused().reason, reason);
+    try {
+      await new Promise((resolve) => holder.stdout.once("data", resolve));
+      const { tail } = await host.succeeds("--pause");
+      assert.equal(await released, 0, "--pause wrote the state while it was held");
+      assert.ok(tail.includes(`They also wait for you: ${reason}`), tail);
+      assert.equal(host.paused().reason, reason);
+    } finally {
+      holder.kill();
+    }
   });
 
   scenario("uses the SSH key that the clone is set up with",async (host) => {

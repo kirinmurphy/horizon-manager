@@ -397,12 +397,14 @@ const requestedBackups = async (config) => (await readdir(join(config.dataDir, "
 /** Runs the clone's installer, and returns what happened as an outcome and a message. */
 async function install(config, horizon, commit) {
   const earlier = { build: await installedBuild(horizon.program), state: await readInstallerState(horizon), backups: await requestedBackups(config) };
+  const { reviewed = "" } = await readState();
+  // No await between this and the start: a stop request would not reach the installer.
   if (stopSignal) throw failed(`Stopped by ${stopSignal}.`);
   const { ok } = await run(process.execPath, [join(config.clone, "scripts/update-installed.mjs")], {
     cwd: config.clone,
     evenIfStopped: true,
     // The installer looks for data set aside again once it has its lock.
-    env: { ...process.env, HORIZON_UPDATE_LABEL: config.loginItem, HORIZON_UPDATE_COMPARED: (await readState()).reviewed ?? "" },
+    env: { ...process.env, HORIZON_UPDATE_LABEL: config.loginItem, HORIZON_UPDATE_COMPARED: reviewed },
   });
   const raw = await readInstallerState(horizon);
   const state = parseInstallerState(raw);

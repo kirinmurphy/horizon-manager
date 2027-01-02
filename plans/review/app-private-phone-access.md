@@ -1,6 +1,6 @@
 ---
 id: p7r4m2qd
-next_action: Approve the guide and the updater with /plan-review, then merge the pull request and run /plan-close. The device checks continue in two separate sessions.
+next_action: Merge the approved pull request, then run /plan-close. The device checks continue in two separate sessions.
 blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
 related: [xk8h19n5, 7j678juq, 994084a8]
@@ -293,6 +293,7 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - Updater tests at 7d33fcf: 26 of 27 passed in one local run. The other timed out while the machine was overloaded, then passed three times out of three alone
 - Review validation after the last fix: clean on pass 3 at 7d33fcf (fresh-context subagent)
 - CI at 7d33fcf: `scripts/check.sh` passed. The WebKit browser tests passed on a restart, after the first attempt ran out of time installing system packages
+- Approval: asked about the full commit 7d33fcf422e1134ad008b22bcd61347bb095d48d, the owner answered on 2027-01-02: “I approve”
 
 ### Result
 - Status: complete

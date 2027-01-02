@@ -10,6 +10,8 @@ A private planner. This repository holds two of them, which do not share data:
 | Address | `http://localhost:8790` | `http://localhost:8765` |
 | Status | The planner to use | Replaced by v1. Kept, unchanged, until it is removed |
 
+To open a page on your Mac from your phone, whether Horizon or another, see the [Tailscale guide](docs/tailscale-guide.md).
+
 Each data directory has one writer. V1 refuses to start on a directory that holds the Python planner's
 database, and never writes to it. Importing makes a copy; it does not switch anything over.
 

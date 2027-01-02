@@ -205,7 +205,7 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 
 | Device | Action and visible result |
 | --- | --- |
-| iPhone | Add “Measure the office” to Next and highlight it. It moves into the highlighted group. |
+| iPhone | Add “Measure the office” to Next, open it and choose Priority. It is marked as Priority and comes before tasks without a level. |
 | Laptop browser | Add “Order a desk” as its follow-up without a delay. It waits in Soon. |
 | iPhone | Complete the measurement. The order shows Ready in Soon. |
 | Laptop browser | Reopen the measurement. The order waits again and history shows one completion and one reversal. |
@@ -288,9 +288,20 @@ Use only the rehearsal database for this exercise. Refresh the receiving device 
 - [x] The guide named the SSH key only after the clone that needs it — one clone command now carries the key and keeps it
 - [x] Comparing after a second failed update could show the first one's data, because an old copy was reused — the command now refuses an old copy, and the guide says to delete it
 - [x] The guide assumed the `tailscale` command, which the Mac apps do not set up by themselves — it now says how to get it for each app
+- [x] The README's rehearsal told the owner to highlight a task, which version 0.2.0 replaced with Priority — fixed in review (cfb8798)
+- [x] The one-handed walkthrough in this plan had the same outdated step — fixed in review
 
 ### Verification
 - Validation: ended at the soft limit of 8 passes (fresh-context subagents). Pass 8, at bcac59d, reported nothing blocking and one guide fix. That fix and two smaller guide corrections were made afterwards and not validated again; they touch only `README.md`
 - Updater tests at f78508d, the last commit that changed code: 23 passed. Real `launchctl` tests at e1122da: 3 passed
 - Guide rehearsal with made-up tasks at f78508d: 24 checks passed. The SSH clone and compare commands, changed later, were run separately with stand-in programs and passed
-- CI at 6817a86, the final commit: `scripts/check.sh` and the WebKit browser tests passed
+- CI at 6817a86, the last commit before this review: `scripts/check.sh` and the WebKit browser tests passed
+- Review: main at 3af87e0 merged in at 15b5b7e. One conflict, in the updater's test helpers, was resolved by hand: they stay in their shared file, with main's edit
+- All updater tests passed on the code of cfb8798, including the three with the real `launchctl`
+- Review validation: clean on pass 2 at cfb8798 (fresh-context subagents)
+- CI at cfb8798: `scripts/check.sh` and the WebKit browser tests passed
+
+### Result
+- Status: pending
+- Reviewed implementation commit: cfb8798001aa08161ec931f1b4dea5737ee194a2
+- Base commit: 3af87e0969db701f3bfbe3faf492d9545a341987

@@ -1,6 +1,6 @@
 ---
 id: p7r4m2qd
-next_action: Merge the approved pull request, then run /plan-close. The device checks continue in two separate sessions.
+next_action:
 blocked_by: []
 depends_on: [6259697e, 1y5gy448, t4k9w2zb]
 related: [xk8h19n5, 7j678juq, 994084a8]

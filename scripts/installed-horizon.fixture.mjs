@@ -4,13 +4,14 @@
 //
 // Small stand-ins replace launchctl, plutil and npm, so this also runs on Linux.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
 
 export const REPO = join(import.meta.dirname, "..");
 const SCRIPTS = ["scripts/update-installed.mjs", "scripts/program-sources.mjs", "scripts/update-host.mjs"];
@@ -40,11 +41,12 @@ export function command(cwd, name, ...args) {
 }
 
 export async function until(what, probe, ms = 30_000) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(25)) {
+  for (const end = Date.now() + ms; ; await sleep(25)) {
     const value = await probe();
     if (value) return value;
+    // After the probe, because another test can block this process past the end.
+    if (Date.now() >= end) throw new Error(`gave up waiting until ${what}`);
   }
-  throw new Error(`gave up waiting until ${what}`);
 }
 
 // ---- Stand-ins ----
@@ -77,6 +79,15 @@ async function main() {
     if (!now) fail(113, 'Bad request.\\nCould not find service "' + target + '" in domain for user gui');
     console.log("\\tstate = running\\n\\truns = " + now.runs + (now.pid ? "\\n\\tpid = " + now.pid : ""));
   } else if (action === "bootstrap") {
+    if (flag("hold-start") !== null) {
+      const parent = process.ppid;
+      fs.writeFileSync(join(home, "held-start"), "");
+      while (flag("hold-start") !== null) {
+        // An update that was killed must not start Horizon later.
+        if (process.ppid !== parent) process.exit(1);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
     if (status()) fail(5, "Bootstrap failed: 5: Input/output error");
     if (flag("refuse-bootstrap") !== null) fail(5, "Bootstrap failed: 5: Input/output error");
     save({ pid: null, runs: 0 });
@@ -135,6 +146,10 @@ cat "$file"
 const NPM = `#!/bin/sh
 [ "$1" = --version ] && { echo 0.0.0; exit 0; }
 [ -e "$STAND_IN/flags/fail-build" ] && { echo "made-up build error"; exit 1; }
+if [ -e "$STAND_IN/flags/hold-build" ]; then
+  : >"$STAND_IN/held-build"
+  while [ -e "$STAND_IN/flags/hold-build" ]; do sleep 0.1; done
+fi
 [ "$1" = ci ] && exit 0
 mkdir -p dist && echo '<!doctype html><title>Horizon</title>' >dist/index.html
 `;
@@ -235,17 +250,22 @@ export class Installed {
     await until("Horizon stops", () => this.launchctl("print").status !== 0, 15_000);
   }
 
-  healthy = () => until("Horizon answers", () => fetch(`${this.url}/api/health`).then((r) => r.ok, () => false));
-  adding = (text) => ({ id: randomUUID(), type: "create", text, home: { kind: "eventually" } });
-
-  async act(action) {
-    const response = await fetch(`${this.url}/api/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) });
-    assert.equal(response.status, 200, await response.text());
+  /**
+   * Asks Horizon from a process of its own. Horizon drops a connection that sends
+   * nothing for 10 seconds, and other tests can block this process for longer.
+   */
+  async ask(path, body) {
+    const post = body ? ["--header", "Content-Type: application/json", "--data", JSON.stringify(body)] : [];
+    return (await promisify(execFile)("curl", ["--silent", "--show-error", "--fail", ...post, this.url + path])).stdout;
   }
 
+  healthy = () => until("Horizon answers", () => this.ask("/api/health").then(() => true, () => false));
+  adding = (text) => ({ id: randomUUID(), type: "create", text, home: { kind: "eventually" } });
+
+  act = (action) => this.ask("/api/actions", action);
+
   async tasks() {
-    const response = await fetch(`${this.url}/api/export`);
-    return [...(await response.text()).matchAll(/"[Tt]ext":\s*"([^"]+)"/g)].map((m) => m[1]).sort();
+    return [...(await this.ask("/api/export")).matchAll(/"[Tt]ext":\s*"([^"]+)"/g)].map((m) => m[1]).sort();
   }
 
   pid = () => Number(/pid = (\d+)/.exec(this.launchctl("print").stdout)?.[1]);
@@ -290,6 +310,24 @@ export class Installed {
       resolve({ code, output, tail: output.trimEnd().split("\n").slice(-10).join("\n") });
     }));
     return { child, ended };
+  }
+
+  /**
+   * Starts an update, and returns once it waits at "build", before anything is
+   * replaced, or at "start", where the swap starts the new program. It stays there
+   * until `release`, so a test can act during it even when this process is blocked
+   * for seconds by another test. At "start" the script waits up to 45 seconds.
+   */
+  async spawnHeldUpdate(step) {
+    this.flag(`hold-${step}`);
+    const update = this.spawnUpdate();
+    const held = join(this.standIn, `held-${step}`);
+    await until(`the update is held at its ${step}`, () => existsSync(held), 60_000);
+    const release = () => {
+      this.unflag(`hold-${step}`);
+      rmSync(held);
+    };
+    return { ...update, release };
   }
 
   update(...args) {

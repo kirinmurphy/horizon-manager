@@ -443,6 +443,14 @@ function interrupted(state) {
 async function findUpdate(horizon, { retry, until }) {
   const state = await readState(horizon);
   if (state && state.status !== "failed") throw interrupted(state);
+  // update-host.mjs gives the set-aside database the owner has compared, or nothing
+  // when there is none. It looks before this script has the lock, so an update by
+  // hand can set another aside in between. By hand, the owner decides.
+  const compared = process.env.HORIZON_UPDATE_COMPARED;
+  const aside = state?.kept?.failed;
+  if (compared !== undefined && aside && aside !== compared && existsSync(aside)) {
+    throw new Stop("Not updated: an earlier update set newer data aside, and it has not been compared yet.", ...keptFiles(state));
+  }
   const commit = await mergedCommit(until);
   const installed = await builtFrom(horizon.program, until);
   if (!installed) {

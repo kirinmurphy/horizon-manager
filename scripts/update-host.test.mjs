@@ -3,11 +3,9 @@
 // HORIZON_TEST_REAL_LAUNCHD=1 adds a run by a real, throwaway login item.
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { spawnSync } from "node:child_process";
-import { DatabaseSync } from "node:sqlite";
+import { delimiter, dirname, join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
 import { describe } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { Installed, LATE_TASK, REAL_LAUNCHD, REPO, TASKS, command, scenarios, template, until, untouched } from "./installed-horizon.fixture.mjs";
 
 const HOST_NAME = "my-mac.example-tailnet.ts.net";
@@ -269,27 +267,25 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
 
   scenario("does one check at a time, and none while Horizon is updated by hand", async (host) => {
     host.merge("works");
-    const first = host.spawnUpdate();
-    await until("the first check holds its lock", () => existsSync(join(host.folder, "update.lock")));
+    const first = await host.spawnHeldUpdate("build");
     await host.fails(/Another check is running/);
+    first.release();
     assert.equal((await first.ended).code, 0);
 
     host.merge("wontStart");
     host.git("pull", "--quiet", "--ff-only", "origin", "main");
-    const byHand = byHandOn(host).spawnUpdate();
-    await new Promise((resolve) => byHand.child.stdout.once("data", resolve));
+    const byHand = await byHandOn(host).spawnHeldUpdate("build");
     await host.fails(/^failed: Another update of Horizon is running/m);
+    byHand.release();
     assert.equal((await byHand.ended).code, 1);
   });
 
   scenario("pauses after waiting for a running update, and continues when asked", async (host) => {
     const commit = host.merge("works");
-    const first = host.spawnUpdate();
-    await until("the swap starts", () => host.state(), 60_000);
-    const { tail } = await host.succeeds("--pause");
+    const { update, tail } = await pauseDuringUpdate(host);
     assert.match(tail, /paused, and none is running/);
     assert.equal(host.state(), null);
-    assert.equal((await first.ended).code, 0);
+    assert.equal((await update.ended).code, 0);
     assert.equal(host.runningCommit(), commit);
 
     const later = host.merge("onlyDocsAndTests");
@@ -312,25 +308,31 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
 
   scenario("says why updates stopped when the update that --pause waited for went back", async (host) => {
     host.merge("upgradesThenFails");
-    const first = host.spawnUpdate();
-    await until("the swap starts", () => host.state(), 60_000);
-    assert.match((await host.succeeds("--pause")).tail, /none is running\.\nThey also wait for you: .*may hold later edits/);
-    assert.equal((await first.ended).code, 1);
+    const { update, tail } = await pauseDuringUpdate(host);
+    assert.match(tail, /none is running\.\nThey also wait for you: .*may hold later edits/);
+    assert.equal((await update.ended).code, 1);
     assert.ok(host.paused().aside);
   });
 
   scenario("keeps the reason an update gives while --pause is starting", async (host) => {
     const reason = "Made-up reason that needs the owner.";
-    // Holds the state as an update does while it records why it stopped.
-    const lock = new DatabaseSync(join(host.folder, "state.lock"));
-    lock.exec("BEGIN EXCLUSIVE");
-    const pausing = host.spawnUpdate("--pause");
-    await sleep(1500);
-    assert.equal(host.paused(), undefined);
-    writeFileSync(join(host.folder, "state.json"), JSON.stringify({ paused: { at: new Date().toISOString(), reason } }));
-    lock.close();
-    const { code, tail } = await pausing.ended;
-    assert.equal(code, 0, tail);
+    // Holds the state as an update does while it records why it stopped. In its own
+    // process, because --pause waits only 10 seconds, and this one can be blocked for longer.
+    const holder = spawn(process.execPath, ["-e", `
+      const fs = require("node:fs");
+      const lock = new (require("node:sqlite").DatabaseSync)("state.lock");
+      lock.exec("BEGIN EXCLUSIVE");
+      console.log("held");
+      setTimeout(() => {
+        if (fs.existsSync("state.json")) process.exit(1);
+        fs.writeFileSync("state.json", process.argv[1]);
+        lock.close();
+      }, 1500);
+    `, JSON.stringify({ paused: { at: new Date().toISOString(), reason } })], { cwd: host.folder, stdio: ["ignore", "pipe", "ignore"] });
+    const released = new Promise((resolve) => holder.on("close", resolve));
+    await new Promise((resolve) => holder.stdout.once("data", resolve));
+    const { tail } = await host.succeeds("--pause");
+    assert.equal(await released, 0, "--pause wrote the state while it was held");
     assert.ok(tail.includes(`They also wait for you: ${reason}`), tail);
     assert.equal(host.paused().reason, reason);
   });
@@ -393,16 +395,26 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     assert.ok(host.paused().aside);
   });
 
-  scenario("stops when an update by hand sets newer data aside during the download", async (host) => {
+  // Each makes the files of that update appear at its moment, by running `appear`.
+  for (const [moment, arrange] of Object.entries({
+    "during the download": (host, appear) => host.useSSH(() => appear),
+    // Nothing looks at the program before the last check for an earlier update.
+    "just before the installation": (host, appear) => {
+      const bin = join(host.home, "bin");
+      mkdirSync(bin);
+      const go = command(host.home, "sh", "-c", "command -v go");
+      writeFileSync(join(bin, "go"), `#!/bin/sh\n[ "$1 $2" = "version -m" ] && ${appear} 2>/dev/null\nexec "${go}" "$@"\n`, { mode: 0o755 });
+      host.env.PATH = bin + delimiter + host.env.PATH;
+    },
+  })) scenario(`stops when an update by hand sets newer data aside ${moment}`, async (host) => {
     host.merge("upgradesThenFails");
     host.git("pull", "--quiet", "--ff-only", "origin", "main");
     assert.equal((await byHandOn(host).spawnUpdate().ended).code, 1);
     command(host.laptop, "git", "revert", "--no-edit", "HEAD");
     host.merge("works");
-    // What that update left behind appears only once the download has begun.
     const stateFile = `${host.program}.update-state.json`;
     renameSync(stateFile, `${stateFile}.later`);
-    host.useSSH(() => `mv "${stateFile}.later" "${stateFile}"`);
+    arrange(host, `mv "${stateFile}.later" "${stateFile}"`);
     const running = () => ({ pid: host.pid(), commit: host.runningCommit() });
     const earlier = running();
     await host.fails(/may hold later edits/);
@@ -422,8 +434,7 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
 
   scenario("leaves an update that was cut off to the owner, even after a newer merge", async (host) => {
     host.merge("works");
-    const { child, ended } = host.spawnUpdate();
-    await until("the database is copied", () => host.copies("before").some((name) => !name.endsWith(".unfinished")), 60_000);
+    const { child, ended } = await host.spawnHeldUpdate("start");
     const installer = Number(/^\s*(\d+)/m.exec(spawnSync("pgrep", ["-f", join(host.clone, "scripts/update-installed.mjs")], { encoding: "utf8" }).stdout)?.[1]);
     process.kill(installer, "SIGKILL");
     assert.equal((await ended).code, 1);
@@ -435,9 +446,9 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
 
   scenario("finishes a swap when asked to stop", async (host) => {
     const commit = host.merge("works");
-    const { child, ended } = host.spawnUpdate();
-    await until("the swap starts", () => host.state(), 60_000);
+    const { child, ended, release } = await host.spawnHeldUpdate("start");
     child.kill("SIGTERM");
+    release();
     assert.equal((await ended).code, 0);
     assert.match(host.log().at(-1), new RegExp(` updated: .* to ${commit.slice(0, 7)}`));
     assert.equal(host.runningCommit(), commit);
@@ -474,6 +485,18 @@ describe("update-host", { concurrency: 4, timeout: 600_000 }, () => {
     assert.deepEqual(await host.tasks(), TASKS);
   });
 });
+
+/** Asks for a pause during an update, which continues once --pause waits for it. */
+async function pauseDuringUpdate(host) {
+  const update = await host.spawnHeldUpdate("build");
+  const pausing = host.spawnUpdate("--pause");
+  await Promise.race([new Promise((resolve) => pausing.child.stdout.once("data", resolve)), pausing.ended]);
+  update.release();
+  const { code, tail } = await pausing.ended;
+  assert.equal(code, 0, tail);
+  assert.match(tail, /^Waiting for a running update to finish/);
+  return { update, tail };
+}
 
 /** The same installation, updated by running the installer in the clone by hand. */
 function byHandOn(host) {

@@ -801,6 +801,8 @@ Two scripts update an installed Horizon. `scripts/update-installed.mjs` replaces
 owns the backup, the swap and going back. `.roborepo/post-merge.json` runs it when a merged change is closed.
 `scripts/update-host.mjs` only decides whether an always-on Mac may run the first one: it checks the clone, the login
 item and GitHub's `main`. It is installed outside the clone, so it can import nothing from this repository.
+It names the set-aside database you have compared in `HORIZON_UPDATE_COMPARED`, and the first one then refuses to install
+over any other. An update by hand does not set it.
 
 GitHub runs `scripts/check.sh` on every pull request and on `main`, and `scripts/check-version.mjs` beside it on pull
 requests. It also runs the browser tests in WebKit, the

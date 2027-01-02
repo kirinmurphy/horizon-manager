@@ -77,6 +77,15 @@ async function main() {
     if (!now) fail(113, 'Bad request.\\nCould not find service "' + target + '" in domain for user gui');
     console.log("\\tstate = running\\n\\truns = " + now.runs + (now.pid ? "\\n\\tpid = " + now.pid : ""));
   } else if (action === "bootstrap") {
+    if (flag("hold-start") !== null) {
+      const parent = process.ppid;
+      fs.writeFileSync(join(home, "held-start"), "");
+      while (flag("hold-start") !== null) {
+        // An update that was killed must not start Horizon later.
+        if (process.ppid !== parent) process.exit(1);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
     if (status()) fail(5, "Bootstrap failed: 5: Input/output error");
     if (flag("refuse-bootstrap") !== null) fail(5, "Bootstrap failed: 5: Input/output error");
     save({ pid: null, runs: 0 });
@@ -135,6 +144,10 @@ cat "$file"
 const NPM = `#!/bin/sh
 [ "$1" = --version ] && { echo 0.0.0; exit 0; }
 [ -e "$STAND_IN/flags/fail-build" ] && { echo "made-up build error"; exit 1; }
+if [ -e "$STAND_IN/flags/hold-build" ]; then
+  : >"$STAND_IN/held-build"
+  while [ -e "$STAND_IN/flags/hold-build" ]; do sleep 0.1; done
+fi
 [ "$1" = ci ] && exit 0
 mkdir -p dist && echo '<!doctype html><title>Horizon</title>' >dist/index.html
 `;
@@ -290,6 +303,24 @@ export class Installed {
       resolve({ code, output, tail: output.trimEnd().split("\n").slice(-10).join("\n") });
     }));
     return { child, ended };
+  }
+
+  /**
+   * Starts an update, and returns once it waits at "build", before anything is
+   * replaced, or at "start", where the swap starts the new program. It stays there
+   * until `release`, so a test can act during it even when this process is blocked
+   * for seconds by another test. At "start" the script waits up to 45 seconds.
+   */
+  async spawnHeldUpdate(step) {
+    this.flag(`hold-${step}`);
+    const update = this.spawnUpdate();
+    const held = join(this.standIn, `held-${step}`);
+    await until(`the update is held at its ${step}`, () => existsSync(held), 60_000);
+    const release = () => {
+      this.unflag(`hold-${step}`);
+      rmSync(held);
+    };
+    return { ...update, release };
   }
 
   update(...args) {

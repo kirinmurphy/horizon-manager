@@ -300,7 +300,12 @@ async function checkEarlierUpdate(horizon) {
   const state = parseInstallerState(await readInstallerState(horizon));
   if (!state) return;
   if (state.status !== "failed") throw blocked('An update was cut off. See "After an update that failed" in the README.');
-  const aside = state.kept?.failed;
+  await checkSetAside(state);
+}
+
+/** Stops when an update set newer data aside that the owner has not compared yet. */
+async function checkSetAside(state) {
+  const aside = state?.kept?.failed;
   if (!aside || !existsSync(aside) || (await readState()).reviewed === aside) return;
   throw await suspend(aside);
 }
@@ -396,15 +401,15 @@ async function install(config, horizon, commit) {
   const { ok } = await run(process.execPath, [join(config.clone, "scripts/update-installed.mjs")], {
     cwd: config.clone,
     evenIfStopped: true,
-    env: { ...process.env, HORIZON_UPDATE_LABEL: config.loginItem },
+    // The installer looks for data set aside again once it has its lock.
+    env: { ...process.env, HORIZON_UPDATE_LABEL: config.loginItem, HORIZON_UPDATE_COMPARED: (await readState()).reviewed ?? "" },
   });
   const raw = await readInstallerState(horizon);
   const state = parseInstallerState(raw);
   const details = `For details, run: node ${join(config.clone, "scripts/update-installed.mjs")}`;
   if (state && state.status !== "failed") throw blocked('The update was cut off or could not go back. See "After an update that failed" in the README.', details);
+  await checkSetAside(state);
   if (state && raw !== earlier.state) {
-    const aside = state.kept?.failed;
-    if (aside && existsSync(aside)) throw await suspend(aside);
     throw blocked(`The update to ${short(state.commit)} failed, and the earlier Horizon is running again with its current data. A newer version is tried when it is merged.`);
   }
   if (!ok && stopSignal) throw failed(`Stopped by ${stopSignal}. Horizon was not replaced.`);
